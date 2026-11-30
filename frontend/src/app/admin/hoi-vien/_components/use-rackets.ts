@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api/client";
 import { callMemberApi } from "@/lib/api/members";
 import type { Racket } from "@/lib/api/server";
+import { newIdempotencyKey } from "@/lib/api/write";
 
 export type { Racket };
 
@@ -40,17 +41,29 @@ export function useRackets(all: boolean, enabled = true) {
     return { ok: true, racket: data };
   }, []);
 
-  // `sort_order: 0` = mặc định của BE (schema sinh ra thành bắt buộc)
-  const add = useCallback((name: string) => write(() => api.POST("/api/v1/rackets", { body: { name, sort_order: 0 } })), [write]);
+  // Mỗi lần bấm = một Idempotency-Key (ADR-004). `sort_order: 0` = mặc định của BE (schema sinh ra thành bắt buộc)
+  const add = useCallback(
+    (name: string) =>
+      write(() => api.POST("/api/v1/rackets", { body: { name, sort_order: 0 }, headers: { "Idempotency-Key": newIdempotencyKey() } })),
+    [write],
+  );
   const update = useCallback(
     (id: number, body: { name?: string; is_active?: boolean }) =>
-      write(() => api.PATCH("/api/v1/rackets/{racket_id}", { params: { path: { racket_id: id } }, body })),
+      write(() =>
+        api.PATCH("/api/v1/rackets/{racket_id}", {
+          params: { path: { racket_id: id } },
+          body,
+          headers: { "Idempotency-Key": newIdempotencyKey() },
+        }),
+      ),
     [write],
   );
 
   // Xóa ⇒ bỏ dòng khỏi danh sách; trả mã HTTP khi lỗi (404 = đã bị xóa ở nơi khác)
   const remove = useCallback(async (id: number): Promise<{ ok: true } | { ok: false; status?: number; error: unknown; response?: Response }> => {
-    const { error, response } = await callMemberApi(() => api.DELETE("/api/v1/rackets/{racket_id}", { params: { path: { racket_id: id } } }));
+    const { error, response } = await callMemberApi(() =>
+      api.DELETE("/api/v1/rackets/{racket_id}", { params: { path: { racket_id: id } }, headers: { "Idempotency-Key": newIdempotencyKey() } }),
+    );
     if (!response?.ok) return { ok: false, status: response?.status, error, response };
     setState((s) => (s.status === "ok" ? { status: "ok", items: s.items.filter((r) => r.id !== id) } : s));
     return { ok: true };

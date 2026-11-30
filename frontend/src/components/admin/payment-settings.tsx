@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { UnsavedGuard } from "@/components/admin/unsaved-guard";
 import { btnCls, btnPrimaryCls, ErrorBanner, Hint, inputCls } from "@/components/booking-engine/ui";
 import { Modal } from "@/components/ui/modal";
 import { CopyButton } from "@/components/web-booking/pay-parts";
@@ -106,6 +107,8 @@ export function PaymentSettingsScreen({ initial, banks }: { initial: PaymentSett
         <p className="mt-1 text-sm text-muted">Tài khoản nhận tiền khi khách đặt sân trên web, và kết nối với SePay để hệ thống tự xác nhận khi tiền về.</p>
       </div>
 
+      {/* Còn thay đổi chưa lưu ⇒ hỏi khi rời trang / đóng tab (như bảng giá) */}
+      <UnsavedGuard dirty={dirty} />
       <StatusBlock s={settings} />
 
       {banner ? <ErrorBanner>{banner}</ErrorBanner> : null}

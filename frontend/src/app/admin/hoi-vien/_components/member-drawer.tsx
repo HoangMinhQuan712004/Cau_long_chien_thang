@@ -38,7 +38,7 @@ export function MemberDrawer({ memberRef, onClose, onEdit, t }: Props) {
       storageKey="hoi-vien.chi-tiet.rong"
       status={state.status}
       loadingLabel={t.form.loading}
-      errorText={t.form.loadError}
+      errorText={state.status === "error" && state.notFound ? t.form.notFound : t.form.loadError}
       skeleton={<DetailSkeleton />}
       footer={
         detail ? (

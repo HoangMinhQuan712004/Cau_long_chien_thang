@@ -59,7 +59,7 @@ async def list_members(
     size: int,
 ) -> MemberListOut:
     """Mặc định: hồ sơ thêm mới nhất trước (hội viên + hồ sơ tạm xếp chung; hồ sơ tạm được nâng
-    giữ ngày tạo gốc). ``id`` phá hòa khi trùng thời điểm.
+    lấy ngày tạo = lúc nâng – ``enrollment``). ``id`` phá hòa khi trùng thời điểm.
 
     ``sort=bookings[_desc]`` / ``bookings_asc``: theo số lượt; bằng lượt thì giữ thứ tự mặc định
     (mới nhất trước) – sort của Python ổn định nên phân trang không nhảy dòng.

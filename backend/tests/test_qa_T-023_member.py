@@ -7,11 +7,12 @@ import uuid
 
 from sqlalchemy import String, select
 
+from app.core.config import settings
 from app.core.db import SessionLocal
 from app.modules.booking_engine.models import OutboxEvent
 from tests.conftest import API, idem
 from tests.helpers_booking import BK, book, member, new_court, random_phone, safe_hour, temp, today
-from tests.helpers_web import WEB, simulate, tomorrow
+from tests.helpers_web import WEB, checkout, simulate, tomorrow
 from tests.qa_rooms import people  # noqa: F401  (fixture: hội viên có tài khoản liên kết)
 from tests.qa_tickets import buy, code_of, info, mk_event, q, today_event  # noqa: F401
 from tests.test_online_payments import drain_outbox
@@ -79,6 +80,25 @@ async def test_ac1_member_calendar_access_rules_and_past_date(admin, people, ano
     assert (await me.client.get(CAL, params={"date": "không-phải-ngày"})).status_code == 422
     ok = await me.client.get(CAL, params={"date": tomorrow().isoformat()})
     assert ok.status_code == 200 and "online_enabled" in ok.json() and "hold_minutes" in ok.json()
+
+
+async def test_member_booking_does_not_depend_on_the_otp_channel(admin, people, anon, monkeypatch):
+    """Hội viên đặt ``as_member`` không xác minh OTP -> thiếu kênh gửi OTP vẫn đặt online được
+    (chỉ cần công tắc + cấu hình thanh toán); khách vãng lai thì vẫn tạm ngưng (T-013 AC27)."""
+    me = await people("QA Không OTP")
+    court = await new_court(admin)
+    monkeypatch.setattr(settings, "OTP_TEST_MODE", False)
+    for name in ("ZALO_APP_ID", "ZALO_SECRET_KEY", "ZALO_REFRESH_TOKEN", "ZALO_TEMPLATE_OTP"):
+        monkeypatch.setattr(settings, name, "")
+    assert settings.otp_channel_ready is False
+    day = {"date": tomorrow().isoformat()}
+    assert (await anon.get(f"{WEB}/calendar", params=day)).json()["online_enabled"] is False
+    assert (await me.client.get(CAL, params=day)).json()["online_enabled"] is True
+    r = await checkout(anon, [(court["code"], 9)], phone_token="x" * 43)
+    assert r.status_code == 503 and code_of(r) == "E-WEB-5"
+    r = await checkout(me.client, [(court["code"], 9)], as_member=True, phone_token=None)
+    assert r.status_code == 201, r.text
+    assert (await me.client.post(f"{WEB}/checkouts/{r.json()['token']}/cancel")).status_code == 200
 
 
 async def test_ac1_event_slots_expose_event_code_and_has_ticket_after_buying(admin, people):

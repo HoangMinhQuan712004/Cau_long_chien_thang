@@ -655,8 +655,9 @@ async def test_member_views(admin, staff, people):
     assert not any(REASON in t for t in got)
 
     # Lịch sử thanh toán: đã thu rồi hủy vẫn hiện, không cộng vào tổng; chưa thu thì không hiện
-    now = datetime.now(settings.tz)
-    r = await hv.client.get(f"{MA}/payments", params={"month": f"{now.year}-{now.month:02d}"})
+    # Tháng của giờ engine (đã đóng băng ở ngày DAY), không phải giờ thật: ngày cuối tháng thì DAY
+    # sang tháng mới
+    r = await hv.client.get(f"{MA}/payments", params={"month": f"{DAY.year}-{DAY.month:02d}"})
     assert r.status_code == 200, r.text
     data = r.json()
     by_code = {i["code"]: i for i in data["items"]}
@@ -1113,3 +1114,36 @@ async def test_cancelled_after_end_takes_no_new_people(admin, staff, people, clo
         )
     r = await invited.client.post(f"{MA}/invites/{invite_id}/accept", headers=idem())
     assert r.status_code == 409 and code_of(r) == "E-ROOM-1", r.text
+
+
+async def test_cancelled_after_end_host_cannot_invite_or_approve(admin, staff, people, clock):
+    """T-054 (như xin vào / nhận lời mời): buổi hủy sau giờ kết thúc -> Host không mời thêm, không
+    duyệt yêu cầu xin vào còn treo (E-ROOM-1); từ chối thì vẫn được."""
+    host, asker, late = await people("Host"), await people("Xin Trước"), await people("Mời Sau")
+    b, room = await _room_of(admin, staff, host)
+    r = await post(asker.client, f"/{room.id}/join-requests", {"version": room.version})
+    assert r.status_code == 200, r.text
+    assert (await collect(admin, b["code"])).status_code == 200
+    clock(11)
+    assert (await cancel(admin, b["code"], version=2, refund_confirmed=True)).status_code == 200
+
+    version = (await host.client.get(f"{MA}/rooms/{room.id}")).json()["version"]
+    r = await post(host.client, f"/{room.id}/invites", {"phone": late.phone, "version": version})
+    assert r.status_code == 409 and code_of(r) == "E-ROOM-1", r.text
+    async with SessionLocal() as s:
+        req_id = await s.scalar(
+            select(PlayRoomRequest.id).where(
+                PlayRoomRequest.room_id == room.id, PlayRoomRequest.kind == "join"
+            )
+        )
+        invites = await s.scalar(
+            select(PlayRoomRequest.id).where(
+                PlayRoomRequest.room_id == room.id, PlayRoomRequest.kind == "invite"
+            )
+        )
+    assert invites is None, "không tạo lời mời"
+    url = f"/{room.id}/join-requests/{req_id}"
+    r = await post(host.client, f"{url}/approve", {"version": version})
+    assert r.status_code == 409 and code_of(r) == "E-ROOM-1", r.text
+    r = await post(host.client, f"{url}/reject", {"version": version})
+    assert r.status_code == 200, r.text

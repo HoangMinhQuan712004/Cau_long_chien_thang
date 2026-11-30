@@ -27,6 +27,8 @@ const PLOT_TOP = 22;
 const AXIS_HEIGHT = 58;
 /** Bề rộng ước tính 1 ký tự chữ 11px đậm (đủ an toàn cho số + "tr"). */
 const CHAR_PX = 6.6;
+/** Cột hẹp hơn mức này (nhiều sân) ⇒ dấu sân thấp nhất chỉ còn "↓" (chữ "thấp nhất" không vừa 1 dòng). */
+const LOWEST_TEXT_MIN_BAND = 64;
 
 type TickProps = {
   x?: number;
@@ -37,14 +39,16 @@ type TickProps = {
   visibleTicksCount?: number;
   byCode: Map<string, Court>;
   lowest: Set<string>;
+  /** Chữ sau "↓" ở sân thấp nhất. */
+  lowestLabel: string;
   tipText: (court: Court) => string;
 };
 
 /**
- * Dưới cột: tên sân tối đa 2 dòng (ngắt theo từ, dài hơn thì "…"), sân thấp nhất thêm "↓" đỏ dưới tên.
+ * Dưới cột: tên sân tối đa 2 dòng (ngắt theo từ, dài hơn thì "…"), sân thấp nhất thêm "↓ thấp nhất" đỏ dưới tên.
  * Rê hoặc chạm tên ⇒ hộp chú thích tên đầy đủ + số tiền.
  */
-function CourtTick({ x = 0, y = 0, payload, width = 0, visibleTicksCount = 1, byCode, lowest, tipText }: TickProps) {
+function CourtTick({ x = 0, y = 0, payload, width = 0, visibleTicksCount = 1, byCode, lowest, lowestLabel, tipText }: TickProps) {
   const setTip = usePinTip();
   const court = byCode.get(payload?.value ?? "");
   if (!court) return null;
@@ -60,13 +64,18 @@ function CourtTick({ x = 0, y = 0, payload, width = 0, visibleTicksCount = 1, by
         className="flex flex-col items-center px-1 text-center text-xs/4"
       >
         <span className="line-clamp-2 wrap-break-word text-muted">{court.name}</span>
-        {lowest.has(court.code) ? <b aria-hidden className="font-bold text-danger">↓</b> : null}
+        {lowest.has(court.code) ? (
+          <b className="font-bold whitespace-nowrap text-danger">
+            <span aria-hidden>↓</span>
+            {band >= LOWEST_TEXT_MIN_BAND ? ` ${lowestLabel}` : <span className="sr-only">{lowestLabel}</span>}
+          </b>
+        ) : null}
       </div>
     </foreignObject>
   );
 }
 
-/** Doanh thu theo sân: cột theo mã sân, nhãn "19,7 tr" khi đủ chỗ; sân thấp nhất cột nhạt + "↓" (BR-015). */
+/** Doanh thu theo sân: cột theo mã sân, nhãn "19,7 tr" khi đủ chỗ; sân thấp nhất cột nhạt + "↓ thấp nhất" (BR-015). */
 export function CourtChart({ courts, range, scrollLabel, t }: Props) {
   const total = courts.reduce((sum, c) => sum + c.revenue, 0);
   // Sân có hoàn tiền nhiều hơn thu trong kỳ (T-057) ⇒ cột âm, trục xuống dưới 0
@@ -96,7 +105,7 @@ export function CourtChart({ courts, range, scrollLabel, t }: Props) {
             <CartesianGrid vertical={false} stroke={C.grid} />
             <XAxis
               dataKey="code"
-              tick={<CourtTick byCode={byCode} lowest={lowest} tipText={tipText} />}
+              tick={<CourtTick byCode={byCode} lowest={lowest} lowestLabel={t.lowest} tipText={tipText} />}
               tickLine={false}
               axisLine={{ stroke: C.grid }}
               height={AXIS_HEIGHT}

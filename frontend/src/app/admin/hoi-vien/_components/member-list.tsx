@@ -17,7 +17,7 @@ import { MemberDrawer } from "./member-drawer";
 import { RacketCatalog } from "./racket-catalog";
 import { MemberFilters } from "./member-filters";
 import { type FormMode, MemberForm } from "./member-form";
-import { CLEAR_FILTERS, isFiltered, MEMBER_KINDS, NEXT_SORT, PAGE_SIZES, PARAM, readMemberParams } from "./member-params";
+import { CLEAR_FILTERS, hasClearableFilter, isFiltered, MEMBER_KINDS, NEXT_SORT, PAGE_SIZES, PARAM, readMemberParams } from "./member-params";
 import { MemberTable } from "./member-table";
 
 type Props = { data: MemberListData; t: Dictionary["members"] };
@@ -85,7 +85,8 @@ export function MemberList({ data, t }: Props) {
             total={total}
             isFiltered={isFiltered(filter)}
             firstPageHref={url.hrefWith({ page: null })}
-            onClearFilters={() => url.set(CLEAR_FILTERS)}
+            // Chỉ lọc theo tab Loại ⇒ không có gì để xóa, ẩn nút
+            onClearFilters={hasClearableFilter(filter) ? () => url.set(CLEAR_FILTERS) : null}
             onAdd={() => setForm({ kind: "add" })}
             t={t}
           />
@@ -138,7 +139,8 @@ type EmptyProps = {
   total: number;
   isFiltered: boolean;
   firstPageHref: string;
-  onClearFilters: () => void;
+  /** null ⇒ chỉ đang ở một tab Loại, không có bộ lọc nào để xóa (ẩn nút). */
+  onClearFilters: (() => void) | null;
   onAdd: () => void;
   t: Dictionary["members"];
 };
@@ -165,10 +167,12 @@ function MemberEmpty({ total, isFiltered, firstPageHref, onClearFilters, onAdd, 
         title={t.empty.title}
         description={t.empty.text}
         action={
-          <Button variant="secondary" onClick={onClearFilters}>
-            <ResetIcon />
-            {t.empty.clear}
-          </Button>
+          onClearFilters && (
+            <Button variant="secondary" onClick={onClearFilters}>
+              <ResetIcon />
+              {t.empty.clear}
+            </Button>
+          )
         }
       />
     );

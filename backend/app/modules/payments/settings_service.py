@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import ratelimit
-from app.core.audit import AuditActor, audit
+from app.core.audit import AuditActor, audit, audit_change, audit_detail
 from app.core.config import settings
 from app.core.errors import AppError
 from app.modules.auth import api as auth
@@ -102,6 +102,18 @@ def _last4(value: str | None) -> str | None:
     return value[-4:] if value else None
 
 
+def _bank_label(code: str | None) -> str | None:
+    """Tên ngắn ngân hàng (vd "Vietcombank"); mã lạ (cấu hình .env cũ) giữ nguyên mã."""
+    if not code:
+        return None
+    bank = BY_CODE.get(code.upper())
+    return bank.short_name if bank else code
+
+
+def _on_off(value: bool) -> str:
+    return "Bật" if value else "Tắt"
+
+
 async def save(
     session: AsyncSession, data: PaymentSettingsIn, actor: AuditActor
 ) -> PaymentSettingsOut:
@@ -144,24 +156,29 @@ async def save(
         row.secret_last4 = secret[-4:]
     row.updated_by_id, row.updated_by_label = actor.id, actor.label
 
-    changes: dict = {}
+    # Dạng chung của Lịch sử thao tác: "Tên ô: trước → sau"
+    changes: list = []
     if (old.bank_code or "").upper() != bank_code:
-        changes["bank_code"] = {"from": old.bank_code, "to": bank_code}
+        changes.append(
+            audit_change("Ngân hàng", _bank_label(old.bank_code), _bank_label(bank_code))
+        )
     if old.account_number != account:
         # Chỉ 4 số cuối – không ghi số tài khoản đầy đủ vào nhật ký
-        changes["account_number_last4"] = {
-            "from": _last4(old.account_number),
-            "to": _last4(account),
-        }
+        changes.append(
+            audit_change("Số tài khoản (4 số cuối)", _last4(old.account_number), _last4(account))
+        )
     if old.account_name != name:
-        changes["account_name"] = {"from": old.account_name, "to": name}
-    if old.online_toggle != data.online_toggle or current.source == "env":
-        changes["online_toggle"] = {"from": old.online_toggle, "to": data.online_toggle}
+        changes.append(audit_change("Tên chủ tài khoản", old.account_name, name))
+    if old.online_toggle != data.online_toggle:
+        changes.append(
+            audit_change("Nhận đặt online", _on_off(old.online_toggle), _on_off(data.online_toggle))
+        )
     if secret is not None:
-        changes["webhook_secret"] = "đã đổi"
+        changes.append(audit_change("Khóa webhook", None, "Đã đổi"))  # không ghi khóa
     if current.source == "env":
-        changes["source"] = "chuyển từ .env sang cài đặt trên trang"
-    audit(session, actor, "payments.settings.update", "payment_settings", None, changes)
+        changes.append(audit_change("Nguồn cài đặt", "File .env", "Cài đặt trên trang"))
+    detail = audit_detail(None, "Thanh toán online", changes)
+    audit(session, actor, "payments.settings.update", "payment_settings", None, detail)
     await session.flush()
     config.clear_cache()
     return await view(session)

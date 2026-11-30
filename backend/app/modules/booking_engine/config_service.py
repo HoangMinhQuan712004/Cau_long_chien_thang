@@ -495,8 +495,10 @@ async def update_price_table(
         key = (cell.resource_type_code, cell.day_type, cell.band)
         if key in cells:
             raise _invalid_price("Mỗi ô giá chỉ được gửi một lần.")
-        if not 0 < cell.price_per_hour <= PRICE_MAX:
+        if cell.price_per_hour <= 0:
             raise _invalid_price()
+        if cell.price_per_hour > PRICE_MAX:  # câu riêng: "số nguyên > 0" gây hiểu nhầm ở đây
+            raise _invalid_price(f"Giá tối đa {PRICE_MAX:,} đ/giờ.".replace(",", "."))
         cells[key] = cell.price_per_hour
     expected = {(t, d, b) for t in types for d in DAY_TYPES for b in BANDS}
     if set(cells) != expected:

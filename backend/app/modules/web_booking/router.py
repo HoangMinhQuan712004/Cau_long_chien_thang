@@ -65,13 +65,18 @@ def _web_error(message: str) -> AppError:
     return AppError("E-WEB-1", message, 422)
 
 
-async def _online_enabled(session: AsyncSession) -> bool:
-    """Đủ cấu hình thanh toán **và** có kênh gửi OTP xác minh SĐT (T-013 AC27)."""
-    return auth.otp_channel_ready() and await payments.online_enabled(session)
+async def _online_enabled(session: AsyncSession, as_member: bool = False) -> bool:
+    """Đủ cấu hình thanh toán **và** có kênh gửi OTP xác minh SĐT (T-013 AC27).
+
+    ``as_member`` (khu hội viên): hội viên không xác minh OTP (SĐT của hồ sơ liên kết) -> chỉ
+    cần công tắc Nhận đặt online + cấu hình thanh toán, không phụ thuộc kênh OTP."""
+    if not as_member and not auth.otp_channel_ready():
+        return False
+    return await payments.online_enabled(session)
 
 
-async def _require_online(session: AsyncSession) -> None:
-    if not await _online_enabled(session):
+async def _require_online(session: AsyncSession, as_member: bool = False) -> None:
+    if not await _online_enabled(session, as_member):
         raise AppError("E-WEB-5", "Đặt online đang tạm ngưng. Vui lòng gọi hotline.", 503)
 
 
@@ -220,7 +225,7 @@ async def create_checkout(
     E-WEB-8 (chưa xác minh SĐT), E-019, E-ROOM-14 (T-031: khoảng hạng sai thứ tự, hoặc gửi khi
     không ``as_member``).
     """
-    await _require_online(session)
+    await _require_online(session, data.as_member)
     data, full_name, phone, note = await _buyer(session, data, verified_phone, member)
     # T-031: khoảng hạng phòng chỉ chọn trong khu hội viên; đặt công khai gửi kèm -> 422
     min_tier, max_tier = data.min_tier, data.max_tier
@@ -298,7 +303,7 @@ async def create_event_checkout(
     E-WEB-8 (chưa xác minh SĐT), E-WEB-9 (sự kiện đã bắt đầu / đã hủy), E-WEB-10 (hết chỗ /
     không đủ chỗ, kèm ``remaining``), E-WEB-11 (giá 0 – đăng ký tại quầy), E-HV-8, E-NOT-FOUND.
     """
-    await _require_online(session)
+    await _require_online(session, data.as_member)
     data, full_name, phone, _ = await _buyer(session, data, verified_phone, member)
 
     async def run() -> CheckoutCreatedOut:

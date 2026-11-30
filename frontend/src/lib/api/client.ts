@@ -34,7 +34,7 @@ const autoRefresh: Middleware = {
 
 api.use(autoRefresh);
 
-// Phiên Admin/nhân viên (server-side, 12 giờ) hết hạn / bị thu hồi khi đang ở khu /admin ⇒ về màn đăng nhập kèm lý do (T-013 AC5).
+// Phiên Admin/nhân viên (server-side, trượt 30 ngày không dùng) hết hạn / bị thu hồi khi đang ở khu /admin ⇒ về màn đăng nhập kèm lý do (T-013 AC5).
 const ADMIN_REASON: Record<string, string> = { expired: "het-han", password_changed: "doi-mat-khau", account_disabled: "tai-khoan-khoa" };
 let leaving = false;
 const adminSessionEnded: Middleware = {

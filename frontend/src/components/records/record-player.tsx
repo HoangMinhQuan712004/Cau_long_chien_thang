@@ -111,6 +111,8 @@ function FilePlayer({ url, title }: { url: string; title: string }) {
   const [total, setTotal] = useState(0);
   const [slow, setSlow] = useState(false);
   const [failed, setFailed] = useState(false);
+  // Bấm "Thử lại" ⇒ đổi key để dựng lại thẻ video, nạp lại từ đầu
+  const [attempt, setAttempt] = useState(0);
 
   // Một số trình duyệt đặt lại tốc độ khi nạp lại / kết thúc: áp lại mỗi lần đổi
   useEffect(() => {
@@ -134,16 +136,33 @@ function FilePlayer({ url, title }: { url: string; title: string }) {
 
   if (failed)
     return (
-      <div className="absolute inset-0 grid place-items-center p-4 text-center text-sm text-surface/80">
-        <a href={url} target="_blank" rel="noopener noreferrer" className="underline focus-ring-inverse">
-          Không phát được, mở video
-        </a>
+      <div role="alert" className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center text-sm text-surface/80">
+        <p>Không phát được video. Vui lòng thử lại.</p>
+        <div className="flex flex-wrap items-center justify-center gap-4">
+          <button
+            type="button"
+            onClick={() => {
+              setFailed(false);
+              setPlaying(false);
+              setNow(0);
+              setTotal(0);
+              setAttempt((a) => a + 1);
+            }}
+            className="rounded-full bg-cta px-4 py-2 font-medium text-cta-fg focus-ring-inverse"
+          >
+            Thử lại
+          </button>
+          <a href={url} target="_blank" rel="noopener noreferrer" className="underline focus-ring-inverse">
+            Mở video
+          </a>
+        </div>
       </div>
     );
 
   return (
     <div ref={wrap} className="absolute inset-0 bg-black">
       <video
+        key={attempt}
         ref={vid}
         src={url}
         preload="metadata"

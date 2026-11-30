@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PageBanner } from "@/components/member-area/page-banner";
 import { PaymentDetailBody } from "@/components/member-area/payment-detail";
@@ -153,7 +154,18 @@ export function PaymentsScreen() {
               </div>
 
               {groups.length === 0 ? (
-                <p className="mt-5 rounded-card bg-surface p-8 text-center text-muted shadow-card">Chưa có khoản thanh toán nào trong tháng này.</p>
+                // Cả tháng không có khoản nào ⇒ mời đặt sân; tháng có khoản nhưng chip đang chọn không có dòng ⇒ câu ngắn, không nút.
+                // `s.count` không tính khoản đã hủy ⇒ ở chip "Tất cả" dựa vào danh sách rỗng
+                kind === "all" || s.count === 0 ? (
+                  <div className="mt-5 rounded-card bg-surface p-8 text-center shadow-card">
+                    <p className="text-muted">Tháng {m.slice(5, 7)}/{m.slice(0, 4)} bạn chưa có khoản thanh toán nào.</p>
+                    <Link href="/hoi-vien/dat-san" className="mt-4 inline-flex h-11 items-center rounded-lg bg-cta px-6 text-sm font-bold tracking-wide text-cta-fg uppercase hover:bg-cta-hover focus-ring">
+                      Đặt sân
+                    </Link>
+                  </div>
+                ) : (
+                  <p className="mt-5 rounded-card bg-surface p-8 text-center text-muted shadow-card">Không có khoản nào thuộc loại này trong tháng.</p>
+                )
               ) : (
                 groups.map((g) => (
                   <section key={g.day} className="mt-5" aria-label={formatDayMonthYear(g.day)}>

@@ -32,7 +32,10 @@ class MemberCalendarOut(BaseModel):
 
     date: dt.date
     server_now: dt.datetime
-    online_enabled: bool = Field(description="Cùng điều kiện với /web/booking/calendar")
+    online_enabled: bool = Field(
+        description="Công tắc Nhận đặt online + đủ cấu hình thanh toán; khác /web/booking/calendar"
+        " ở chỗ không cần kênh gửi OTP (hội viên đặt ``as_member`` không xác minh OTP)"
+    )
     hold_minutes: int
     columns: list[int]
     resources: list[MemberCalendarResource]
@@ -51,7 +54,8 @@ async def booking_calendar(
     """Lịch /hoi-vien/dat-san (AC1, AC6). Ngày đã qua -> 422 E-WEB-2; chưa là hội viên -> 403."""
     refs = await members.booking_refs_of(session, member.customer_id)
     cal = await engine.member_calendar(session, day, refs)
-    online = auth.otp_channel_ready() and await payments.online_enabled(session)
+    # Hội viên không qua OTP -> không phụ thuộc kênh gửi OTP (như checkout ``as_member``)
+    online = await payments.online_enabled(session)
     return MemberCalendarOut(
         **cal.model_dump(), online_enabled=online, hold_minutes=settings.ONLINE_HOLD_MINUTES
     )

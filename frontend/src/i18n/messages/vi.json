@@ -35,7 +35,7 @@
     "lockedMinutes": "{n} phút",
     "reasons": {
       "doi-mat-khau": "Phiên đã kết thúc vì mật khẩu tài khoản của bạn vừa được đổi. Vui lòng đăng nhập lại.",
-      "het-han": "Phiên đăng nhập đã hết hạn sau 12 giờ. Vui lòng đăng nhập lại.",
+      "het-han": "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
       "tai-khoan-khoa": "Tài khoản đã bị khóa. Vui lòng liên hệ Admin."
     },
     "phoneTaken": {
@@ -438,6 +438,7 @@
       "saving": "Đang lưu…",
       "loading": "Đang tải…",
       "loadError": "Không tải được thông tin hồ sơ. Đóng lại rồi thử lại.",
+      "notFound": "Không tìm thấy hồ sơ.",
       "genderUnknown": "Không rõ",
       "editTempTitle": "Sửa hồ sơ tạm",
       "conflict": "Hội viên này vừa được cập nhật ở máy khác. Tải lại để xem bản mới nhất.",
@@ -492,8 +493,9 @@
       "totalHours": "Tổng giờ đã đặt",
       "hours": "{n} giờ",
       "historyEmpty": "Chưa có lượt đặt sân nào.",
+      "cancelled": "Đã hủy",
       "cols": {
-        "code": "Mã booking",
+        "code": "Mã đơn",
         "date": "Ngày",
         "time": "Giờ",
         "court": "Sân",
@@ -636,6 +638,7 @@
       "total": "Tổng {n} sân: {total}",
       "bar": "{name} · {amount}",
       "inactive": "(ngừng hoạt động)",
+      "lowest": "thấp nhất",
       "chartLabel": "Biểu đồ cột doanh thu từng sân, {range}"
     },
     "heatmap": {
@@ -923,6 +926,7 @@
   "prices": {
     "title": "Giá thuê sân (đồng/giờ)",
     "savedAt": "Lưu gần nhất: {at}",
+    "savedAtBy": "Lưu gần nhất: {at} · {by}",
     "neverSaved": "Chưa lưu lần nào",
     "dayTypes": {
       "weekday": "Ngày thường",

@@ -149,6 +149,9 @@ async def decide_join(
     now = datetime.now(UTC)
     room = await writable_room(session, room_id, version, now)
     _require_host(room, me)
+    # Như xin vào: buổi đã kết thúc / hủy thì không nhận thêm người; từ chối vẫn được (T-054)
+    if approve and await is_ended(session, room, now):
+        raise errors.closed()
     req = await session.scalar(
         select(PlayRoomRequest).where(
             PlayRoomRequest.id == request_id,
@@ -215,6 +218,9 @@ async def invite(session: AsyncSession, me: Me, room_id: int, phone: str, versio
     now = datetime.now(UTC)
     room = await writable_room(session, room_id, version, now)
     _require_host(room, me)
+    # Như xin vào / nhận lời mời: buổi đã kết thúc / hủy thì không mời thêm người (T-054)
+    if await is_ended(session, room, now):
+        raise errors.closed()
     target = await members.member_id_by_phone(session, phone)
     if target is None or target not in await eligible(session, {target}):
         raise errors.no_member_account()

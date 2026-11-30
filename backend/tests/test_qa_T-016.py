@@ -475,9 +475,8 @@ async def test_rackets_catalogue_access_rules(admin, made, customer, anon):
     r = await c.post(f"{API}/rackets", json={"name": f"QA {tag()}"}, headers=idem())
     assert r.status_code in (401, 403), "khách chỉ đọc danh mục; thêm vợt qua lưu hồ sơ"
     r = await c.get(f"{API}/rackets", params={"all": "true"})
-    assert r.status_code == 200 and all(i.get("is_active", True) for i in r.json()), (
-        "không thấy vợt ẩn"
-    )
+    # SRS: xin cả vợt ẩn mà không có quyền Danh mục vợt -> 403 E-AUTH-2 (không lặng lẽ trả 200)
+    assert r.status_code == 403 and r.json()["detail"]["code"] == "E-AUTH-2", "không thấy vợt ẩn"
 
 
 # ============================================================ AC14 khóa lạc quan

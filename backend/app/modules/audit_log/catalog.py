@@ -6,7 +6,10 @@ vào đây, bộ lọc tự có theo.
 
 Đủ bảng BR-005, nhưng "Chặn đăng nhập", "Đổi mật khẩu Tài khoản tại máy", "Đặt máy quầy" chưa
 có chức năng ghi (chọn thì danh sách trống); khi làm Chặn đăng nhập / Đổi MK / Máy quầy thì ghi
-đúng mã ở đây.
+đúng mã ở đây. Ngoài bảng BR-005 có thêm các thao tác quản trị đã ghi lịch sử nhưng trước đây
+không hiện: nhân viên (``staff.*``), đăng xuất thiết bị, cài đặt thanh toán, hồ sơ tạm, vợt.
+``tests/test_audit_catalog.py`` quét mọi ``audit(...)``: mã mới phải vào đây hoặc vào danh sách
+cố ý ẩn của test.
 
 Lệch docs (người dùng duyệt 2026-10-30):
 - Người làm "Nhân viên" = vai ``staff`` (docs ghi "Tài khoản tại máy" – 1 tài khoản dùng chung;
@@ -42,6 +45,7 @@ GROUPS: tuple[ActionGroup, ...] = (
             _t("auth.login_blocked", "Chặn đăng nhập"),
             _t("auth.logout", "Đăng xuất"),
             _t("auth.logout_password_changed", "Đăng xuất do đổi mật khẩu"),
+            _t("auth.session_revoked", "Đăng xuất thiết bị"),  # Admin đăng xuất từ xa phiên NV
         ),
     ),
     ActionGroup(
@@ -55,10 +59,16 @@ GROUPS: tuple[ActionGroup, ...] = (
             _t("account.avatar_update", "Đổi ảnh đại diện"),
             _t("account.avatar_delete", "Xóa ảnh đại diện"),
             _t("roles.update", "Sửa phân quyền"),  # Admin đổi quyền của Nhân viên
+            _t("staff.create", "Thêm nhân viên"),
+            _t("staff.update", "Sửa nhân viên"),
+            _t("staff.disable", "Khóa nhân viên"),
+            _t("staff.enable", "Mở khóa nhân viên"),
+            _t("staff.password_reset", "Đặt lại mật khẩu nhân viên"),
             _t("settings.menu_order", "Sắp xếp menu"),
             _t("settings.logo_update", "Đổi logo"),
             _t("settings.logo_delete", "Xóa logo"),
             _t("settings.site_info", "Sửa thông tin web"),
+            _t("payments.settings.update", "Sửa cài đặt thanh toán"),
             _t("account.counter_password_change", "Đổi mật khẩu Tài khoản tại máy"),
             _t("account.counter_device_set", "Đặt máy quầy"),
             # T-021 AC3: người xác minh OTP lấy SĐT khỏi tài khoản chưa xác minh (Hệ thống làm)
@@ -84,11 +94,16 @@ GROUPS: tuple[ActionGroup, ...] = (
             _t("member.create", "Thêm hội viên", "member.promote"),
             _t("member.update", "Sửa hội viên"),
             _t("member.temp.create", "Tạo hồ sơ tạm"),
+            _t("member.temp.update", "Sửa hồ sơ tạm"),
             # T-021 R1: chủ SĐT xác minh OTP -> Hệ thống nâng hồ sơ tạm (hội viên tự đăng ký mới
             # ``member.self_register`` do khách làm, không hiện – như quy ước PR #22)
             _t("member.auto_upgrade_temp", "Tự nâng hồ sơ tạm thành hội viên"),
             # T-042: hội viên tự đổi Hạng (người làm = hội viên)
             _t("member.tier_self_change", "Hội viên tự đổi hạng"),
+            # Danh mục vợt (T-033)
+            _t("racket.create", "Thêm vợt"),
+            _t("racket.update", "Sửa vợt"),
+            _t("racket.delete", "Xóa vợt"),
         ),
     ),
     ActionGroup(

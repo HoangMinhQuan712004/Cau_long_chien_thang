@@ -438,8 +438,11 @@ async def test_member_reads_racket_catalog(customer, admin):
     async with linked_member(admin) as (c, *_):
         r = await c.get(RACKETS)
         assert r.status_code == 200 and isinstance(r.json(), list)
-        assert (await c.get(RACKETS, params={"all": 1})).status_code == 200  # vợt ẩn: chỉ Admin
-        assert (await c.post(RACKETS, json={"name": "X"})).status_code == 403  # chỉ Admin thêm
+        # Vợt ẩn (``all=1``) chỉ cho người có quyền Danh mục vợt -> hội viên 403
+        r = await c.get(RACKETS, params={"all": 1})
+        assert r.status_code == 403 and r.json()["detail"]["code"] == "E-AUTH-2"
+        r = await c.post(RACKETS, json={"name": "X"}, headers=idem())
+        assert r.status_code == 403  # chỉ Admin / NV có quyền thêm
     assert (await customer.get(RACKETS)).status_code == 403
 
 

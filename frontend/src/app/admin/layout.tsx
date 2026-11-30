@@ -17,7 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-// Lý do hết phiên ⇒ câu giải thích ở màn đăng nhập (?ly-do=…): hết 12 giờ, đổi mật khẩu, Admin khóa tài khoản
+// Lý do hết phiên ⇒ câu giải thích ở màn đăng nhập (?ly-do=…): hết hạn (30 ngày không dùng), đổi mật khẩu, Admin khóa tài khoản
 const REASON_PARAM: Partial<Record<AdminSessionError, string>> = {
   expired: "het-han",
   password_changed: "doi-mat-khau",
