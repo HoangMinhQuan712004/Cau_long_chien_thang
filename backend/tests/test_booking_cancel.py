@@ -655,8 +655,9 @@ async def test_member_views(admin, staff, people):
     assert not any(REASON in t for t in got)
 
     # Lịch sử thanh toán: đã thu rồi hủy vẫn hiện, không cộng vào tổng; chưa thu thì không hiện
-    now = datetime.now(settings.tz)
-    r = await hv.client.get(f"{MA}/payments", params={"month": f"{now.year}-{now.month:02d}"})
+    # Tháng của giờ engine (đã đóng băng ở ngày DAY), không phải giờ thật: ngày cuối tháng thì DAY
+    # sang tháng mới
+    r = await hv.client.get(f"{MA}/payments", params={"month": f"{DAY.year}-{DAY.month:02d}"})
     assert r.status_code == 200, r.text
     data = r.json()
     by_code = {i["code"]: i for i in data["items"]}

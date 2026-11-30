@@ -18,6 +18,7 @@ from app.core.audit import AuditLog
 from app.core.db import SessionLocal
 from app.modules.booking_engine import common, report_occupancy, report_revenue
 from app.modules.booking_engine.tenant import current_tenant_id
+from app.modules.play_rooms import history as play_history
 from app.modules.play_rooms.models import PlayMatch, PlayRoom
 from tests import test_play_rooms as base
 from tests.conftest import API, idem
@@ -63,6 +64,9 @@ def clock(monkeypatch):
             return state["now"].astimezone(tz)
 
     monkeypatch.setattr(common, "datetime", Frozen)
+    # Lịch sử chơi chặn "tháng tương lai" theo giờ của nó: cùng mốc với engine, không thì ngày
+    # cuối tháng (ngày mai sang tháng mới) lịch sử trả rỗng
+    monkeypatch.setattr(play_history, "datetime", Frozen)
 
     def set_time(h: int, m: int = 0, s: int = 0) -> None:
         state["now"] = at(h, m, s)

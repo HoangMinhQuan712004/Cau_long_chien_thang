@@ -18,6 +18,7 @@ from app.core.audit import AuditLog
 from app.core.db import SessionLocal
 from app.modules.booking_engine import common
 from app.modules.booking_engine.models import Allocation, Booking, OutboxEvent
+from app.modules.play_rooms import history as play_history
 from app.modules.play_rooms import lifecycle
 from app.modules.play_rooms.common import Me
 from app.modules.play_rooms.models import PlayMatch, PlayRoom
@@ -46,7 +47,7 @@ REASON = "QA khách báo bận"
 @pytest.fixture
 def clock(monkeypatch):
     """Đóng băng đồng hồ engine ở 00:30 ngày mai (đặt quầy chỉ cho "hôm nay" của engine).
-    Chỉ ảnh hưởng engine; báo cáo / phòng chơi vẫn dùng giờ thật."""
+    Ảnh hưởng engine và lịch sử chơi; báo cáo / phòng chơi vẫn dùng giờ thật."""
     day = tomorrow()
     frozen = datetime(day.year, day.month, day.day, 0, 30, tzinfo=ZoneInfo("Asia/Ho_Chi_Minh"))
 
@@ -56,6 +57,9 @@ def clock(monkeypatch):
             return frozen.astimezone(tz)
 
     monkeypatch.setattr(common, "datetime", Frozen)
+    # Lịch sử chơi chặn "tháng tương lai" theo giờ của nó: cùng mốc với engine, không thì ngày
+    # cuối tháng (ngày mai sang tháng mới) lịch sử trả rỗng
+    monkeypatch.setattr(play_history, "datetime", Frozen)
 
 
 def code_of(r) -> str:
