@@ -36,6 +36,14 @@ export function RacketCatalog({ onClose, t }: Props) {
   const messageOf = (result: Extract<RacketResult, { ok: false }>) =>
     memberFailure(result.error, result.response, t.errors).message;
 
+  // Sửa tên / ẩn / hiện mà vợt đã bị xóa ở nơi khác (404) ⇒ báo và tải lại cho khớp, như nhánh xóa
+  function isGone(result: Extract<RacketResult, { ok: false }>) {
+    if (result.response?.status !== 404) return false;
+    toast(r.deleteGone, undefined, "error");
+    reload();
+    return true;
+  }
+
   function openAdd(name = "") {
     setSeed((x) => ({ n: x.n + 1, name }));
     setIsAddOpen(true);
@@ -127,13 +135,16 @@ export function RacketCatalog({ onClose, t }: Props) {
                 t={r}
                 onRename={async (name) => {
                   const result = await update(racket.id, { name });
-                  if (!result.ok) return messageOf(result);
+                  if (!result.ok) return isGone(result) ? null : messageOf(result);
                   toast(r.toast.renamed, result.racket.name);
                   return null;
                 }}
                 onToggle={async () => {
                   const result = await update(racket.id, { is_active: !racket.is_active });
-                  if (!result.ok) return toast(messageOf(result), undefined, "error");
+                  if (!result.ok) {
+                    if (!isGone(result)) toast(messageOf(result), undefined, "error");
+                    return;
+                  }
                   toast(result.racket.is_active ? r.toast.shown : r.toast.hidden, result.racket.name);
                 }}
                 onDelete={() => setToDelete(racket)}

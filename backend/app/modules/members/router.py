@@ -69,7 +69,7 @@ async def list_members(
         Literal["bookings", "bookings_desc", "bookings_asc"] | None,
         Query(description="Số lần đặt: bookings = bookings_desc (nhiều trước) | bookings_asc"),
     ] = None,
-    page: Annotated[int, Query(ge=1)] = 1,
+    page: Annotated[int, Query(ge=1, le=10000)] = 1,  # SRS BR-003: trang 1..10000
     size: Annotated[int, Query(ge=1, le=100)] = 20,
 ):
     """Hội viên + hồ sơ tạm: lọc (q, kind, status, tier, racket), phân trang, đếm theo loại.

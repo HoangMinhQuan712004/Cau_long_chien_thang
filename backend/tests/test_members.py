@@ -271,6 +271,10 @@ async def test_list_filters_counts_and_masking(admin, phones):
     by_phone = (await admin.get(M, params={"q": phone[-6:]})).json()
     assert by_phone["items"][0]["kind"] == "temp"
     assert (await admin.get(M, params={"size": 101})).status_code == 422
+    # SRS BR-003: trang tối đa 10000 (offset quá lớn -> 422, không quét cả bảng)
+    assert (await admin.get(M, params={"q": tag, "page": 10000})).status_code == 200
+    assert (await admin.get(M, params={"page": 10001})).status_code == 422
+    assert (await admin.get(M, params={"page": 0})).status_code == 422
 
 
 async def test_sort_by_bookings_and_detail(admin, staff, phones):

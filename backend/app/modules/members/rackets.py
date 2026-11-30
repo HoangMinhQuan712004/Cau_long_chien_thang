@@ -1,4 +1,7 @@
-"""Danh mục vợt (T-014 việc 11): đọc / thêm / sửa (Admin tự commit).
+"""Danh mục vợt (T-014 việc 11): đọc / thêm / sửa / xóa.
+
+Thêm / sửa / xóa **không commit** – router chạy qua ``Idempotency.run`` (commit nghiệp vụ cùng
+kết quả; gửi lại cùng ``Idempotency-Key`` -> trả kết quả cũ).
 
 Từ T-033 "Vợt đang dùng" của hội viên là **ô chữ tự nhập** (``clean_racket``): không ép có trong
 danh mục, không tự thêm vào danh mục. Bảng + endpoint danh mục giữ nguyên (FE thôi dùng).
@@ -108,9 +111,10 @@ async def _get(session: AsyncSession, racket_id: int) -> Racket:
     return racket
 
 
-async def _commit(session: AsyncSession, name: str) -> None:
+async def _flush(session: AsyncSession, name: str) -> None:
+    """Trùng tên (UNIQUE ``name_key``, hai máy lưu cùng lúc) bắt ở flush -> 409 E-MEM-5."""
     try:
-        await session.commit()
+        await session.flush()
     except IntegrityError:
         await session.rollback()
         raise _taken(name) from None
@@ -123,7 +127,7 @@ async def create(session: AsyncSession, actor: AuditActor, data: RacketCreateIn)
     racket = Racket(name=name, name_key=key_of(name), sort_order=data.sort_order)
     session.add(racket)
     audit(session, actor, "racket.create", "racket", None, created_detail(name))
-    await _commit(session, name)
+    await _flush(session, name)
     await session.refresh(racket)
     return (await _with_counts(session, [racket]))[0]
 
@@ -155,7 +159,7 @@ async def update(
             name=racket.name,
         )
         audit(session, actor, "racket.update", "racket", str(racket.id), detail)
-    await _commit(session, racket.name)
+    await _flush(session, racket.name)
     await session.refresh(racket)
     return (await _with_counts(session, [racket]))[0]
 
@@ -168,4 +172,4 @@ async def delete(session: AsyncSession, actor: AuditActor, racket_id: int) -> No
     )
     audit(session, actor, "racket.delete", "racket", str(racket.id), detail)
     await session.delete(racket)
-    await session.commit()
+    await session.flush()

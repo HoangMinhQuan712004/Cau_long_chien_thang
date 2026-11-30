@@ -2494,7 +2494,8 @@ export interface paths {
         };
         /**
          * List Rackets
-         * @description Vợt đang dùng, theo thứ tự rồi tên. ``all=1`` (chỉ Admin) -> gồm cả vợt ẩn.
+         * @description Vợt đang dùng, theo thứ tự rồi tên. ``all=1`` -> gồm cả vợt ẩn, cần ``racket.manage``
+         *     (không có quyền -> 403 E-AUTH-2, không lặng lẽ trả danh mục đang dùng).
          *
          *     Hội viên (khu hội viên) đọc được danh mục đang dùng.
          */
@@ -2502,7 +2503,8 @@ export interface paths {
         put?: never;
         /**
          * Create Racket
-         * @description Thêm vợt. 409 E-MEM-5 (trùng tên, không phân biệt hoa thường / khoảng trắng).
+         * @description Thêm vợt. Cần ``Idempotency-Key``. 409 E-MEM-5 (trùng tên, không phân biệt hoa thường /
+         *     khoảng trắng).
          */
         post: operations["create_racket_api_v1_rackets_post"];
         delete?: never;
@@ -2523,14 +2525,15 @@ export interface paths {
         post?: never;
         /**
          * Delete Racket
-         * @description Xóa hẳn (hồ sơ đang ghi vợt này giữ nguyên tên). 404 E-NOT-FOUND.
+         * @description Xóa hẳn (hồ sơ đang ghi vợt này giữ nguyên tên). Cần ``Idempotency-Key``.
+         *     404 E-NOT-FOUND.
          */
         delete: operations["delete_racket_api_v1_rackets__racket_id__delete"];
         options?: never;
         head?: never;
         /**
          * Update Racket
-         * @description Sửa tên / ẩn-hiện / thứ tự. 404 E-NOT-FOUND · 409 E-MEM-5.
+         * @description Sửa tên / ẩn-hiện / thứ tự. Cần ``Idempotency-Key``. 404 E-NOT-FOUND · 409 E-MEM-5.
          */
         patch: operations["update_racket_api_v1_rackets__racket_id__patch"];
         trace?: never;
@@ -4813,7 +4816,7 @@ export interface components {
             server_now: string;
             /**
              * Online Enabled
-             * @description Cùng điều kiện với /web/booking/calendar
+             * @description Công tắc Nhận đặt online + đủ cấu hình thanh toán; khác /web/booking/calendar ở chỗ không cần kênh gửi OTP (hội viên đặt ``as_member`` không xác minh OTP)
              */
             online_enabled: boolean;
             /** Hold Minutes */
@@ -13727,7 +13730,10 @@ export interface operations {
     create_racket_api_v1_rackets_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description UUID v4 sinh khi người dùng bấm nút; giữ nguyên khi tự thử lại. */
+                "Idempotency-Key"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -13760,7 +13766,10 @@ export interface operations {
     delete_racket_api_v1_rackets__racket_id__delete: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description UUID v4 sinh khi người dùng bấm nút; giữ nguyên khi tự thử lại. */
+                "Idempotency-Key"?: string | null;
+            };
             path: {
                 racket_id: number;
             };
@@ -13789,7 +13798,10 @@ export interface operations {
     update_racket_api_v1_rackets__racket_id__patch: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description UUID v4 sinh khi người dùng bấm nút; giữ nguyên khi tự thử lại. */
+                "Idempotency-Key"?: string | null;
+            };
             path: {
                 racket_id: number;
             };

@@ -565,6 +565,16 @@ async def test_price_table_invalid_cells(admin, mutate):
     assert r.json()["detail"]["code"] == "E-CFG-6"
 
 
+async def test_price_over_max_has_its_own_message(admin):
+    table = (await admin.get(f"{BK}/prices")).json()
+    over = [{**table["prices"][0], "price_per_hour": 100_000_001}, *table["prices"][1:]]
+    r = await admin.put(
+        f"{BK}/prices", json={"version": table["version"], "prices": over}, headers=idem()
+    )
+    assert r.status_code == 422, r.text
+    assert r.json()["detail"] == {"code": "E-CFG-6", "message": "Giá tối đa 100.000.000 đ/giờ."}
+
+
 async def test_price_must_be_integer(admin):
     table = (await admin.get(f"{BK}/prices")).json()
     for bad in (150000.5, "150000"):

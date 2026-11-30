@@ -90,7 +90,10 @@ export function PriceEditor({ table, resources, t }: { table: PriceTable; resour
     }
   }
 
-  const savedAt = table.updated_at ? t.savedAt.replace("{at}", formatDateTime(table.updated_at)) : t.neverSaved;
+  // Kèm tài khoản lưu (BE ghi nhãn "Admin" / "NV007 · Tên") khi có
+  const savedAt = table.updated_at
+    ? (table.updated_by ? t.savedAtBy.replace("{by}", table.updated_by) : t.savedAt).replace("{at}", formatDateTime(table.updated_at))
+    : t.neverSaved;
 
   return (
     <div className="flex flex-col gap-3">

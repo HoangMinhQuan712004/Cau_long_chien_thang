@@ -46,8 +46,13 @@ export const PARAM: Record<MemberParamKey, string> = {
   size: "so-dong",
 };
 
-/** Patch "Xóa lọc": bỏ mọi bộ lọc, giữ sắp xếp và số dòng. */
-export const CLEAR_FILTERS = { kind: null, q: null, status: null, tier: null, racket: null } as const;
+/** Patch "Xóa lọc": bỏ mọi bộ lọc, giữ tab Loại, sắp xếp và số dòng (như nút ở thanh lọc). */
+export const CLEAR_FILTERS = { q: null, status: null, tier: null, racket: null } as const;
+
+/** Có bộ lọc nào để "Xóa lọc" bỏ đi không (tab Loại không tính). */
+export function hasClearableFilter(f: MemberFilter): boolean {
+  return f.q !== "" || f.status !== "all" || f.tier !== "all" || f.racket !== "";
+}
 
 /** Có bộ lọc nào khác mặc định không (câu rỗng chọn "lọc không ra" hay "chưa có hồ sơ"). */
 export function isFiltered(f: MemberFilter): boolean {

@@ -12,7 +12,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.audit import AuditActor, audit
+from app.core.audit import AuditActor, audit, audit_change, audit_detail
 from app.core.errors import AppError
 from app.core.security import hash_password
 from app.modules.auth import sessions
@@ -28,6 +28,8 @@ from app.modules.auth.schemas import NewPassword, SessionDeviceOut
 from app.modules.auth.utils import USERNAME_TAIL_PATTERN, staff_code, staff_username
 
 CODE_TRIES = 5
+# Ô "Trạng thái" ở Lịch sử thao tác (như màn Nhân viên)
+STATUS, ACTIVE, LOCKED = "Trạng thái", "Hoạt động", "Đã khóa"
 
 
 class StaffCreateIn(BaseModel):
@@ -210,7 +212,16 @@ async def create_staff(session: AsyncSession, actor: AuditActor, data: StaffCrea
         "staff.create",
         "user",
         user.staff_code,
-        {"username": user.username, "full_name": user.full_name},
+        audit_detail(
+            user.staff_code,
+            user.full_name,
+            [
+                audit_change("Họ tên", None, user.full_name),
+                audit_change("Tên đăng nhập", None, user.username),
+            ],
+            username=user.username,
+            full_name=user.full_name,
+        ),
     )
     await session.commit()
     return await _one(session, user)
@@ -229,16 +240,25 @@ async def update_staff(
                 "staff.update",
                 "user",
                 user.staff_code,
-                {"full_name": {"from": user.full_name, "to": name}},
+                audit_detail(user.staff_code, name, [audit_change("Họ tên", user.full_name, name)]),
             )
             user.full_name = name
     if data.is_active is not None and data.is_active != user.is_active:
         user.is_active = data.is_active
         if data.is_active:
-            audit(session, actor, "staff.enable", "user", user.staff_code)
+            detail = audit_detail(
+                user.staff_code, user.full_name, [audit_change(STATUS, LOCKED, ACTIVE)]
+            )
+            audit(session, actor, "staff.enable", "user", user.staff_code, detail)
         else:
             revoked = await sessions.revoke_all(session, user.id, SessionEndReason.ACCOUNT_DISABLED)
-            audit(session, actor, "staff.disable", "user", user.staff_code, {"revoked": revoked})
+            detail = audit_detail(
+                user.staff_code,
+                user.full_name,
+                [audit_change(STATUS, ACTIVE, LOCKED)],
+                revoked=revoked,
+            )
+            audit(session, actor, "staff.disable", "user", user.staff_code, detail)
     await session.commit()
     return await _one(session, user)
 
@@ -249,7 +269,14 @@ async def reset_staff_password(
     hashed = hash_password(password)  # băm trước khi khóa dòng
     user = await _get_staff(session, staff_id, lock=True)
     revoked = await sessions.replace_password(session, user, hashed)
-    audit(session, actor, "staff.password_reset", "user", user.staff_code, {"revoked": revoked})
+    # Không ghi mật khẩu: chỉ báo đã đặt lại
+    detail = audit_detail(
+        user.staff_code,
+        user.full_name,
+        [audit_change("Mật khẩu", None, "Đã đặt lại")],
+        revoked=revoked,
+    )
+    audit(session, actor, "staff.password_reset", "user", user.staff_code, detail)
     await session.commit()
 
 
@@ -319,12 +346,18 @@ async def revoke_staff_session(
     admin_session.revoked_at = now
     admin_session.revoked_reason = SessionEndReason.REVOKED_BY_ADMIN
     staff = await session.get(User, staff_id)
+    code = staff.staff_code if staff else str(staff_id)
     audit(
         session,
         actor,
         "auth.session_revoked",
         "user",
-        staff.staff_code if staff else str(staff_id),
-        {"session_id": session_id},
+        code,
+        audit_detail(
+            code,
+            staff.full_name if staff else None,
+            [audit_change("Phiên đăng nhập", "Đang mở", "Đã đăng xuất")],
+            session_id=session_id,
+        ),
     )
     await session.commit()

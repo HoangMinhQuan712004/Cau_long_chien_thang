@@ -70,7 +70,7 @@ export function MemberForm({ mode, canEditStatus, onClose, onSaved, t }: Props) 
         ) : undefined
       }
     >
-      {isEdit && state.status === "error" ? <Alert variant="error">{f.loadError}</Alert> : null}
+      {isEdit && state.status === "error" ? <Alert variant="error">{state.notFound ? f.notFound : f.loadError}</Alert> : null}
       {isEdit && state.status === "loading" ? <FormSkeleton label={f.loading} /> : null}
       {isFormShown ? (
         <FormBody

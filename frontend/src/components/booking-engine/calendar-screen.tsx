@@ -174,7 +174,7 @@ export function CalendarScreen({ initial, canRecurring }: { initial: Calendar; c
   const footText = calendar.is_past
     ? "Ngày đã qua: chỉ xem, không chọn khung mới. Bấm khối để xem Thông tin booking."
     : !canPick
-      ? "Tài khoản tại máy chỉ đặt sân trong hôm nay. Ngày khác do Admin đặt. Bấm khối để xem chi tiết."
+      ? "Nhân viên chỉ đặt sân trong hôm nay. Ngày khác chỉ Admin tạo được sự kiện. Bấm khối để xem chi tiết."
       : canSession
         ? "Bấm từng ô trống để chọn (nhiều sân, nhiều giờ) rồi Đặt sân hoặc Tạo sự kiện · bấm khối để xem chi tiết · Esc bỏ chọn."
         : "Bấm từng ô trống để chọn (nhiều sân, nhiều giờ) rồi Đặt sân · bấm khối để xem chi tiết · Esc bỏ chọn.";

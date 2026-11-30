@@ -1,12 +1,14 @@
 """T-014 việc 11: danh mục vợt – API của Admin, tự thêm khi lưu hội viên (chọn "Khác…")."""
 
 import uuid
+from contextlib import asynccontextmanager
 
 import pytest
 from sqlalchemy import delete, func, select
 
 from app.core.audit import AuditLog
 from app.core.db import SessionLocal
+from app.modules.auth.models import RolePermission
 from app.modules.members.models import Customer, Racket
 from tests.conftest import API, idem
 from tests.helpers_booking import patch_member, random_phone
@@ -26,6 +28,23 @@ async def cleanup():
         await s.commit()
 
 
+@asynccontextmanager
+async def staff_without(perm: str):
+    """Tạm tắt một quyền của vai NV (như Admin bỏ tích ở Phân quyền), xong bật lại."""
+    async with SessionLocal() as s:
+        had = await s.get(RolePermission, ("staff", perm))
+        if had is not None:
+            await s.delete(had)
+            await s.commit()
+    try:
+        yield
+    finally:
+        if had is not None:
+            async with SessionLocal() as s:
+                s.add(RolePermission(role="staff", perm=perm))
+                await s.commit()
+
+
 async def racket_rows(key: str) -> list[Racket]:
     async with SessionLocal() as s:
         return list(await s.scalars(select(Racket).where(Racket.name_key == key)))
@@ -36,18 +55,18 @@ async def racket_rows(key: str) -> list[Racket]:
 
 async def test_admin_manages_staff_reads(admin, staff, cleanup):
     # NV mặc định quản lý được vợt (người dùng chốt 2026-11-05): qua kiểm quyền, tới kiểm dữ liệu
-    r = await staff.post(R, json={"name": "   "})
+    r = await staff.post(R, json={"name": "   "}, headers=idem())
     assert r.status_code == 422
-    created = await admin.post(R, json={"name": f"  Yonex   {cleanup} "})
+    created = await admin.post(R, json={"name": f"  Yonex   {cleanup} "}, headers=idem())
     assert created.status_code == 201, created.text
     racket = created.json()
     assert racket["name"] == f"Yonex {cleanup}" and racket["is_active"] is True
 
-    r = await admin.post(R, json={"name": f"YONEX {cleanup.upper()}"})
+    r = await admin.post(R, json={"name": f"YONEX {cleanup.upper()}"}, headers=idem())
     assert r.status_code == 409 and r.json()["detail"]["code"] == "E-MEM-5"
-    assert (await admin.post(R, json={"name": "   "})).status_code == 422
+    assert (await admin.post(R, json={"name": "   "}, headers=idem())).status_code == 422
 
-    hidden = await admin.patch(f"{R}/{racket['id']}", json={"is_active": False})
+    hidden = await admin.patch(f"{R}/{racket['id']}", json={"is_active": False}, headers=idem())
     assert hidden.status_code == 200 and hidden.json()["is_active"] is False
     names = lambda r: {x["name"] for x in r.json()}  # noqa: E731
     assert racket["name"] not in names(await staff.get(R))
@@ -56,16 +75,53 @@ async def test_admin_manages_staff_reads(admin, staff, cleanup):
     )  # NV có quyền (người dùng chốt 2026-11-05)
     assert racket["name"] in names(await admin.get(R, params={"all": 1}))
     shown = await staff.patch(
-        f"{R}/{racket['id']}", json={"is_active": True}
+        f"{R}/{racket['id']}", json={"is_active": True}, headers=idem()
     )  # người dùng chốt 2026-11-05
     assert shown.status_code == 200 and shown.json()["is_active"] is True
 
-    other = (await admin.post(R, json={"name": f"Lining {cleanup}"})).json()
-    r = await admin.patch(f"{R}/{other['id']}", json={"name": f"yonex {cleanup}"})
+    other = (await admin.post(R, json={"name": f"Lining {cleanup}"}, headers=idem())).json()
+    r = await admin.patch(f"{R}/{other['id']}", json={"name": f"yonex {cleanup}"}, headers=idem())
     assert r.status_code == 409 and r.json()["detail"]["code"] == "E-MEM-5"
-    r = await admin.patch(f"{R}/{other['id']}", json={"name": f"Lining {cleanup} Pro"})
+    r = await admin.patch(
+        f"{R}/{other['id']}", json={"name": f"Lining {cleanup} Pro"}, headers=idem()
+    )
     assert r.status_code == 200 and r.json()["name"] == f"Lining {cleanup} Pro"
-    assert (await admin.patch(f"{R}/999999", json={"is_active": True})).status_code == 404
+    assert (
+        await admin.patch(f"{R}/999999", json={"is_active": True}, headers=idem())
+    ).status_code == 404
+
+
+async def test_writes_need_idempotency_key_and_replay(admin, cleanup):
+    """ADR-004: thêm / sửa / xóa vợt cần ``Idempotency-Key``; gửi lại cùng key -> kết quả cũ."""
+    body = {"name": f"Idem {cleanup}"}
+    r = await admin.post(R, json=body)
+    assert r.status_code == 400 and r.json()["detail"]["code"] == "E-SEC-2"
+    assert await racket_rows(f"idem {cleanup}") == []
+    key = idem()
+    first = await admin.post(R, json=body, headers=key)
+    again = await admin.post(R, json=body, headers=key)
+    assert first.status_code == again.status_code == 201, (first.text, again.text)
+    assert again.json() == first.json() and again.headers.get("Idempotent-Replayed") == "true"
+    assert len(await racket_rows(f"idem {cleanup}")) == 1
+    assert await racket_create_audits(f"Idem {cleanup}") == 1
+
+    url = f"{R}/{first.json()['id']}"
+    r = await admin.patch(url, json={"is_active": False})
+    assert r.status_code == 400 and r.json()["detail"]["code"] == "E-SEC-2"
+    assert (await admin.patch(url, json={"is_active": False}, headers=idem())).status_code == 200
+    assert (await admin.delete(url)).status_code == 400
+    assert (await admin.delete(url, headers=idem())).status_code == 204
+    assert await racket_rows(f"idem {cleanup}") == []
+    assert (await admin.delete(url, headers=idem())).status_code == 404
+
+
+async def test_all_without_racket_manage_is_forbidden(staff, anon):
+    """``all=1`` (gồm vợt ẩn) chỉ cho người có ``racket.manage``: không có -> 403 E-AUTH-2."""
+    async with staff_without("racket.manage"):
+        assert (await staff.get(R)).status_code == 200
+        r = await staff.get(R, params={"all": 1})
+        assert r.status_code == 403 and r.json()["detail"]["code"] == "E-AUTH-2"
+    assert (await anon.get(R, params={"all": 1})).status_code == 401
 
 
 async def test_can_flag_and_anonymous(admin, staff, anon):

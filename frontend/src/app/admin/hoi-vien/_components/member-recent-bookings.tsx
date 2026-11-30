@@ -14,7 +14,7 @@ export function MemberRecentBookings({ bookings, t }: { bookings: readonly Booki
           {b.order_code ?? b.code}
           {b.is_cancelled ? <span className="
             ml-1.5 rounded-full bg-danger-soft px-2 py-0.5 text-xs font-medium text-danger
-          ">Đã hủy</span> : null}
+          ">{t.cancelled}</span> : null}
         </>
       ),
     },
