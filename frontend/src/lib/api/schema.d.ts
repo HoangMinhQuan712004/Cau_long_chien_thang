@@ -6061,7 +6061,7 @@ export interface components {
             resend_after: number;
             /**
              * Test Otp
-             * @description Chỉ khi OTP_TEST_MODE (link dev) và là mã của khách
+             * @description Chỉ khi OTP_TEST_MODE (link dev; production cấm bật), mọi tài khoản
              */
             test_otp?: string | null;
         };

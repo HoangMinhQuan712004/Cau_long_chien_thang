@@ -351,7 +351,7 @@ async def test_ac17_other_purpose_tokens_are_not_reset_tokens(anon):
 async def test_ac17_reset_unlocks_account_and_revokes_admin_sessions(anon, admin, caplog):
     await clean_otps()
     caplog.set_level("WARNING")
-    # NV không có SĐT -> dùng Admin: quên MK của Admin, mã chỉ ở log server (AC29)
+    # NV không có SĐT -> dùng Admin: quên MK của Admin (chế độ thử: mã trong response + log)
     for _ in range(5):
         await sign_in(anon, ADMIN_PHONE, "Wrong-Pass1")
     assert (await sign_in(anon, ADMIN_PHONE, ADMIN_PW)).status_code == 423, "locked"
@@ -359,12 +359,11 @@ async def test_ac17_reset_unlocks_account_and_revokes_admin_sessions(anon, admin
     assert admin_before == 200
     async with _client() as c:
         r = await c.post(f"{PR}/request", json={"phone": ADMIN_PHONE})
-        assert r.status_code == 202 and not r.json().get("test_otp"), (
-            "Admin OTP never in the response"
-        )
+        assert r.status_code == 202, r.text
+        otp = r.json().get("test_otp")
         m = re.search(r"quản trị [^:]*: (\d{6})", caplog.text)
         assert m, "test mode logs the Admin code on the server"
-        otp = m.group(1)
+        assert otp == m.group(1), "test mode returns the Admin code too (user decision 02/12)"
         token = (await c.post(f"{PR}/verify", json={"phone": ADMIN_PHONE, "otp": otp})).json()[
             "reset_token"
         ]
@@ -441,11 +440,19 @@ async def test_ac29_with_test_mode_off_no_otp_in_response_or_log_and_job_is_queu
     )
 
 
-async def test_ac29_admin_code_never_reaches_the_response(anon):
+async def test_ac29_admin_code_in_response_only_in_test_mode(anon, monkeypatch):
+    # Người dùng chốt 02/12: link dev (chế độ thử) trả cả mã của Admin / NV; tắt chế độ thử
+    # (production) thì không bao giờ trả
     await clean_otps()
     r = await anon.post(f"{PR}/request", json={"phone": ADMIN_PHONE})
     assert r.status_code == 202
-    assert not r.json().get("test_otp")
+    assert re.fullmatch(r"\d{6}", r.json().get("test_otp") or "")
+    await clean_otps()
+    monkeypatch.setattr(settings, "OTP_TEST_MODE", False)
+    for name in ("ZALO_APP_ID", "ZALO_SECRET_KEY", "ZALO_REFRESH_TOKEN", "ZALO_TEMPLATE_OTP"):
+        monkeypatch.setattr(settings, name, "qa-zalo")
+    r = await anon.post(f"{PR}/request", json={"phone": ADMIN_PHONE})
+    assert r.status_code == 202
     assert "otp" not in {k for k, v in r.json().items() if v}
 
 

@@ -17,7 +17,7 @@ from app.core.errors import AppError
 from app.core.security import verify_password
 from app.modules.auth import enroll, otp, sessions
 from app.modules.auth.member_accounts import same_as_phone
-from app.modules.auth.models import OtpPurpose, Role, User
+from app.modules.auth.models import OtpPurpose, User
 
 SYSTEM = AuditActor(type="system", id=None, label="Hệ thống")
 
@@ -50,8 +50,9 @@ async def request_reset(session: AsyncSession, phone: str, ip: str | None) -> Re
         return ResetRequested(issued.resend_after, None)
     is_staff = user.role in sessions.ADMIN_ROLES
     await otp.deliver(issued, phone, show_in_log=is_staff)
-    # Chế độ thử: chỉ mã của KHÁCH trả trong response; Admin / NV chỉ ghi log server (AC29)
-    test_otp = issued.otp if settings.OTP_TEST_MODE and user.role == Role.MEMBER else None
+    # Chế độ thử (chỉ link dev; production cấm bật): trả mã của mọi tài khoản, kể cả Admin / NV
+    # (người dùng chốt 02/12 – chưa có Zalo; trước đó AC29 chỉ ghi mã Admin / NV ra log server)
+    test_otp = issued.otp if settings.OTP_TEST_MODE else None
     return ResetRequested(issued.resend_after, test_otp)
 
 
