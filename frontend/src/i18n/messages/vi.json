@@ -508,6 +508,24 @@
       "tierLineNone": "{code} · Chưa xếp hạng",
       "resize": "Kéo để đổi bề rộng ngăn chi tiết"
     },
+    "password": {
+      "open": "Đặt mật khẩu",
+      "title": "Đặt mật khẩu",
+      "subtitle": "{code} · {name}",
+      "passwordLabel": "Mật khẩu mới",
+      "confirmLabel": "Nhập lại mật khẩu",
+      "showPassword": "Hiện mật khẩu",
+      "hidePassword": "Ẩn mật khẩu",
+      "passwordMatch": "Mật khẩu khớp",
+      "passwordMismatch": "Mật khẩu nhập lại chưa khớp.",
+      "signOutNote": "Hội viên sẽ bị đăng xuất khỏi mọi thiết bị.",
+      "submit": "Đặt mật khẩu",
+      "submitting": "Đang lưu…",
+      "cancel": "Hủy",
+      "done": "Đã đặt mật khẩu mới cho {code}.",
+      "accountCreated": "Đã tạo tài khoản web.",
+      "accountLocked": "Tài khoản đang khóa vì hội viên Ngừng."
+    },
     "pageEmpty": "Trang này không còn hồ sơ nào.",
     "firstPage": "Về trang đầu",
     "rackets": {

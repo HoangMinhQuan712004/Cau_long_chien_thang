@@ -9,6 +9,7 @@ còn Quên mật khẩu (OTP) – xong thì bỏ cờ. Sai mật khẩu vẫn l�
 Hàm ở đây **không commit** (cùng transaction với hồ sơ hội viên) trừ ``change_password``.
 """
 
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select, update
@@ -19,7 +20,7 @@ from app.core.audit import AuditActor, audit
 from app.core.config import settings
 from app.core.errors import AppError
 from app.core.security import hash_password, verify_password
-from app.modules.auth import sessions
+from app.modules.auth import otp, sessions
 from app.modules.auth.models import Role, User
 
 
@@ -97,6 +98,61 @@ async def set_customer_account_active(session: AsyncSession, phone: str, active:
         .where(User.phone == phone, User.role == Role.MEMBER, User.is_active.is_(not active))
         .values(**values)
     )
+
+
+def admin_phone() -> AppError:
+    return AppError(
+        "E-AUTH-34",
+        "Số điện thoại này là tài khoản quản trị, không đặt mật khẩu ở đây.",
+        409,
+    )
+
+
+@dataclass(frozen=True)
+class MemberPasswordSet:
+    created: bool  # SĐT chưa có tài khoản -> vừa tạo tài khoản hội viên với mật khẩu này
+    signed_out: bool  # tài khoản đã có: mọi JWT cũ (mọi thiết bị) hết hiệu lực
+    active: bool  # đăng nhập được ngay (False: hội viên Ngừng -> khóa tới khi Hoạt động lại)
+
+
+async def set_member_password(
+    session: AsyncSession, phone: str, full_name: str, password: str, active: bool
+) -> MemberPasswordSet:
+    """Admin đặt mật khẩu cho tài khoản hội viên của SĐT (không commit).
+
+    Mật khẩu đã đạt quy tắc (schema); trùng SĐT -> 422 ``E-AUTH-26``. SĐT là tài khoản Admin / NV
+    -> 409 ``E-AUTH-34``. Có tài khoản -> thay mật khẩu (gỡ khóa nhập sai, ``token_version += 1``),
+    bỏ cờ mật khẩu ban đầu – không bắt đổi lại. Chưa có -> tạo (``is_active`` theo hội viên).
+    """
+    if password == phone:
+        raise same_as_phone()
+    hashed = hash_password(password)  # băm trước khi khóa
+    await otp.lock_phone(session, phone)  # gắn / gộp / đăng ký cùng SĐT chạy lần lượt
+    user = await session.scalar(select(User).where(User.phone == phone).with_for_update())
+    now = datetime.now(UTC)
+    if user is None:
+        session.add(
+            User(
+                phone=phone,
+                full_name=full_name,
+                hashed_password=hashed,
+                role=Role.MEMBER,
+                is_active=active,
+                must_change_password=False,
+                member_account_at=now,
+            )
+        )
+        await session.flush()
+        return MemberPasswordSet(created=True, signed_out=False, active=active)
+    if user.role != Role.MEMBER:
+        raise admin_phone()
+    await sessions.replace_password(session, user, hashed)
+    user.must_change_password = False
+    if not can_view_member_card(user):
+        # Tài khoản tự đăng ký chưa xác minh SĐT: Admin (quản lý hồ sơ cùng SĐT) giao lại cho
+        # hội viên -> xem được thẻ hội viên như tài khoản sân tạo
+        user.member_account_at = now
+    return MemberPasswordSet(created=False, signed_out=True, active=user.is_active)
 
 
 def can_view_member_card(user: User) -> bool:

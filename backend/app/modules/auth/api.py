@@ -20,6 +20,7 @@ from app.modules.auth import (
     member_accounts,
     membership,
     otp,
+    schemas,
     service,
     utils,
 )
@@ -190,6 +191,20 @@ async def create_member_account(
     """Như ``ensure_customer_account`` nhưng trả **hạn đổi mật khẩu ban đầu** khi vừa tạo tài
     khoản (MK = SĐT); SĐT đã có tài khoản -> None (giữ mật khẩu cũ). Chưa commit (T-026)."""
     return await member_accounts.create_customer_account(session, phone, full_name, active)
+
+
+MemberPasswordSet = member_accounts.MemberPasswordSet
+# Mật khẩu mới theo quy tắc chung (≥ 8 ký tự, 1 in hoa, 1 số / ký tự đặc biệt) cho module khác
+NewPassword = schemas.NewPassword
+
+
+async def set_member_password(
+    session: AsyncSession, phone: str, full_name: str, password: str, active: bool
+) -> MemberPasswordSet:
+    """Admin đặt mật khẩu cho tài khoản hội viên của SĐT: có -> thay + đăng xuất mọi thiết bị, bỏ
+    cờ mật khẩu ban đầu; chưa có -> tạo. 422 ``E-AUTH-26`` (trùng SĐT) · 409 ``E-AUTH-34`` (SĐT
+    của Admin / NV). Chưa commit."""
+    return await member_accounts.set_member_password(session, phone, full_name, password, active)
 
 
 async def set_customer_account_active(session: AsyncSession, phone: str, active: bool) -> None:

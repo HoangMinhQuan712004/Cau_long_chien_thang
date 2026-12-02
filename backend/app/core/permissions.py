@@ -47,6 +47,8 @@ class Perm(enum.StrEnum):
     MEMBER_SEARCH = "member.search"
     MEMBER_MANAGE = "member.manage"  # màn Hội viên: xem, thêm, sửa, hồ sơ tạm, chuyển (T-014)
     MEMBER_STATUS = "member.status"  # đổi trạng thái Hoạt động / Ngừng của hội viên (chỉ Admin)
+    # Đặt mật khẩu mới cho tài khoản web của hội viên: chỉ Admin, không gán được cho NV
+    MEMBER_PASSWORD_RESET = "member.password.reset"
     RACKET_MANAGE = "racket.manage"  # danh mục vợt: thêm / sửa / ẩn (chỉ Admin)
     PAYMENTS_SIMULATE = "payments.simulate"  # giả lập tiền về (chỉ link dev)
     STAFF_MANAGE = "staff.manage"  # tài khoản nhân viên (chỉ Admin, T-013)
@@ -65,7 +67,13 @@ class Perm(enum.StrEnum):
 ALL_PERMS = frozenset(Perm)
 # Chỉ Admin có, không gán được cho NV
 ADMIN_ONLY = frozenset(
-    {Perm.ROLES_MANAGE, Perm.SETTINGS_MENU, Perm.SETTINGS_SITE, Perm.BOOKING_CANCEL}
+    {
+        Perm.ROLES_MANAGE,
+        Perm.SETTINGS_MENU,
+        Perm.SETTINGS_SITE,
+        Perm.BOOKING_CANCEL,
+        Perm.MEMBER_PASSWORD_RESET,
+    }
 )
 
 # Quyền mặc định (= dữ liệu seed của migration role_permission) – lúc chạy đọc từ bảng.

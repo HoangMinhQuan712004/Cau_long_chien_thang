@@ -16,6 +16,7 @@ Hàm nghiệp vụ truyền vào ``run`` **không được commit**. Key giữ 2
 """
 
 import hashlib
+import hmac
 import json
 import uuid
 from collections.abc import Awaitable, Callable
@@ -30,6 +31,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.core.config import settings
 from app.core.db import Base
 from app.core.errors import AppError
 
@@ -143,6 +145,19 @@ async def idempotency(
 
 
 IdempotencyDep = Annotated[Idempotency, Depends(idempotency)]
+
+
+async def _secret_body_idempotency(idem: IdempotencyDep) -> Idempotency:
+    """Body có bí mật (mật khẩu): ``request_hash`` lưu DB là HMAC khóa ``SECRET_KEY`` – SHA-256
+    trần của body có cấu trúc biết trước thì dò ngược mật khẩu được."""
+    idem.request_hash = hmac.new(
+        settings.SECRET_KEY.encode(), idem.request_hash.encode(), hashlib.sha256
+    ).hexdigest()
+    return idem
+
+
+# Như ``IdempotencyDep`` cho route có mật khẩu trong body
+SecretBodyIdempotencyDep = Annotated[Idempotency, Depends(_secret_body_idempotency)]
 
 
 async def purge_expired(session: AsyncSession) -> int:

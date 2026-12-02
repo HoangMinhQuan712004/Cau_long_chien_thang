@@ -24,17 +24,20 @@ export default function MembersPage({ searchParams }: PageProps<"/admin/hoi-vien
 // Chữ (cookie ngôn ngữ) + quyền có rất nhanh ⇒ kiểm quyền trước (thiếu quyền: chỉ dòng báo, không chớp tiêu đề), rồi tiêu đề
 // hiện trước, danh sách chờ API trong Suspense riêng
 async function MembersShell({ searchParams }: Pick<PageProps<"/admin/hoi-vien">, "searchParams">) {
-  const [{ members: t }, perms] = await Promise.all([getDictionary(), adminPerms()]);
+  const [{ members: t, passwordRules: rules }, perms] = await Promise.all([getDictionary(), adminPerms()]);
   if (!can(perms, "member.manage")) return <Alert variant="error">{t.forbidden}</Alert>;
   return (
     <Suspense fallback={<MemberSkeleton title={t.title} label={t.listLoading} />}>
-      <Members searchParams={searchParams} t={t} />
+      <Members searchParams={searchParams} t={t} rules={rules} />
     </Suspense>
   );
 }
 
 // Đọc bộ lọc trên URL rồi lấy danh sách từ API (backend vẫn kiểm quyền: 403 ⇒ báo không có quyền)
-async function Members({ searchParams, t }: Pick<PageProps<"/admin/hoi-vien">, "searchParams"> & { t: Dictionary["members"] }) {
+async function Members({ searchParams, t, rules }: Pick<PageProps<"/admin/hoi-vien">, "searchParams"> & {
+  t: Dictionary["members"];
+  rules: Dictionary["passwordRules"];
+}) {
   const sp = await searchParams;
   const params = readMemberParams(new URLSearchParams(Object.entries(sp).flatMap(([k, v]) => (typeof v === "string" ? [[k, v]] : []))));
   const { filter } = params;
@@ -66,5 +69,5 @@ async function Members({ searchParams, t }: Pick<PageProps<"/admin/hoi-vien">, "
       </div>
     );
   }
-  return <MemberList data={data} t={t} />;
+  return <MemberList data={data} t={t} rules={rules} />;
 }

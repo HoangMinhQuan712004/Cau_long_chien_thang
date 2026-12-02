@@ -93,6 +93,8 @@ GROUPS: tuple[ActionGroup, ...] = (
             # Chuyển hồ sơ tạm thành hội viên cũng là thêm hội viên (cấp mã HV)
             _t("member.create", "Thêm hội viên", "member.promote"),
             _t("member.update", "Sửa hội viên"),
+            # Admin đặt mật khẩu tài khoản web của hội viên (không ghi mật khẩu / SĐT)
+            _t("member.password_reset", "Đặt mật khẩu hội viên"),
             _t("member.temp.create", "Tạo hồ sơ tạm"),
             _t("member.temp.update", "Sửa hồ sơ tạm"),
             # T-021 R1: chủ SĐT xác minh OTP -> Hệ thống nâng hồ sơ tạm (hội viên tự đăng ký mới

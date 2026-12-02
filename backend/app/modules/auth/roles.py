@@ -31,6 +31,10 @@ HIDDEN = frozenset(
         Perm.PAYMENTS_SIMULATE,
         Perm.CONTENT_MANAGE,
         Perm.BOOKING_CANCEL,
+        # "Đặt mật khẩu cho hội viên" (màn Hội viên): chỉ Admin (ADMIN_ONLY) nên cố ý ẩn khỏi tab
+        # Phân quyền – nếu đưa vào nhóm Hội viên thì ô tích cho NV vô tác dụng (``load_perms`` bỏ
+        # mọi quyền ADMIN_ONLY của NV)
+        Perm.MEMBER_PASSWORD_RESET,
     }
 )
 
