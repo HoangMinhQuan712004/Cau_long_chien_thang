@@ -126,18 +126,19 @@ async def test_confirm_rejects_weak_password(anon):
     assert r.status_code == 204
 
 
-async def test_admin_otp_only_in_server_log_and_sessions_revoked(caplog):
+async def test_admin_otp_in_test_mode_response_and_sessions_revoked(caplog):
     async with extra_admin("Admin@12345") as (_, phone), _client() as admin2:
         assert (await sign_in(admin2, phone, "Admin@12345")).status_code == 200
         async with _client() as c:
             with caplog.at_level(logging.WARNING, logger="app.modules.auth.otp"):
                 r = await request_code(c, phone)
             assert r.status_code == 202, r.text
-            # AC29: mã của Admin / NV không bao giờ nằm trong response
-            assert r.json().get("test_otp") is None
+            # Chế độ thử (link dev, chốt 02/12): mã của Admin / NV cũng trả trong response;
+            # log server vẫn ghi (SĐT che)
+            otp = r.json()["test_otp"]
             logged = [m for m in caplog.messages if "OTP (chế độ thử)" in m]
             assert len(logged) == 1 and phone not in logged[0]  # SĐT đã che
-            otp = re.search(r"(\d{6})$", logged[0]).group(1)
+            assert re.search(r"(\d{6})$", logged[0]).group(1) == otp
 
             r = await verify_code(c, phone, otp)
             assert r.status_code == 200, r.text
