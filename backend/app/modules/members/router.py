@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Query, status
 
 from app.core.audit import AuditActor
 from app.core.db import SessionDep
-from app.core.idempotency import IdempotencyDep
+from app.core.idempotency import IdempotencyDep, SecretBodyIdempotencyDep
 from app.core.permissions import Perm, Principal, require
 from app.core.ratelimit import rate_limit
 from app.modules.members import api, listing, manage, profiles
@@ -14,6 +14,8 @@ from app.modules.members.schemas import (
     MemberCreateIn,
     MemberDetail,
     MemberListOut,
+    MemberPasswordIn,
+    MemberPasswordOut,
     MemberRow,
     MemberSearchItem,
     MemberUpdateIn,
@@ -26,6 +28,7 @@ router = APIRouter(prefix="/members", tags=["members"])
 
 MemberSearcher = Annotated[Principal, Depends(require(Perm.MEMBER_SEARCH))]
 MemberManager = Annotated[Principal, Depends(require(Perm.MEMBER_MANAGE))]
+MemberPasswordSetter = Annotated[Principal, Depends(require(Perm.MEMBER_PASSWORD_RESET))]
 
 
 def _actor(p: Principal) -> AuditActor:
@@ -34,7 +37,9 @@ def _actor(p: Principal) -> AuditActor:
 
 def _can(p: Principal) -> MemberCan:
     return MemberCan(
-        edit_status=p.has(Perm.MEMBER_STATUS), manage_rackets=p.has(Perm.RACKET_MANAGE)
+        edit_status=p.has(Perm.MEMBER_STATUS),
+        manage_rackets=p.has(Perm.RACKET_MANAGE),
+        set_password=p.has(Perm.MEMBER_PASSWORD_RESET),
     )
 
 
@@ -128,6 +133,31 @@ async def create_temp(
         return await manage.create_temp(session, _actor(principal), data)
 
     return await idem.run(session, principal.key, run, status_code=status.HTTP_201_CREATED)
+
+
+@router.post("/{code}/password", response_model=MemberPasswordOut)
+async def set_member_password(
+    code: str,
+    data: MemberPasswordIn,
+    principal: MemberPasswordSetter,
+    idem: SecretBodyIdempotencyDep,
+    session: SessionDep,
+):
+    """Admin đặt mật khẩu mới cho tài khoản web của hội viên (theo SĐT hồ sơ). Cần
+    ``Idempotency-Key``.
+
+    Có tài khoản -> thay mật khẩu, đăng xuất mọi thiết bị, gỡ khóa nhập sai, không bắt đổi lại.
+    Chưa có -> tạo tài khoản với mật khẩu này. Hội viên Ngừng: vẫn đặt được, tài khoản khóa tới khi
+    Hoạt động lại (``account_active = false``). Không trả mật khẩu.
+
+    Lỗi: 403 E-AUTH-2 (không phải Admin) · 404 E-NOT-FOUND (mã sai / hồ sơ tạm) · 422 mật khẩu
+    yếu · 422 E-AUTH-26 (trùng SĐT) · 409 E-AUTH-34 (SĐT là tài khoản Admin / NV).
+    """
+
+    async def run() -> MemberPasswordOut:
+        return await manage.set_password(session, _actor(principal), code, data.password)
+
+    return await idem.run(session, principal.key, run)
 
 
 @router.get("/{ref}", response_model=MemberDetail)

@@ -1449,6 +1449,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/members/{code}/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Member Password
+         * @description Admin đặt mật khẩu mới cho tài khoản web của hội viên (theo SĐT hồ sơ). Cần
+         *     ``Idempotency-Key``.
+         *
+         *     Có tài khoản -> thay mật khẩu, đăng xuất mọi thiết bị, gỡ khóa nhập sai, không bắt đổi lại.
+         *     Chưa có -> tạo tài khoản với mật khẩu này. Hội viên Ngừng: vẫn đặt được, tài khoản khóa tới khi
+         *     Hoạt động lại (``account_active = false``). Không trả mật khẩu.
+         *
+         *     Lỗi: 403 E-AUTH-2 (không phải Admin) · 404 E-NOT-FOUND (mã sai / hồ sơ tạm) · 422 mật khẩu
+         *     yếu · 422 E-AUTH-26 (trùng SĐT) · 409 E-AUTH-34 (SĐT là tài khoản Admin / NV).
+         */
+        post: operations["set_member_password_api_v1_members__code__password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/members/{ref}": {
         parameters: {
             query?: never;
@@ -4847,6 +4875,11 @@ export interface components {
              * @description Thấy nút Danh mục vợt (thêm / sửa / ẩn)
              */
             manage_rackets: boolean;
+            /**
+             * Set Password
+             * @description Thấy nút Đặt mật khẩu ở chi tiết hội viên (chỉ Admin; không áp hồ sơ tạm)
+             */
+            set_password: boolean;
         };
         /** MemberCounts */
         MemberCounts: {
@@ -5183,6 +5216,38 @@ export interface components {
              * @enum {string}
              */
             pay_status: "unpaid" | "paid" | "uncollectible" | "cancelled";
+        };
+        /**
+         * MemberPasswordIn
+         * @description Admin đặt mật khẩu cho hội viên. Không cắt khoảng trắng (mật khẩu giữ nguyên văn).
+         */
+        MemberPasswordIn: {
+            /**
+             * Password
+             * @description ≥ 8 ký tự, có ít nhất 1 chữ in hoa và 1 chữ số hoặc ký tự đặc biệt
+             */
+            password: string;
+        };
+        /**
+         * MemberPasswordOut
+         * @description Kết quả đặt mật khẩu – không bao giờ trả mật khẩu.
+         */
+        MemberPasswordOut: {
+            /**
+             * Account Created
+             * @description True: SĐT chưa có tài khoản -> vừa tạo tài khoản web với mật khẩu này
+             */
+            account_created: boolean;
+            /**
+             * Signed Out
+             * @description True: tài khoản đã có -> hội viên bị đăng xuất khỏi mọi thiết bị
+             */
+            signed_out: boolean;
+            /**
+             * Account Active
+             * @description False: hội viên đang Ngừng -> tài khoản vẫn khóa tới khi Hoạt động lại
+             */
+            account_active: boolean;
         };
         /**
          * MemberRow
@@ -11786,6 +11851,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MemberRow"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_member_password_api_v1_members__code__password_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUID v4 sinh khi người dùng bấm nút; giữ nguyên khi tự thử lại. */
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberPasswordIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberPasswordOut"];
                 };
             };
             /** @description Validation Error */

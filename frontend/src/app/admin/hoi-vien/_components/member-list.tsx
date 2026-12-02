@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import type { PasswordRulesTexts } from "@/components/auth/password-rules";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -20,10 +21,15 @@ import { type FormMode, MemberForm } from "./member-form";
 import { CLEAR_FILTERS, hasClearableFilter, isFiltered, MEMBER_KINDS, NEXT_SORT, PAGE_SIZES, PARAM, readMemberParams } from "./member-params";
 import { MemberTable } from "./member-table";
 
-type Props = { data: MemberListData; t: Dictionary["members"] };
+type Props = {
+  data: MemberListData;
+  t: Dictionary["members"];
+  /** Quy tắc mật khẩu mới (hộp Đặt mật khẩu ở ngăn chi tiết). */
+  rules: PasswordRulesTexts;
+};
 
 /** Màn Hội viên (Figma P5): danh sách lọc/phân trang theo URL, mở popup thêm/sửa/chuyển và drawer chi tiết. */
-export function MemberList({ data, t }: Props) {
+export function MemberList({ data, t, rules }: Props) {
   const router = useRouter();
   const url = useUrlFilters(PARAM, "page");
   const { filter, bookingsSort } = readMemberParams(url.searchParams);
@@ -117,6 +123,7 @@ export function MemberList({ data, t }: Props) {
             setForm({ kind: "edit", ref: detail.ref, detail });
           }}
           t={t}
+          rules={rules}
         />
       ) : null}
       {isCatalogOpen ? <RacketCatalog onClose={() => setIsCatalogOpen(false)} t={t} /> : null}

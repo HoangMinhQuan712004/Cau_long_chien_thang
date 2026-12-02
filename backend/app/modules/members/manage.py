@@ -1,24 +1,27 @@
-"""Ghi màn Hội viên (T-014, chỉnh T-020): thêm hội viên, sửa hồ sơ, tạo hồ sơ tạm.
+"""Ghi màn Hội viên (T-014, chỉnh T-020): thêm hội viên, sửa hồ sơ, tạo hồ sơ tạm, đặt mật khẩu.
 
-Thêm hội viên / tạo hồ sơ tạm **không commit** – router chạy qua ``Idempotency.run`` (commit nghiệp
-vụ cùng kết quả, gửi lại cùng key -> kết quả cũ – T-020 AC3). Sửa hồ sơ tự commit.
+Thêm hội viên / tạo hồ sơ tạm / đặt mật khẩu **không commit** – router chạy qua
+``Idempotency.run`` (commit nghiệp vụ cùng kết quả, gửi lại cùng key -> kết quả cũ – T-020 AC3).
+Sửa hồ sơ tự commit.
 """
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.audit import AuditActor, audit
+from app.core.audit import AuditActor, audit, audit_change, audit_detail
 from app.core.errors import AppError
 from app.modules.auth import api as auth
 from app.modules.members import rackets
 from app.modules.members.audit_fields import member_detail, snapshot, temp_detail
 from app.modules.members.models import Customer
 from app.modules.members.profiles import (
+    CODE_RE,
     by_ref,
     commit_or_conflict,
     ensure_phone_free,
     forbidden,
     next_code,
+    not_found,
     ref_of,
     row_of,
     stale,
@@ -27,6 +30,7 @@ from app.modules.members.schemas import (
     MemberCan,
     MemberCreatedOut,
     MemberCreateIn,
+    MemberPasswordOut,
     MemberRow,
     MemberUpdateIn,
     TempCreateIn,
@@ -115,6 +119,32 @@ async def update_profile(
     await session.commit()  # SĐT không đổi -> không có xung đột UNIQUE
     await session.refresh(c)
     return await row_of(session, c)
+
+
+async def set_password(
+    session: AsyncSession, actor: AuditActor, code: str, password: str
+) -> MemberPasswordOut:
+    """Admin đặt mật khẩu cho tài khoản web của hội viên (theo SĐT hồ sơ). Không commit – router
+    chạy qua ``Idempotency.run``. Chỉ hội viên (mã HV): mã sai / hồ sơ tạm -> 404 E-NOT-FOUND.
+
+    Không khóa dòng hồ sơ (không sửa hồ sơ); phần tài khoản khóa theo SĐT bên module Xác thực.
+    Nhật ký không ghi mật khẩu, không ghi SĐT."""
+    if not CODE_RE.match(code):
+        raise not_found()
+    c = await by_ref(session, code)
+    if c.kind != "member":
+        raise not_found()
+    result = await auth.set_member_password(session, c.phone, c.full_name, password, c.is_active)
+    changes = [audit_change("Mật khẩu", None, "Đã đặt lại")]
+    if result.created:
+        changes.append(audit_change("Tài khoản web", None, "Đã tạo"))
+    detail = audit_detail(c.member_code, c.full_name, changes)
+    audit(session, actor, "member.password_reset", "customer", c.member_code, detail)
+    return MemberPasswordOut(
+        account_created=result.created,
+        signed_out=result.signed_out,
+        account_active=result.active,
+    )
 
 
 async def create_temp(session: AsyncSession, actor: AuditActor, data: TempCreateIn) -> MemberRow:

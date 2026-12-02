@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.core.schemas import StrictIn
+from app.modules.auth.api import NewPassword
 
 
 class MemberSearchItem(BaseModel):
@@ -116,6 +117,31 @@ class MemberCan(BaseModel):
 
     edit_status: bool
     manage_rackets: bool = Field(description="Thấy nút Danh mục vợt (thêm / sửa / ẩn)")
+    set_password: bool = Field(
+        description="Thấy nút Đặt mật khẩu ở chi tiết hội viên (chỉ Admin; không áp hồ sơ tạm)"
+    )
+
+
+class MemberPasswordIn(BaseModel):
+    """Admin đặt mật khẩu cho hội viên. Không cắt khoảng trắng (mật khẩu giữ nguyên văn)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    password: NewPassword
+
+
+class MemberPasswordOut(BaseModel):
+    """Kết quả đặt mật khẩu – không bao giờ trả mật khẩu."""
+
+    account_created: bool = Field(
+        description="True: SĐT chưa có tài khoản -> vừa tạo tài khoản web với mật khẩu này"
+    )
+    signed_out: bool = Field(
+        description="True: tài khoản đã có -> hội viên bị đăng xuất khỏi mọi thiết bị"
+    )
+    account_active: bool = Field(
+        description="False: hội viên đang Ngừng -> tài khoản vẫn khóa tới khi Hoạt động lại"
+    )
 
 
 class MemberListOut(BaseModel):

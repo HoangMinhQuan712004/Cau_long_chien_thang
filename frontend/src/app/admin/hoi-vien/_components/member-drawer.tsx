@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+import type { PasswordRulesTexts } from "@/components/auth/password-rules";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,6 +14,7 @@ import { cn } from "@/lib/cn";
 import { formatDayMonthYear, formatNumber, vnDate } from "@/lib/format";
 import { staggerStyle } from "@/lib/motion";
 import { formatPhone } from "@/lib/phone";
+import { MemberPasswordDialog } from "./member-password";
 import { MemberRecentBookings } from "./member-recent-bookings";
 import { useMemberDetail } from "./use-member-detail";
 
@@ -21,36 +24,54 @@ type Props = {
   /** "Sửa hội viên" ⇒ mở P5b với chi tiết đã tải (không gọi API lần nữa). */
   onEdit: (detail: MemberDetail) => void;
   t: Dictionary["members"];
+  /** Quy tắc mật khẩu mới (hộp Đặt mật khẩu). */
+  rules: PasswordRulesTexts;
 };
 
 /** Drawer chi tiết hội viên (Figma P5c): thông tin, 2 thẻ số, 5 lượt đặt gần nhất. Điện thoại: toàn màn. */
-export function MemberDrawer({ memberRef, onClose, onEdit, t }: Props) {
+export function MemberDrawer({ memberRef, onClose, onEdit, t, rules }: Props) {
   const d = t.drawer;
   const state = useMemberDetail(memberRef);
   const detail = state.status === "ok" ? state.detail : null;
+  const [isPasswordOpen, setIsPasswordOpen] = useState(false);
+  // Đặt mật khẩu: chỉ Admin (`can.set_password`), chỉ hội viên – hồ sơ tạm không có tài khoản web
+  const canSetPassword = detail?.kind === "member" && detail.can.set_password;
 
   return (
-    <SidePanel
-      title={d.title}
-      closeLabel={d.close}
-      onClose={onClose}
-      resizeLabel={d.resize}
-      storageKey="hoi-vien.chi-tiet.rong"
-      status={state.status}
-      loadingLabel={t.form.loading}
-      errorText={state.status === "error" && state.notFound ? t.form.notFound : t.form.loadError}
-      skeleton={<DetailSkeleton />}
-      footer={
-        detail ? (
-          <Button onClick={() => onEdit(detail)}>
-            <PencilIcon />
-            {detail.kind === "member" ? d.edit : d.editTemp}
-          </Button>
-        ) : undefined
-      }
-    >
-      {detail ? <DetailBody detail={detail} t={t} /> : null}
-    </SidePanel>
+    <>
+      <SidePanel
+        title={d.title}
+        closeLabel={d.close}
+        onClose={onClose}
+        resizeLabel={d.resize}
+        storageKey="hoi-vien.chi-tiet.rong"
+        status={state.status}
+        loadingLabel={t.form.loading}
+        errorText={state.status === "error" && state.notFound ? t.form.notFound : t.form.loadError}
+        skeleton={<DetailSkeleton />}
+        footer={
+          detail ? (
+            <>
+              {canSetPassword ? (
+                <Button variant="secondary" onClick={() => setIsPasswordOpen(true)}>
+                  {t.password.open}
+                </Button>
+              ) : null}
+              <Button onClick={() => onEdit(detail)}>
+                <PencilIcon />
+                {detail.kind === "member" ? d.edit : d.editTemp}
+              </Button>
+            </>
+          ) : undefined
+        }
+      >
+        {detail ? <DetailBody detail={detail} t={t} /> : null}
+      </SidePanel>
+      {/* Hộp thoại ngoài ngăn (không lồng trong dialog của ngăn): Esc / bấm nền chỉ đóng hộp */}
+      {detail && canSetPassword && isPasswordOpen ? (
+        <MemberPasswordDialog detail={detail} onClose={() => setIsPasswordOpen(false)} t={t} rules={rules} />
+      ) : null}
+    </>
   );
 }
 
