@@ -244,6 +244,7 @@ export function AdminRecordsScreen() {
                     <button type="button" onClick={() => setWatch(r)} className={btnPrimaryCls}>
                       ▶ Xem video
                     </button>
+                    {r.video.kind === "file" ? <DownloadLink record={r} /> : null}
                     <button type="button" onClick={() => setRemove(r)} className={btnCls}>
                       Gỡ video
                     </button>
@@ -277,6 +278,11 @@ export function AdminRecordsScreen() {
       {watch?.video ? (
         <Modal open onClose={() => setWatch(null)} size="wide" title={`${watch.speed_kmh} km/h · ${watch.full_name ?? watch.member_name}`} subtitle={`${formatDate(watch.measured_at)} · ${formatTime(watch.measured_at)}${watch.resource_name ? ` · ${watch.resource_name}` : ""}`}>
           <RecordPlayer video={watch.video} speed={watch.speed_kmh} name={watch.full_name ?? watch.member_name} />
+          {watch.video.kind === "file" ? (
+            <div className="mt-3 flex justify-end">
+              <DownloadLink record={watch} />
+            </div>
+          ) : null}
         </Modal>
       ) : null}
       {del ? (
@@ -485,5 +491,34 @@ function DeleteDialog({ record, onClose, onDone }: { record: AdminSpeedRecord; o
         {record.video ? " cùng video đã gắn" : ""}. Bảng xếp hạng và kỷ lục sẽ được tính lại. Không hoàn tác được.
       </p>
     </Modal>
+  );
+}
+
+// Người dùng 03/12: Admin tải video kỷ lục (chỉ file máy đo; YouTube không tải được).
+// Video đi qua /api/v1/clips (cùng domain) -> ?download=1 để máy chủ trả "attachment"; tên file do thuộc tính download đặt.
+const VN_STAMP = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+function downloadHref(url: string): string {
+  try {
+    const u = new URL(url);
+    if (u.pathname.startsWith("/api/v1/clips/")) u.searchParams.set("download", "1");
+    return u.toString();
+  } catch {
+    return url;
+  }
+}
+
+function downloadName(r: AdminSpeedRecord, url: string): string {
+  const ext = /\.webm(?:$|[?#])/i.test(url) ? "webm" : "mp4";
+  const stamp = VN_STAMP.format(new Date(r.measured_at)).replace(/[-:]/g, "").replace(" ", "-");
+  return `ky-luc-${r.speed_kmh}kmh-${r.member_code ?? "hv"}-${stamp}.${ext}`;
+}
+
+function DownloadLink({ record }: { record: AdminSpeedRecord }) {
+  if (!record.video) return null;
+  return (
+    <a href={downloadHref(record.video.url)} download={downloadName(record, record.video.url)} className={`${btnCls} hover:bg-primary-softer`} aria-label={`Tải video ${record.speed_kmh} km/h`}>
+      ⤓ Tải video
+    </a>
   );
 }

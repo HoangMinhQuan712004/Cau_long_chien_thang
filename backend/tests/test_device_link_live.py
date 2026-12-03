@@ -293,6 +293,16 @@ async def test_clip_is_streamed_from_minio_with_ranges(minio):
     assert str(minio[-1].url) == "http://10.0.0.5:9000/badminton-clips/S1/pm-7/ok.mp4"
 
 
+async def test_download_flag_asks_the_browser_to_save_the_file(minio):
+    # Nút "Tải video" của Admin (03/12): ?download=1 -> attachment; không cờ -> phát tại chỗ
+    saved = await get("badminton-clips/S1/pm-7/ok.mp4?download=1")
+    assert saved.status_code == 200 and len(saved.content) == 1024
+    assert saved.headers["content-disposition"] == "attachment"
+    assert str(minio[-1].url) == "http://10.0.0.5:9000/badminton-clips/S1/pm-7/ok.mp4"
+    played = await get("badminton-clips/S1/pm-7/ok.mp4")
+    assert "content-disposition" not in played.headers
+
+
 @pytest.mark.parametrize(
     "path",
     [

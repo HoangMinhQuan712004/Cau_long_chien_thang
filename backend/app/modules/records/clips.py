@@ -3,7 +3,8 @@
 MinIO của máy đo chỉ có http; trang https không phát được video http (mixed content). Route này
 chuyển tiếp (stream, có Range để tua) file từ ``CLIPS_ORIGIN`` – chỉ bucket ``CLIPS_BUCKET``, chỉ
 đọc, không cần đăng nhập (link nằm trong số đo đã duyệt, như link YouTube Admin dán). Tắt (404)
-khi ``CLIPS_ORIGIN`` trống.
+khi ``CLIPS_ORIGIN`` trống. ``?download=1`` -> ``Content-Disposition: attachment`` (nút "Tải video"
+của Admin: trình duyệt lưu file thay vì mở trình phát; tên file do thẻ ``<a download>`` đặt).
 """
 
 import logging
@@ -46,7 +47,7 @@ def _upstream(bucket: str, key: str) -> str:
 
 
 @router.api_route("/{bucket}/{key:path}", methods=["GET", "HEAD"], include_in_schema=False)
-async def clip(bucket: str, key: str, request: Request) -> Response:
+async def clip(bucket: str, key: str, request: Request, download: bool = False) -> Response:
     url = _upstream(bucket, key)
     headers = {"Accept-Encoding": "identity"}  # byte nguyên văn: Content-Length / Range khớp
     if rng := request.headers.get("range"):
@@ -69,6 +70,8 @@ async def clip(bucket: str, key: str, request: Request) -> Response:
         raise _missing()
     out = {k: v for k, v in upstream.headers.items() if k.lower() in PASSED}
     out["Cache-Control"] = "public, max-age=86400"
+    if download:
+        out["Content-Disposition"] = "attachment"
 
     async def close() -> None:
         await upstream.aclose()
