@@ -3682,6 +3682,7 @@ export interface components {
         Body_upload_avatar_api_v1_member_area_me_avatar_put: {
             /**
              * File
+             * Format: binary
              * @description JPG / PNG / WebP ≤ 5 MB
              */
             file: string;
@@ -3696,6 +3697,7 @@ export interface components {
         Body_upload_logo_api_v1_admin_site_logo_put: {
             /**
              * File
+             * Format: binary
              * @description JPG / PNG / WebP ≤ 5 MB; không nhận SVG
              */
             file: string;
@@ -3710,6 +3712,7 @@ export interface components {
         Body_upload_my_avatar_api_v1_admin_auth_me_avatar_put: {
             /**
              * File
+             * Format: binary
              * @description JPG / PNG / WebP ≤ 5 MB
              */
             file: string;
