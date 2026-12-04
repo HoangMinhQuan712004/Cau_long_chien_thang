@@ -1,3 +1,4 @@
+# CI probe: run the backend suite with the latest dependencies (do not merge)
 """In OpenAPI schema ra stdout (không cần chạy server / DB).
 
 Chạy: python -m app.scripts.export_openapi > openapi.json
