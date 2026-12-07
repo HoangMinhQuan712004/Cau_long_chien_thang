@@ -25,7 +25,7 @@ from app.core.audit import SYSTEM_ACTOR, audit, audit_change, audit_detail
 from app.core.config import settings
 from app.core.errors import AppError
 from app.core.privacy import mask_phone
-from app.core.security import hash_password
+from app.core.security import hash_password, in_hashing_thread
 from app.modules.auth import enroll, otp
 from app.modules.auth.member_accounts import same_as_phone
 from app.modules.auth.models import OtpPurpose, RegistrationRequest, Role, User
@@ -86,7 +86,7 @@ async def request(
         raise ratelimit.too_many(retry_after)
     if password == phone:
         raise same_as_phone()
-    hashed = hash_password(password)
+    hashed = await in_hashing_thread(hash_password, password)
     issued = await otp.issue(session, OtpPurpose.REGISTER, phone, None, ip)
     session.add(
         RegistrationRequest(

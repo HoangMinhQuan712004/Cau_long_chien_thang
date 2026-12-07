@@ -8,7 +8,7 @@ from itertools import chain
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import AuditActor, Value, audit, audit_change, audit_changes, audit_detail
@@ -82,6 +82,7 @@ NAME_MAX = 50
 PRICE_MAX = 100_000_000
 EXCLUSION_VIOLATION = "23P01"
 UNIQUE_VIOLATION = "23505"
+DEADLOCK_DETECTED = "40P01"
 STALE_MESSAGE = "Dữ liệu vừa được thay đổi ở máy khác. Tải lại để xem bản mới nhất."
 
 
@@ -695,8 +696,9 @@ async def _flush_special(session: AsyncSession) -> None:
     try:
         async with session.begin_nested():
             await session.flush()
-    except IntegrityError as e:
-        if _sqlstate(e) == EXCLUSION_VIOLATION:
+    except DBAPIError as e:
+        # Hai người lưu trùng ngày cùng lúc có thể chờ lẫn nhau -> Postgres hủy một bên (deadlock)
+        if getattr(e.orig, "sqlstate", None) in (EXCLUSION_VIOLATION, DEADLOCK_DETECTED):
             raise AppError(
                 "E-CFG-8", "Khoảng ngày vừa được thêm vào một ngày Lễ/Tết khác.", 409
             ) from None

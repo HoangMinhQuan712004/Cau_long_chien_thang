@@ -30,6 +30,10 @@ class Settings(BaseSettings):
     API_PREFIX: str = "/api/v1"
 
     DATABASE_URL: str = "postgresql+asyncpg://caulong:caulong@localhost:5432/caulong"
+    # Kết nối DB của MỖI tiến trình API / worker. (DB_POOL_SIZE + DB_MAX_OVERFLOW) x số tiến trình
+    # phải < max_connections của Postgres (mặc định 100)
+    DB_POOL_SIZE: int = 10
+    DB_MAX_OVERFLOW: int = 5
     REDIS_URL: str = "redis://localhost:6379/0"
 
     # Auth
@@ -51,7 +55,16 @@ class Settings(BaseSettings):
     # 0 = dùng IP kết nối trực tiếp.
     TRUSTED_PROXY_COUNT: int = 0
     RATE_LIMIT_ENABLED: bool = True
-    RATE_LIMIT_PER_MINUTE: int = 120  # mặc định toàn API, theo IP
+    # Giới hạn chung toàn API. Khách cùng WiFi sân / cùng mạng 4G ra chung một IP, nên trần theo IP
+    # rộng; ai đã đăng nhập (JWT) có thêm bộ đếm riêng của mình.
+    RATE_LIMIT_PER_MINUTE: int = 120  # mỗi khách / hội viên đã đăng nhập
+    RATE_LIMIT_IP_PER_MINUTE: int = 1200  # mỗi IP
+    # Webhook báo tiền: cổng gửi từ vài IP, bị 429 là mất xác nhận thanh toán (đã có chữ ký HMAC)
+    RATE_LIMIT_WEBHOOK_PER_MINUTE: int = 6000
+    # Trang đặt sân của khách, theo IP
+    WEB_CALENDAR_IP_PER_MINUTE: int = 300
+    WEB_CHECKOUT_IP_PER_10_MINUTES: int = 100
+    WEB_CHECKOUT_STATUS_IP_PER_MINUTE: int = 600
     MAX_BODY_BYTES: int = 64 * 1024
     # Ảnh đại diện hội viên (T-016): tệp ≤ 5 MB; body multipart được thêm 64 KB cho phần đầu
     AVATAR_MAX_BYTES: int = 5 * 1024 * 1024
@@ -90,12 +103,12 @@ class Settings(BaseSettings):
     LOGIN_GHOST_STREAK_HOURS: int = 24
     LOGIN_IP_MAX_ATTEMPTS: int = 20  # sai từ một IP trong cửa sổ -> chặn IP
     LOGIN_IP_WINDOW_MINUTES: int = 15
-    REGISTER_IP_MAX_PER_HOUR: int = 10
+    REGISTER_IP_MAX_PER_HOUR: int = 60
     OTP_TTL_MINUTES: int = 5
     OTP_MAX_ATTEMPTS: int = 5  # nhập sai N lần -> mã chết
     OTP_RESEND_SECONDS: int = 60
     OTP_MAX_PER_HOUR: int = 5  # mỗi SĐT (kể cả SĐT chưa có tài khoản)
-    OTP_IP_MAX_PER_HOUR: int = 20
+    OTP_IP_MAX_PER_HOUR: int = 100  # nhiều khách 4G ra chung một IP
     OTP_RESET_TOKEN_MINUTES: int = 10  # hạn đặt mật khẩu mới sau khi nhập đúng mã
     BOOKING_PHONE_TOKEN_MINUTES: int = 30  # hạn phone_token của đặt online
     # Mật khẩu ban đầu (= SĐT) của tài khoản hội viên sân tạo: quá N ngày chưa đổi -> phải Quên MK

@@ -1,7 +1,9 @@
 """Rate limit fixed window trên Redis (ADR-004 §2, S18).
 
 Khóa ``rl:{scope}:{key}:{window}``; vượt giới hạn -> 429 ``E-SEC-5`` + ``Retry-After``.
-- Toàn API: ``RateLimitMiddleware`` – ``RATE_LIMIT_PER_MINUTE`` request/phút/IP.
+- Toàn API: ``RateLimitMiddleware`` – ``RATE_LIMIT_IP_PER_MINUTE`` request/phút/IP, và
+  ``RATE_LIMIT_PER_MINUTE`` request/phút cho mỗi khách / hội viên đã đăng nhập. Webhook báo tiền có
+  mức riêng ``RATE_LIMIT_WEBHOOK_PER_MINUTE``.
 - Từng route: ``Depends(rate_limit("search", 60, key="user"))``.
 Redis lỗi -> cho qua (ghi log): không để sự cố Redis chặn toàn bộ API.
 """
@@ -13,6 +15,7 @@ from collections.abc import Awaitable, Callable
 from typing import Literal, Protocol
 
 from redis.asyncio import Redis
+from starlette.requests import cookie_parser
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
@@ -20,10 +23,12 @@ from app.core.config import settings
 from app.core.context import client_ip
 from app.core.errors import AppError
 from app.core.permissions import OptionalPrincipal
+from app.core.security import decode_token
 
 logger = logging.getLogger(__name__)
 
 RATE_LIMIT_MESSAGE = "Bạn thao tác quá nhanh. Vui lòng thử lại sau ít phút."
+WEBHOOK_PATH = f"{settings.API_PREFIX}/payments/sepay/webhook"
 
 
 class Backend(Protocol):
@@ -204,11 +209,15 @@ def _too_many(retry_after: int) -> AppError:
 
 
 def rate_limit(
-    scope: str, limit: int, window_s: int = 60, key: Literal["ip", "user"] = "ip"
+    scope: str,
+    limit: int | Callable[[], int],
+    window_s: int = 60,
+    key: Literal["ip", "user"] = "ip",
 ) -> Callable[..., Awaitable[None]]:
     """Dependency giới hạn riêng cho route: ``Depends(rate_limit("quote", 60, key="user"))``.
 
-    ``key="user"`` dùng người đăng nhập (chưa đăng nhập -> IP).
+    ``key="user"`` dùng người đăng nhập (chưa đăng nhập -> IP). ``limit`` là hàm: đọc lúc chạy
+    (mức cấu hình trong ``settings``).
     """
 
     async def dependency(principal: OptionalPrincipal) -> None:
@@ -216,24 +225,42 @@ def rate_limit(
             k = principal.key
         else:
             k = client_ip() or "unknown"
-        retry_after = await check(scope, k, limit, window_s)
+        retry_after = await check(scope, k, limit() if callable(limit) else limit, window_s)
         if retry_after is not None:
             raise _too_many(retry_after)
 
     return dependency
 
 
+def _signed_in_customer(scope: Scope) -> str | None:
+    """Id khách / hội viên theo JWT **hợp lệ** trong cookie (chữ ký + hạn; không đọc DB)."""
+    for name, value in scope.get("headers", []):
+        if name == b"cookie":
+            token = cookie_parser(value.decode("latin-1")).get("access_token")
+            claims = decode_token(token, "access") if token else None
+            return claims.subject if claims else None
+    return None
+
+
+async def _check_request(scope: Scope) -> int | None:
+    ip = client_ip() or "unknown"
+    if scope["path"] == WEBHOOK_PATH:
+        return await check("webhook", ip, settings.RATE_LIMIT_WEBHOOK_PER_MINUTE, 60)
+    retry_after = await check("api", ip, settings.RATE_LIMIT_IP_PER_MINUTE, 60)
+    if retry_after is None and (customer := _signed_in_customer(scope)):
+        retry_after = await check("api.user", customer, settings.RATE_LIMIT_PER_MINUTE, 60)
+    return retry_after
+
+
 class RateLimitMiddleware:
-    """Giới hạn chung cho mọi request ``/api/...`` theo IP."""
+    """Giới hạn chung cho mọi request ``/api/...`` theo IP và theo người đăng nhập."""
 
     def __init__(self, app: ASGIApp):
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "http" and scope["path"].startswith(settings.API_PREFIX):
-            retry_after = await check(
-                "api", client_ip() or "unknown", settings.RATE_LIMIT_PER_MINUTE, 60
-            )
+            retry_after = await _check_request(scope)
             if retry_after is not None:
                 err = _too_many(retry_after)
                 response = JSONResponse(

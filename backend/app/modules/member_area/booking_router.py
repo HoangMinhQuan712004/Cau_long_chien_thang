@@ -44,7 +44,10 @@ class MemberCalendarOut(BaseModel):
 @router.get(
     "/booking-calendar",
     response_model=MemberCalendarOut,
-    dependencies=[Depends(rate_limit("web.calendar", 60)), Depends(no_store)],
+    dependencies=[
+        Depends(rate_limit("web.calendar", lambda: settings.WEB_CALENDAR_IP_PER_MINUTE)),
+        Depends(no_store),
+    ],
 )
 async def booking_calendar(
     member: auth.CurrentMember,
@@ -76,7 +79,12 @@ async def my_booking(
 @router.get(
     "/pending-payment",
     response_model=PendingCheckout | None,
-    dependencies=[Depends(rate_limit("web.checkout_status", 120)), Depends(no_store)],
+    dependencies=[
+        Depends(
+            rate_limit("web.checkout_status", lambda: settings.WEB_CHECKOUT_STATUS_IP_PER_MINUTE)
+        ),
+        Depends(no_store),
+    ],
 )
 async def pending_payment(member: auth.CurrentMember, session: SessionDep):
     """Đơn online đang chờ thanh toán của hội viên (theo SĐT hồ sơ – cái chặn đặt mới E-WEB-4);

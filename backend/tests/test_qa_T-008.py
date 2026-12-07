@@ -584,8 +584,9 @@ async def test_ac13_phone_freed_after_expiry(anon, admin, sepay):
     assert again.status_code == 201, again.text
 
 
-async def test_ac13_sec6_ip_rate_limit_thirty_per_ten_minutes(anon, admin, sepay):
-    """Ngưỡng 30 lượt / 10 phút / IP (người dùng 13/11: 6 quá chặt với khách chung wifi ở sân)."""
+async def test_ac13_sec6_ip_rate_limit_per_ten_minutes(anon, admin, sepay, monkeypatch):
+    """Giới hạn tạo đơn / 10 phút / IP: mức trong settings (07/12: 100), hạ về 30 cho test."""
+    monkeypatch.setattr(settings, "WEB_CHECKOUT_IP_PER_10_MINUTES", 30)
     a, b = await court(admin), await court(admin)  # sân mở 00–24 ⇒ 24 + 6 khung
     pool = [(a["code"], h) for h in range(24)] + [(b["code"], h) for h in range(6)]
     codes = [(await checkout(anon, slots(code, h))).status_code for code, h in pool]

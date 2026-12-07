@@ -11,7 +11,7 @@ from app.core.context import client_ip
 from app.core.middleware import require_origin
 from app.core.params import path_id
 from app.core.permissions import Perm, Principal, require
-from app.core.security import decode_token, hash_password
+from app.core.security import decode_token, hash_password, in_hashing_thread
 from app.modules.auth import (
     cookies,
     google,
@@ -177,7 +177,8 @@ async def password_reset_verify(data: PhoneOtpIn, session: SessionDep):
 @router.post("/password-reset/confirm", status_code=status.HTTP_204_NO_CONTENT)
 async def password_reset_confirm(data: ResetConfirmIn, session: SessionDep):
     """Đặt mật khẩu mới; JWT / phiên cũ hết hiệu lực. 400 E-AUTH-16."""
-    await recovery.confirm_reset(session, data.reset_token, hash_password(data.password))
+    hashed = await in_hashing_thread(hash_password, data.password)
+    await recovery.confirm_reset(session, data.reset_token, hashed)
 
 
 # ---------------------------------------------------------------- xác minh SĐT (khách)

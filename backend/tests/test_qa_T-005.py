@@ -574,7 +574,9 @@ async def test_d8_special_day_overlap_year_and_delete(adm):
 # ---------------------------------------------------------------------------
 
 
-async def test_sec1_global_rate_limit_returns_429_with_retry_after(clean_rate_limit):
+async def test_sec1_global_rate_limit_returns_429_with_retry_after(clean_rate_limit, monkeypatch):
+    # Trần theo IP nay là 1200 (07/12: cả sân chung WiFi ra một IP) – hạ về 120 cho test nhanh
+    monkeypatch.setattr(settings, "RATE_LIMIT_IP_PER_MINUTE", 120)
     async with _http() as c:
         statuses, retry, last_code = [], None, None
         for _ in range(135):

@@ -13,6 +13,7 @@ import uuid
 import pytest
 from sqlalchemy import text
 
+from app.core.config import settings
 from app.core.db import SessionLocal, engine
 from app.modules.booking_engine.api import expire_holds
 from tests.conftest import API, idem
@@ -537,8 +538,9 @@ async def test_ac22_phone_token_of_another_phone_is_rejected_and_nothing_is_held
     assert (await buy(anon, ev["code"], 1, phone=a, phone_token=tok_a)).status_code == 201
 
 
-async def test_ac22_rate_limit_is_shared_with_court_checkout(admin, anon):
-    # Ngưỡng 30 lượt / 10 phút / IP (người dùng 13/11), đếm chung đặt sân + mua vé
+async def test_ac22_rate_limit_is_shared_with_court_checkout(admin, anon, monkeypatch):
+    # Mức / 10 phút / IP trong settings (07/12: 100, hạ về 30 cho test), đếm chung đặt sân + mua vé
+    monkeypatch.setattr(settings, "WEB_CHECKOUT_IP_PER_10_MINUTES", 30)
     ev = await mk_event(admin, capacity=50)
     courts = [await new_court(admin) for _ in range(2)]
     slots = [(c["code"], h) for c in courts for h in range(8, 16)]

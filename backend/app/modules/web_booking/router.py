@@ -47,6 +47,13 @@ from app.modules.web_booking.schemas import (
 
 router = APIRouter(prefix="/web/booking", tags=["web-booking"])
 
+# Theo IP, mức trong settings: khách cùng WiFi sân hoặc cùng mạng 4G ra chung một IP
+CALENDAR_LIMIT = rate_limit("web.calendar", lambda: settings.WEB_CALENDAR_IP_PER_MINUTE)
+CHECKOUT_LIMIT = rate_limit(
+    "web.checkout", lambda: settings.WEB_CHECKOUT_IP_PER_10_MINUTES, window_s=600
+)
+STATUS_LIMIT = rate_limit("web.checkout_status", lambda: settings.WEB_CHECKOUT_STATUS_IP_PER_MINUTE)
+
 NAME_MAX = 100
 NOTE_MAX = 200
 CODE_COMPACT = re.compile(r"^BK(\d{8})(\d{3})(\d{2})?$")
@@ -108,7 +115,7 @@ async def _checkout_out(session: AsyncSession, view: CheckoutView) -> dict:
 @router.get(
     "/calendar",
     response_model=WebCalendarOut,
-    dependencies=[Depends(rate_limit("web.calendar", 60)), Depends(no_store)],
+    dependencies=[Depends(CALENDAR_LIMIT), Depends(no_store)],
 )
 async def calendar(session: SessionDep, day: Annotated[dt.date, Query(alias="date")]):
     """Lịch đặt sân cho khách: trạng thái + giá từng ô; ngày đã qua -> 422 ``E-WEB-2``."""
@@ -204,7 +211,7 @@ async def _snapshot(session: AsyncSession, full_name: str, phone: str) -> Custom
     status_code=status.HTTP_201_CREATED,
     dependencies=[
         Depends(require_origin),
-        Depends(rate_limit("web.checkout", 30, window_s=600)),
+        Depends(CHECKOUT_LIMIT),
     ],
 )
 async def create_checkout(
@@ -260,7 +267,7 @@ async def create_checkout(
 @router.get(
     "/events/{code}",
     response_model=WebEventOut,
-    dependencies=[Depends(rate_limit("web.calendar", 60)), Depends(no_store)],
+    dependencies=[Depends(CALENDAR_LIMIT), Depends(no_store)],
 )
 async def event_detail(
     code: Annotated[str, Path(max_length=40)],
@@ -285,7 +292,7 @@ async def event_detail(
     status_code=status.HTTP_201_CREATED,
     dependencies=[
         Depends(require_origin),
-        Depends(rate_limit("web.checkout", 30, window_s=600)),
+        Depends(CHECKOUT_LIMIT),
     ],
 )
 async def create_event_checkout(
@@ -373,7 +380,7 @@ async def phone_verify(
 @router.get(
     "/checkouts/{token}",
     response_model=CheckoutOut,
-    dependencies=[Depends(rate_limit("web.checkout_status", 120)), Depends(no_store)],
+    dependencies=[Depends(STATUS_LIMIT), Depends(no_store)],
 )
 async def get_checkout(token: Annotated[str, Path(max_length=100)], session: SessionDep):
     """Trạng thái lượt thanh toán (trang hỏi mỗi 3 giây). Token sai -> 404 ``E-WEB-6``."""
@@ -385,7 +392,7 @@ async def get_checkout(token: Annotated[str, Path(max_length=100)], session: Ses
     response_model=CheckoutOut,
     dependencies=[
         Depends(require_origin),
-        Depends(rate_limit("web.checkout_cancel", 40, window_s=600)),
+        Depends(rate_limit("web.checkout_cancel", 120, window_s=600)),
         Depends(no_store),
     ],
 )

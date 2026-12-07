@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { FeedbackHost } from "@/components/feedback/feedback-host";
 import { getDictionary } from "@/i18n/dictionaries";
 import { type AdminSessionError, getAdminSession, getBranding } from "@/lib/api/server";
+import { safeNext } from "@/lib/safe-next";
 import { adminBrand } from "@/lib/site";
 import { AdminShell } from "./_components/admin-shell";
 import { MENU_COLLAPSED, MENU_COOKIE } from "./_components/menu-cookie";
@@ -53,8 +54,20 @@ function ShellSkeleton() {
 /** Chỉ phiên quản trị (cookie admin_session) còn hiệu lực được vào. Backend vẫn kiểm tra quyền trên từng API. */
 async function Shell({ children }: { children: React.ReactNode }) {
   const result = await getAdminSession().catch(() => null);
-  if (!result?.ok) {
-    const reason = result ? REASON_PARAM[result.reason] : undefined;
+  // Máy chủ bận hoặc không phản hồi: phiên có thể vẫn còn ⇒ mời thử lại, không đá về màn đăng nhập
+  if (!result || (!result.ok && result.reason === "unavailable")) {
+    const path = safeNext((await headers()).get("x-pathname"), "/admin");
+    return (
+      <div className="mx-auto max-w-md p-8 text-center" role="alert">
+        <p className="font-semibold">Hệ thống đang bận. Vui lòng thử lại.</p>
+        <a href={path} className="mt-4 inline-block rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-surface">
+          Thử lại
+        </a>
+      </div>
+    );
+  }
+  if (!result.ok) {
+    const reason = REASON_PARAM[result.reason];
     redirect(`/dang-nhap?next=/admin${reason ? `&ly-do=${reason}` : ""}`);
   }
   const { account, avatar_url: avatarUrl, perms, menu_order: menuOrder } = result.session;

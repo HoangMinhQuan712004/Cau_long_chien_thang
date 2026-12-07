@@ -744,7 +744,8 @@ async def test_sec3_five_wrong_codes_kill_the_code(anon, cleanup):
     assert not await q("SELECT 1 FROM users WHERE phone=:p", p=phone)
 
 
-async def test_sec3_ip_limit_on_request_is_10_per_hour(anon):
+async def test_sec3_ip_limit_on_request_per_hour(anon, monkeypatch):
+    monkeypatch.setattr(settings, "REGISTER_IP_MAX_PER_HOUR", 10)  # 07/12: mặc định 60
     for i in range(10):
         async with _client() as c:
             assert (await request(c, unique_phone())).status_code == 202, i

@@ -20,7 +20,7 @@ from app.core import ratelimit
 from app.core.audit import AuditActor, audit, audit_change
 from app.core.config import settings
 from app.core.errors import AppError
-from app.core.security import hash_password, verify_password
+from app.core.security import hash_password, in_hashing_thread, verify_password
 from app.modules.auth import member_accounts, sessions
 from app.modules.auth.models import AdminSession, User
 from app.modules.auth.utils import parse_login
@@ -83,13 +83,21 @@ async def check_credentials(
 ) -> User:
     """Kiểm đăng nhập; lần sai được commit ngay (đếm, khóa), lần đúng caller commit."""
     await ensure_ip_allowed(ip)
-    now = datetime.now(UTC)
     kind, value = parse_login(raw_login)
     column = User.phone if kind == "phone" else User.username
+    # So mật khẩu TRƯỚC khi khóa dòng và không giữ kết nối DB: nhiều người đăng nhập cùng lúc phải
+    # xếp hàng băm, giữ kết nối trong lúc chờ sẽ làm cạn pool của cả trang. Kết quả chỉ được dùng
+    # sau khi khóa dòng (đếm lần sai, khóa tài khoản) bên dưới.
+    known = await session.scalar(
+        select(User.hashed_password).where(column == value, User.is_active.is_(True))
+    )
+    await session.rollback()
+    matched = await in_hashing_thread(verify_password, password, known or dummy_hash())
+
+    now = datetime.now(UTC)
     user = await session.scalar(select(User).where(column == value).with_for_update())
 
     if user is None or not user.is_active:
-        verify_password(password, dummy_hash())
         await session.rollback()
         await record_ip_failure(ip)
         # Giả lập khóa như tài khoản thật: sai đủ LOGIN_MAX_ATTEMPTS lần -> E-AUTH-11 (người dùng
@@ -113,9 +121,11 @@ async def check_credentials(
         user.locked_until = None
         user.failed_login_count = 0
 
-    hashed = user.hashed_password
+    if user.hashed_password != known:  # mật khẩu vừa đổi giữa hai lần đọc: so lại với hash mới
+        known = user.hashed_password
+        matched = await in_hashing_thread(verify_password, password, known or dummy_hash())
     # Tài khoản chỉ Google (không mật khẩu): so hash giả, luôn sai
-    if not verify_password(password, hashed or dummy_hash()) or hashed is None:
+    if not matched or known is None:
         user.failed_login_count += 1
         error = bad_credentials()
         if user.failed_login_count >= settings.LOGIN_MAX_ATTEMPTS:
