@@ -38,7 +38,7 @@ async def count_resources(name: str) -> int:
 
 
 async def test_sec1_global_rate_limit_per_ip(anon, monkeypatch):
-    monkeypatch.setattr(settings, "RATE_LIMIT_PER_MINUTE", 120)
+    monkeypatch.setattr(settings, "RATE_LIMIT_IP_PER_MINUTE", 120)
     for _ in range(120):
         r = await anon.get(PUBLIC)
         assert r.status_code == 200
@@ -51,14 +51,14 @@ async def test_sec1_global_rate_limit_per_ip(anon, monkeypatch):
 
 
 async def test_rate_limit_disabled_flag(anon, monkeypatch):
-    monkeypatch.setattr(settings, "RATE_LIMIT_PER_MINUTE", 2)
+    monkeypatch.setattr(settings, "RATE_LIMIT_IP_PER_MINUTE", 2)
     monkeypatch.setattr(settings, "RATE_LIMIT_ENABLED", False)
     for _ in range(5):
         assert (await anon.get(PUBLIC)).status_code == 200
 
 
 async def test_rate_limit_uses_forwarded_ip_only_from_trusted_proxies(anon, monkeypatch):
-    monkeypatch.setattr(settings, "RATE_LIMIT_PER_MINUTE", 1)
+    monkeypatch.setattr(settings, "RATE_LIMIT_IP_PER_MINUTE", 1)
     monkeypatch.setattr(settings, "TRUSTED_PROXY_COUNT", 1)
     # Prod/dev: Caddy -> Next -> API, chỉ Caddy nối IP khách vào cuối XFF -> lấy phần tử cuối.
     # Client tự thêm giá trị giả ở đầu (6.6.6.6 / 7.7.7.7) không đổi được khóa rate limit.
@@ -88,7 +88,7 @@ async def test_rate_limit_fails_open_when_backend_down(anon, monkeypatch):
         async def hit(self, key, window_s):
             raise ConnectionError("redis down")
 
-    monkeypatch.setattr(settings, "RATE_LIMIT_PER_MINUTE", 1)
+    monkeypatch.setattr(settings, "RATE_LIMIT_IP_PER_MINUTE", 1)
     monkeypatch.setattr(ratelimit, "_backend", Broken())
     for _ in range(3):
         assert (await anon.get(PUBLIC)).status_code == 200
@@ -400,7 +400,7 @@ async def test_rate_limit_window_is_stable_in_tests(anon, monkeypatch):
 
     Mọi request trong test cùng một cửa sổ -> Retry-After luôn 59, không phụ thuộc giờ thật.
     """
-    monkeypatch.setattr(settings, "RATE_LIMIT_PER_MINUTE", 2)
+    monkeypatch.setattr(settings, "RATE_LIMIT_IP_PER_MINUTE", 2)
     for _ in range(2):
         assert (await anon.get(PUBLIC)).status_code == 200
     r = await anon.get(PUBLIC)

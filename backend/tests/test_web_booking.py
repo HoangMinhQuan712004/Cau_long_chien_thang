@@ -276,8 +276,9 @@ async def test_online_disabled(anon, admin, monkeypatch):
     assert r.status_code == 503 and r.json()["detail"]["code"] == "E-WEB-5"
 
 
-async def test_checkout_rate_limit(anon, admin):
-    """30 lượt tạo / 10 phút / IP (người dùng 13/11: 6 quá chặt với khách chung wifi ở sân)."""
+async def test_checkout_rate_limit(anon, admin, monkeypatch):
+    """Giới hạn tạo đơn / 10 phút / IP: mức trong settings (07/12: 100), hạ về 30 cho test."""
+    monkeypatch.setattr(settings, "WEB_CHECKOUT_IP_PER_10_MINUTES", 30)
     courts = [await new_court(admin) for _ in range(3)]
     for c in courts:
         for h in range(8, 18):
