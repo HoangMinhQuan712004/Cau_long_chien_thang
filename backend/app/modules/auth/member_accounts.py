@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.audit import AuditActor, audit
 from app.core.config import settings
 from app.core.errors import AppError
-from app.core.security import hash_password, verify_password
+from app.core.security import hash_password, in_hashing_thread, verify_password
 from app.modules.auth import otp, sessions
 from app.modules.auth.models import Role, User
 
@@ -126,7 +126,7 @@ async def set_member_password(
     """
     if password == phone:
         raise same_as_phone()
-    hashed = hash_password(password)  # băm trước khi khóa
+    hashed = await in_hashing_thread(hash_password, password)  # băm trước khi khóa
     await otp.lock_phone(session, phone)  # gắn / gộp / đăng ký cùng SĐT chạy lần lượt
     user = await session.scalar(select(User).where(User.phone == phone).with_for_update())
     now = datetime.now(UTC)
@@ -172,12 +172,15 @@ async def change_password(
     if user is None or not user.is_active:
         raise AppError("E-AUTH-1", "Chưa đăng nhập", 401, reason="unauthenticated")
     if not user.must_change_password and not (
-        current and user.hashed_password and verify_password(current, user.hashed_password)
+        current
+        and user.hashed_password
+        and await in_hashing_thread(verify_password, current, user.hashed_password)
     ):
         raise AppError("E-AUTH-28", "Mật khẩu hiện tại không đúng.", 400)
     if user.phone and new_password == user.phone:
         raise same_as_phone()
-    await sessions.replace_password(session, user, hash_password(new_password))
+    hashed = await in_hashing_thread(hash_password, new_password)
+    await sessions.replace_password(session, user, hashed)
     user.must_change_password = False
     audit(
         session,

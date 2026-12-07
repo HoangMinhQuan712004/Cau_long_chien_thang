@@ -833,7 +833,8 @@ async def test_ac19_invalid_phone_is_422(anon, phone):
     assert r.status_code == 422
 
 
-async def test_ac19_register_request_is_limited_to_10_per_hour_per_ip(anon):
+async def test_ac19_register_request_is_limited_per_hour_per_ip(anon, monkeypatch):
+    monkeypatch.setattr(settings, "REGISTER_IP_MAX_PER_HOUR", 10)  # 07/12: mặc định 60
     for i in range(10):
         async with _client() as c:
             r = await reg_request(c, unique_phone(), f"Hàng Loạt {i}")

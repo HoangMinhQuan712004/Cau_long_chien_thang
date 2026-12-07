@@ -22,7 +22,7 @@ Nếu code và tài liệu lệch nhau, code đúng – báo DOCS-STEWARD sửa.
 | `Origin` | Request `POST/PUT/PATCH/DELETE` mang cookie phải có `Origin` (hoặc `Referer`) thuộc `ALLOWED_ORIGINS`, nếu không → 403 `E-SEC-1`. Thiếu cả hai cũng bị chặn. Trình duyệt tự gửi; code phía server Next gọi API phải tự thêm header `Origin` |
 | Body | JSON, tối đa 64 KB (`MAX_BODY_BYTES`) → quá thì 413 `E-SEC-6`. Trường lạ bị từ chối (422): server tự tính giá, tiền, mã, trạng thái thanh toán, tên khách, người thao tác, nên **đừng gửi** `amount`, `price`, `code`, `payment_status`, `customer_name`, `created_by` |
 | `Idempotency-Key` | Bắt buộc cho mọi `POST/PUT/PATCH/DELETE` của booking engine và `/front-desk/**`, **trừ `POST /booking/quote`** |
-| Rate limit | Toàn API `RATE_LIMIT_PER_MINUTE` (mặc định 120) lượt/phút/IP. Riêng 60 lượt/phút/người cho `POST /booking/quote`, `GET /booking/search`, `GET /members/search`. Vượt → 429 `E-SEC-5` + header `Retry-After` (giây) |
+| Rate limit | Toàn API `RATE_LIMIT_IP_PER_MINUTE` (mặc định 1200) lượt/phút/IP, và `RATE_LIMIT_PER_MINUTE` (120) lượt/phút cho mỗi khách / hội viên đã đăng nhập. Webhook SePay có mức riêng `RATE_LIMIT_WEBHOOK_PER_MINUTE` (6000). Riêng 60 lượt/phút/người cho `POST /booking/quote`, `GET /booking/search`, `GET /members/search`. Vượt → 429 `E-SEC-5` + header `Retry-After` (giây) |
 | Nhật ký | Mọi lệnh ghi thành công ghi đúng 1 dòng `audit_log` (chỉ thêm, không sửa; xóa chỉ dòng quá 12 tháng). Ngoại lệ: đặt quầy kèm hồ sơ tạm **mới** ghi 2 dòng (`member.temp.create` và `booking.counter.create`). Thao tác bị chặn không ghi |
 | Dữ liệu cá nhân | Không response nào trả `id` nội bộ hay `customer_ref`. API quản trị/nhân viên (lịch, chi tiết đơn, vé, giao dịch, hội viên) trả SĐT **đầy đủ** (`phone`) cho cả Admin lẫn nhân viên. Trang khách (`/web/booking/**`) vẫn che dạng `0987 xxx 321` (`phone_masked`); log và Zalo luôn che |
 | Id số trong đường dẫn (T-070) | Mọi tham số đường dẫn là id số (40 route, theo handoff BACKEND T-070) phải nằm trong `1 … 2^63−1` (`SMALLINT` thì `1 … 32767`). **Ngoài khoảng, kể cả 0, âm hoặc quá lớn, trả 404 giống bản ghi không tồn tại** (mã `E-NOT-FOUND` hoặc lỗi 404 riêng của module), **không** 422 và không 500: không lộ khác biệt giữa "không có" và "không hợp lệ" (T-054, SEC6). Trước đây id vượt int64 gây 500 ở 21 route. Kiểm id chạy **trước** kiểm quyền và body: người chưa đăng nhập gửi id ngoài khoảng nhận 404 thay vì 401. Ví dụ đổi hành vi: `GET /member-area/avatars/0` trước trả 422, nay 404. Helper chung `app/core/params.path_id`; `tests/test_path_ids.py` quét mọi route |
@@ -553,7 +553,9 @@ Khai báo trong `backend/app/core/config.py`, mẫu ở `backend/.env.example`.
 | `ALLOWED_ORIGINS` | `["http://localhost:3000"]` | Origin được gửi request ghi kèm cookie (chống CSRF). Production: `["https://chienthang.superbai.vip"]`; dev: `["https://chienthang-dev.superbai.vip"]`. Worktree FRONTEND chạy cổng 3102 phải thêm `http://localhost:3102` |
 | `TRUSTED_PROXY_COUNT` | `0` | Số proxy tin cậy đứng trước API để lấy IP thật từ `X-Forwarded-For`. **Trên server dev và production đặt `1`**: Caddy ghi `X-Forwarded-For` = IP client, Next chuyển nguyên và không nối thêm. Đặt `2` sẽ lấy nhầm IP container web (đo trên dev: `172.19.0.6`) → mọi người dùng chung một bộ đếm, dễ dính 429. `0` (mặc định, dùng khi chạy cục bộ không qua proxy) = dùng IP kết nối trực tiếp; nếu đặt `0` trên server thì cũng chung một bộ đếm |
 | `RATE_LIMIT_ENABLED` | `true` | Bật/tắt rate limit |
-| `RATE_LIMIT_PER_MINUTE` | `120` | Giới hạn mặc định theo IP |
+| `RATE_LIMIT_PER_MINUTE` | `120` | Giới hạn mỗi khách / hội viên đã đăng nhập |
+| `RATE_LIMIT_IP_PER_MINUTE` | `1200` | Giới hạn mỗi IP (cả sân chung WiFi ra một IP) |
+| `RATE_LIMIT_WEBHOOK_PER_MINUTE` | `6000` | Webhook báo tiền, mỗi IP |
 | `MAX_BODY_BYTES` | `65536` | Kích thước body tối đa |
 | `TENANT_ID` | `1` | Tenant của bản chạy này (mỗi dự án một bản chạy) |
 | `ENV` | `development` | Chỉ nhận `development` (máy dev) · `staging` (link dev công khai) · `production`. Giá trị khác → API không khởi động. `staging` và `production` bắt buộc `SECRET_KEY` ≥ 32 ký tự và **tắt `/docs`, `/api/v1/openapi.json`** |
@@ -575,7 +577,7 @@ Khai báo trong `backend/app/core/config.py`, mẫu ở `backend/.env.example`.
 | `LOGIN_IP_MAX_ATTEMPTS` · `LOGIN_IP_WINDOW_MINUTES` | `20` · `15` | Giới hạn lần sai theo IP |
 | `REGISTER_IP_MAX_PER_HOUR` | `10` | Đăng ký tài khoản khách theo IP |
 | `OTP_TTL_MINUTES` · `OTP_MAX_ATTEMPTS` · `OTP_RESEND_SECONDS` | `5` · `5` · `60` | Hạn mã, số lần nhập sai, giãn cách gửi lại |
-| `OTP_MAX_PER_HOUR` · `OTP_IP_MAX_PER_HOUR` | `5` · `20` | Số mã tối đa mỗi giờ theo SĐT và theo IP |
+| `OTP_MAX_PER_HOUR` · `OTP_IP_MAX_PER_HOUR` | `5` · `100` | Số mã tối đa mỗi giờ theo SĐT và theo IP |
 | `OTP_RESET_TOKEN_MINUTES` · `BOOKING_PHONE_TOKEN_MINUTES` | `10` · `30` | Hạn `reset_token` (quên mật khẩu) và `phone_token` (đặt online) |
 | `OTP_TEST_MODE` | `false` | Chế độ thử OTP, mục 11.5. `true` cùng `ENV=production` → API **không khởi động** |
 | `ZALO_APP_ID` · `ZALO_SECRET_KEY` · `ZALO_REFRESH_TOKEN` · `ZALO_TEMPLATE_OTP` | trống | Gửi OTP qua Zalo ZNS. **Chưa dùng được** (client còn `TODO`). Secret – không ghi vào repo |
@@ -651,12 +653,12 @@ Migration quay lui được (`alembic downgrade`), không xóa dữ liệu bản
 
 | Method | Path | Rate limit | Ghi chú |
 |---|---|---|---|
-| GET | `/calendar?date=YYYY-MM-DD` | 60/phút/IP | `Cache-Control: no-store`. Ngày đã qua → 422 `E-WEB-2` |
+| GET | `/calendar?date=YYYY-MM-DD` | 300/phút/IP | `Cache-Control: no-store`. Ngày đã qua → 422 `E-WEB-2` |
 | POST | `/checkouts` → 201 | 6 lần/10 phút/IP (tính cả lần lỗi) | Cần `Origin` hợp lệ và `Idempotency-Key`. Thiếu cấu hình SePay → 503 `E-WEB-5` |
 | POST | `/phone/request` → 202 **(T-013)** | theo mục 11.4 | Body `{phone}` → `{resend_after}`; chế độ thử thêm `test_otp`. Cần `Origin`, không cần đăng nhập |
 | POST | `/phone/verify` **(T-013)** | theo mục 11.4 | Body `{phone, otp}` → `{phone_token, expires_at, account_verified}`. Khách đang đăng nhập có SĐT tài khoản trùng SĐT vừa xác minh → `account_verified: true` và tài khoản được đánh dấu đã xác minh, lần đặt sau bỏ qua OTP. Không gắn SĐT cho tài khoản chưa có SĐT, không gộp (việc đó qua `/auth/phone/*`). **(T-021)** Có đổi: xem mục 12.11 (khách đăng nhập xác minh xong là hội viên; thêm `became_member`, `member_code`, `account_merged`, `reason` vào phản hồi; tài khoản Google chưa có SĐT được gắn SĐT) |
-| GET | `/checkouts/{token}` | 120/phút/IP | `no-store`. Token sai → 404 `E-WEB-6`. **(T-023)** Thêm `kind` và `event`, xem mục 10.8 |
-| GET | `/events/{code}` **(T-023)** | 60/phút/IP (chung nhóm với `/calendar`) | Chi tiết sự kiện công khai, `no-store`. Mục 10.8 |
+| GET | `/checkouts/{token}` | 600/phút/IP | `no-store`. Token sai → 404 `E-WEB-6`. **(T-023)** Thêm `kind` và `event`, xem mục 10.8 |
+| GET | `/events/{code}` **(T-023)** | 300/phút/IP (chung nhóm với `/calendar`) | Chi tiết sự kiện công khai, `no-store`. Mục 10.8 |
 | POST | `/event-checkouts` → 201 **(T-023)** | 6 lần/10 phút/IP (chung với `/checkouts`) | Mua vé sự kiện. Cần `Origin` và `Idempotency-Key`. Mục 10.8 |
 | POST | `/lookup` | 10/phút/IP | Cần `Origin`; **không** cần `Idempotency-Key` |
 

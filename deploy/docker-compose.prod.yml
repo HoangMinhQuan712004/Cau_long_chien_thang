@@ -13,6 +13,11 @@ x-backend: &backend
     ENV: ${APP_ENV:-production}
     DATABASE_URL: postgresql+asyncpg://caulong:${POSTGRES_PASSWORD}@db:5432/caulong
     REDIS_URL: redis://redis:6379/0
+    # Caddy -> Next -> API: chỉ Caddy ghi X-Forwarded-For. Thiếu biến này API thấy mọi khách cùng một IP
+    # (IP container web) -> cả trang dùng chung giới hạn đăng nhập, OTP, đặt sân.
+    TRUSTED_PROXY_COUNT: ${TRUSTED_PROXY_COUNT:-1}
+    # Số tiến trình API (uvicorn đọc WEB_CONCURRENCY); worker không dùng. Mỗi tiến trình ~150 MB RAM.
+    WEB_CONCURRENCY: ${API_WORKERS:-3}
   depends_on:
     db:
       condition: service_healthy

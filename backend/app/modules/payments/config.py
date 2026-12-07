@@ -2,7 +2,8 @@
 
 - Có dòng ``payments.settings`` -> **nguồn duy nhất** (không trộn với ``.env``).
 - Chưa có dòng -> ``SEPAY_*`` của ``.env`` (tương thích T-008).
-- Cache trong tiến trình ≤ 10 giây; xóa khi Admin lưu cài đặt.
+- Cache trong tiến trình ≤ 2 giây; xóa khi Admin lưu cài đặt. API chạy nhiều tiến trình: các tiến
+  trình còn lại thấy cài đặt mới trễ tối đa chừng này.
 - Khóa webhook lưu mã hóa Fernet bằng ``PAYMENTS_ENCRYPTION_KEY``; không trả ra API / log / audit.
 """
 
@@ -21,7 +22,7 @@ from app.modules.payments.models import PaymentSettings
 
 logger = logging.getLogger(__name__)
 
-CACHE_SECONDS = 10.0
+CACHE_SECONDS = 2.0
 MISSING_ORDER = ("bank", "account_number", "account_name", "webhook_secret")
 
 

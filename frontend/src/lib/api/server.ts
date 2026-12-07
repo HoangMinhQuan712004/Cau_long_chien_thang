@@ -1,6 +1,6 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { SITE_DEFAULTS } from "@/lib/site";
@@ -36,7 +36,7 @@ export type MemberTier = NonNullable<components["schemas"]["MemberRow"]["tier"]>
 /** Giá trị `tier` khi lọc danh sách (8 hạng + "chưa xếp hạng"). */
 export type MemberTierFilter = NonNullable<NonNullable<paths["/api/v1/members"]["get"]["parameters"]["query"]>["tier"]>;
 /** Lý do phiên Admin/nhân viên không dùng được (backend: E-AUTH-1 + detail.reason). */
-export type AdminSessionError = "unauthenticated" | "expired" | "password_changed" | "account_disabled";
+export type AdminSessionError = "unauthenticated" | "expired" | "password_changed" | "account_disabled" | "unavailable";
 
 export const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:8000";
 
@@ -96,14 +96,25 @@ export async function getBranding(): Promise<SiteBranding> {
 
 // ---------- Dữ liệu theo người dùng: đọc cookie, KHÔNG cache, phải nằm sau <Suspense> ----------
 
+/**
+ * Header khi server Next gọi API thay trình duyệt: cookie phiên + IP thật của khách (Caddy ghi vào X-Forwarded-For).
+ * Thiếu IP thì backend thấy mọi khách là IP của container web ⇒ cả trang dùng chung một hạn mức request.
+ */
+async function visitorHeaders(): Promise<Record<string, string>> {
+  const [jar, incoming] = await Promise.all([cookies(), headers()]);
+  const forwardedFor = incoming.get("x-forwarded-for");
+  return { cookie: jar.toString(), ...(forwardedFor ? { "x-forwarded-for": forwardedFor } : {}) };
+}
+
 /** Client API gắn cookie của request hiện tại (để backend xác thực). */
 export async function authedApi() {
-  const cookieHeader = (await cookies()).toString();
-  return createClient<paths>({ baseUrl: BACKEND_URL, headers: { cookie: cookieHeader } });
+  return createClient<paths>({ baseUrl: BACKEND_URL, headers: await visitorHeaders() });
 }
 
 /** Phiên khách: `expired` = mật khẩu ban đầu (= SĐT) quá hạn (403 E-AUTH-30); lỗi mạng ⇒ coi như chưa đăng nhập. Một lần mỗi request. */
 export const readCurrentUser = cache(async (): Promise<{ user: User | null; expired: boolean }> => {
+  // Chưa đăng nhập: không gọi backend (khách xem lịch là số đông)
+  if (!(await cookies()).has("access_token")) return { user: null, expired: false };
   try {
     const api = await authedApi();
     const { data, error, response } = await api.GET("/api/v1/auth/me");
@@ -124,12 +135,17 @@ export async function getCurrentUser(): Promise<User | null> {
   return user;
 }
 
-/** Phiên Admin/nhân viên (cookie `admin_session`); lỗi ⇒ lý do để màn đăng nhập giải thích. Một lần mỗi request. */
+/**
+ * Phiên Admin/nhân viên (cookie `admin_session`); lỗi ⇒ lý do để màn đăng nhập giải thích. Một lần mỗi request.
+ * `unavailable`: backend quá tải / lỗi (429, 5xx) – phiên có thể vẫn còn, không được đưa về màn đăng nhập.
+ */
 export const getAdminSession = cache(
   async (): Promise<{ ok: true; session: AdminSession } | { ok: false; reason: AdminSessionError }> => {
+    if (!(await cookies()).has("admin_session")) return { ok: false, reason: "unauthenticated" };
     const api = await authedApi();
-    const { data, error } = await api.GET("/api/v1/admin/auth/me");
+    const { data, error, response } = await api.GET("/api/v1/admin/auth/me");
     if (data) return { ok: true, session: data };
+    if (response.status === 429 || response.status >= 500) return { ok: false, reason: "unavailable" };
     const reason = (error as { detail?: { reason?: string } } | undefined)?.detail?.reason;
     const known: AdminSessionError[] = ["expired", "password_changed", "account_disabled"];
     return { ok: false, reason: known.find((c) => c === reason) ?? "unauthenticated" };
@@ -156,10 +172,10 @@ export async function authedGetJson<T>(
   path: string,
   query: Record<string, string | undefined> = {},
 ): Promise<{ ok: true; data: T } | { ok: false; status: number }> {
-  const cookieHeader = (await cookies()).toString();
+  const requestHeaders = await visitorHeaders();
   const qs = new URLSearchParams(Object.entries(query).filter((e): e is [string, string] => e[1] !== undefined)).toString();
   try {
-    const res = await fetch(`${BACKEND_URL}${path}${qs ? `?${qs}` : ""}`, { headers: { cookie: cookieHeader }, cache: "no-store" });
+    const res = await fetch(`${BACKEND_URL}${path}${qs ? `?${qs}` : ""}`, { headers: requestHeaders, cache: "no-store" });
     if (!res.ok) return { ok: false, status: res.status };
     return { ok: true, data: (await res.json()) as T };
   } catch {
@@ -174,9 +190,9 @@ export async function authedGetJson<T>(
  * E-AUTH-25 chưa đổi mật khẩu ban đầu. Một lần mỗi request.
  */
 export const getMemberMe = cache(async (): Promise<{ ok: true; data: MemberMe } | { ok: false; status: number; code?: string }> => {
-  const cookieHeader = (await cookies()).toString();
+  const requestHeaders = await visitorHeaders();
   try {
-    const res = await fetch(`${BACKEND_URL}/api/v1/member-area/me`, { headers: { cookie: cookieHeader }, cache: "no-store" });
+    const res = await fetch(`${BACKEND_URL}/api/v1/member-area/me`, { headers: requestHeaders, cache: "no-store" });
     if (res.ok) return { ok: true, data: (await res.json()) as MemberMe };
     const body = (await res.json().catch(() => null)) as { detail?: { code?: string } } | null;
     return { ok: false, status: res.status, code: body?.detail?.code };

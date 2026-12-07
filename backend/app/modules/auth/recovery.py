@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.audit import AuditActor, audit
 from app.core.config import settings
 from app.core.errors import AppError
-from app.core.security import verify_password
+from app.core.security import in_hashing_thread, verify_password
 from app.modules.auth import enroll, otp, sessions
 from app.modules.auth.member_accounts import same_as_phone
 from app.modules.auth.models import OtpPurpose, User
@@ -81,7 +81,7 @@ async def confirm_reset(session: AsyncSession, reset_token: str, hashed_password
     if user is None:
         await session.rollback()
         raise token_invalid()
-    if user.phone and verify_password(user.phone, hashed_password):
+    if user.phone and await in_hashing_thread(verify_password, user.phone, hashed_password):
         await session.rollback()
         raise same_as_phone()  # "mật khẩu = SĐT" chỉ cho lúc sân tạo tài khoản hội viên
     revoked = await sessions.replace_password(session, user, hashed_password)
