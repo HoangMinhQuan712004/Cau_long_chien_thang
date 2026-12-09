@@ -91,7 +91,9 @@ export function RoomsScreen() {
       cancelled = true;
     };
   }, [apply]);
-  usePolling(() => void load(), 5000);
+  // Đang chờ Host duyệt ⇒ hỏi 1,5 s/lần để vào phòng gần như ngay (40 lần/phút, dưới hạn 120/phút của mỗi hội viên)
+  const waitingApproval = Boolean(data?.items.some((r) => r.my_join_pending));
+  usePolling(() => void load(), waitingApproval ? 1500 : 5000);
 
   const loadEvents = useCallback(async () => {
     try {
