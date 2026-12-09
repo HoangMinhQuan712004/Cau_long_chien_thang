@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Avatar } from "@/components/member-area/avatar";
 import { PageBanner } from "@/components/member-area/page-banner";
@@ -61,15 +61,27 @@ export function RoomsScreen() {
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState<{ q: string; items: RoomCard[] | null; error: string } | null>(null);
   const searchSeq = useRef(0);
+  // Phòng mình đang "Xin vào": Host duyệt (lần tải sau thấy is_mine) ⇒ tự vào phòng, không phải bấm "Vào phòng"
+  const pendingIds = useRef(new Set<number>());
+  const router = useRouter();
 
-  const apply = useCallback((res: Awaited<ReturnType<typeof roomsApi.listRooms>>) => {
-    if (res.ok) {
-      setData(res.data);
-      setError("");
-    } else if (res.error.status === 401) {
-      window.location.replace(`/dang-nhap?next=${encodeURIComponent("/hoi-vien/danh-sach-san")}&ly-do=het-han`);
-    } else setError("Không tải được danh sách sân. Vui lòng thử lại.");
-  }, []);
+  const apply = useCallback(
+    (res: Awaited<ReturnType<typeof roomsApi.listRooms>>) => {
+      if (res.ok) {
+        const approved = res.data.items.find((r) => pendingIds.current.has(r.id) && r.is_mine && !isEnded(r));
+        pendingIds.current = new Set(res.data.items.filter((r) => r.my_join_pending).map((r) => r.id));
+        setData(res.data);
+        setError("");
+        if (approved) {
+          toast("Host đã duyệt, đang vào phòng", approved.resource_name);
+          router.push(`/hoi-vien/phong/${approved.id}`);
+        }
+      } else if (res.error.status === 401) {
+        window.location.replace(`/dang-nhap?next=${encodeURIComponent("/hoi-vien/danh-sach-san")}&ly-do=het-han`);
+      } else setError("Không tải được danh sách sân. Vui lòng thử lại.");
+    },
+    [router],
+  );
   const load = useCallback(async () => apply(await roomsApi.listRooms("all")), [apply]);
 
   useEffect(() => {
@@ -123,7 +135,10 @@ export function RoomsScreen() {
           : await roomsApi.answerInvite(room.my_invite_id ?? 0, kind === "accept");
     setBusyId(null);
     if (!res.ok) toast(errorText(res.error), undefined, "error");
-    else if (kind === "request") toast("Đã gửi yêu cầu vào phòng", `${room.resource_name} · Host sẽ duyệt`);
+    else if (kind === "request") {
+      pendingIds.current.add(room.id);
+      toast("Đã gửi yêu cầu vào phòng", `${room.resource_name} · Host sẽ duyệt`);
+    }
     else if (kind === "accept") toast("Đã vào phòng", room.resource_name);
     await load();
     if (search) await runSearch(search.q);
