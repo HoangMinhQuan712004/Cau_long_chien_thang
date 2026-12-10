@@ -159,9 +159,30 @@ export function RankingScreen() {
             Đang tải…
           </p>
         ) : data.top.length === 0 ? (
-          <div className="rounded-card bg-surface p-10 text-center shadow-card">
-            <p className="font-semibold">Chưa có số đo tốc độ trong kỳ này</p>
-            <p className="mt-1 text-sm text-muted">Số đo được máy đo ghi nhận tự động; hãy thử kỳ khác.</p>
+          // Kỳ trống: server báo ngày của cú đập gần nhất ⇒ một nút nhảy thẳng tới kỳ đó (khỏi bấm "‹" từng kỳ)
+          <div className="rounded-card bg-surface p-8 text-center shadow-card sm:p-10">
+            <p className="font-semibold">Chưa có cú đập nào trong {noun} {periodTitle(data).replace(/^(Tháng|Năm) /, "")}</p>
+            {data.latest_day ? (
+              <>
+                <p className="mt-1 text-sm text-muted">Cú đập gần nhất được ghi ngày {formatDayMonthYear(data.latest_day)}.</p>
+                <div className="mt-4 flex flex-wrap justify-center gap-2">
+                  <Button onClick={() => setAnchor(data.latest_day ?? undefined)}>Xem {noun} có số đo gần nhất</Button>
+                  {period !== "year" ? (
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        setPeriod("year");
+                        setAnchor(data.latest_day ?? undefined);
+                      }}
+                    >
+                      Xem theo năm
+                    </Button>
+                  ) : null}
+                </div>
+              </>
+            ) : (
+              <p className="mt-1 text-sm text-muted">Máy đo tự ghi tốc độ khi bạn đập cầu ở sân có máy đo. Cú đập đầu tiên sẽ hiện ở đây.</p>
+            )}
           </div>
         ) : (
           <>

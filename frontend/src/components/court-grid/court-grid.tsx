@@ -64,6 +64,8 @@ const TONE: Record<GridTone, string> = {
 const ARROWS: Record<string, [number, number]> = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] };
 const pad2 = (n: number) => String(n).padStart(2, "0");
 const hourLabel = (h: number) => `${h}h`;
+/** Giá gọn trên ô: 60000 → "60k", 62500 → "62,5k" (đủ chữ trong ô nhỏ của lưới khách). */
+const priceShort = (vnd: number) => `${(Math.round(vnd / 100) / 10).toLocaleString("vi-VN", { maximumFractionDigits: 1 })}k`;
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary";
 
 type Props = {
@@ -296,7 +298,8 @@ export function CourtGrid({
                 } ${lock ? "cursor-default" : "cursor-pointer"} ${focusRing}`}
               >
                 {on ? <span aria-hidden>✓</span> : null}
-                {roomy && cell.price != null ? <span className={`text-2xs tabular-nums ${on ? "" : "text-muted"}`}>{Math.round(cell.price / 1000)}k</span> : null}
+                {/* Giá từng giờ hiện ngay trên ô (cả lưới khách) ⇒ thấy giờ nào rẻ / cao điểm mà không phải rê chuột */}
+                {cell.price != null ? <span className={`tabular-nums ${roomy ? "text-2xs" : "font-normal"} ${on ? "" : "text-muted"}`}>{priceShort(cell.price)}</span> : null}
               </button>,
             );
             i++;

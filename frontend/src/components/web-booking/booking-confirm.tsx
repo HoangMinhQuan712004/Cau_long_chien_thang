@@ -94,6 +94,12 @@ export function BookingConfirm(p: Props) {
               <dd className="font-medium">
                 {g.ranges} ({g.hours.length} giờ)
               </dd>
+              {g.lines.length > 0 ? (
+                <>
+                  <dt className="text-muted">Đơn giá</dt>
+                  <dd className="tabular-nums">{g.lines.map((l) => `${l.hours} giờ × ${formatVnd(l.price)}`).join(" + ")}</dd>
+                </>
+              ) : null}
               {p.groups.length > 1 ? (
                 <>
                   <dt className="text-muted">Tiền sân</dt>

@@ -47,6 +47,8 @@ export function BookingBar({ groups, totalHours, total, holdMinutes, disabled, o
               <li key={g.code} className="flex items-baseline justify-between gap-3">
                 <span className="min-w-0">
                   <b>{g.name}</b>: {g.ranges}
+                  {/* Cách ra số tiền: giờ thấp điểm / cao điểm giá khác nhau (vd. 2 giờ × 60.000đ + 1 giờ × 90.000đ) */}
+                  {g.lines.length > 0 ? <span className="block text-xs text-surface/80 tabular-nums">{g.lines.map((l) => `${l.hours} giờ × ${formatVnd(l.price)}`).join(" + ")}</span> : null}
                 </span>
                 <span className="shrink-0 tabular-nums">{formatVnd(g.amount)}</span>
               </li>
