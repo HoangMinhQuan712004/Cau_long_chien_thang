@@ -6,7 +6,7 @@ export const site = {
 
 /** Dự phòng khi API lỗi (khớp mặc định của backend khi chưa lưu). */
 export const SITE_DEFAULTS = {
-  name: "Sân Cầu Lông ABC",
+  name: "Sân Cầu Lông Chiến Thắng",
   address: "123 Đường ABC, Phường XYZ, Quận Cầu Giấy, Hà Nội",
   phone: "0900 000 000",
   email: "lienhe@example.com",
@@ -19,7 +19,7 @@ export const siteDescription = (name: string) =>
 /** Số gọi được (`tel:`): bỏ mọi ký tự không phải số, giữ dấu + đầu. */
 export const phoneHref = (phone: string) => `tel:${phone.trim().startsWith("+") ? "+" : ""}${phone.replace(/\D/g, "")}`;
 
-/** Tên khu quản trị theo tên sân: "Quản trị {name}" ⇒ "QUẢN TRỊ SÂN CẦU LÔNG ABC". */
+/** Tên khu quản trị theo tên sân: "Quản trị {name}" ⇒ "QUẢN TRỊ SÂN CẦU LÔNG CHIẾN THẮNG". */
 export const adminBrand = (template: string, name: string) => template.replace("{name}", name).toLocaleUpperCase("vi");
 
 /** Tên app cài từ web (PWA / iPhone) – cố định, ngắn gọn (người dùng chốt), không theo tên web ở Cài đặt. */
