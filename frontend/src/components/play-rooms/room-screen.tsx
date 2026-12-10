@@ -17,6 +17,7 @@ import { toast } from "@/lib/feedback";
 import { formatTime } from "@/lib/format";
 import { type LiveRecord, useLiveRecords } from "@/lib/live-records";
 import { usePolling } from "@/hooks/use-polling";
+import { useLiveRooms } from "@/lib/live-rooms";
 import { ConfirmDialog } from "./confirm-dialog";
 import { Court, type CourtEditor, type EditorPlayer } from "./court";
 import { type Draft, fromMatch, idsOf, isFull, place, remove, sameLineup, type SlotRef, swap, switchTeam } from "./lineup";
@@ -107,7 +108,12 @@ export function RoomScreen({ id, initialTab = "play" }: { id: number; initialTab
       cancelled = true;
     };
   }, [id, apply]);
-  usePolling(() => void load(), 5000);
+  // Có người xin vào / Host duyệt / đổi đội hình... ⇒ server báo ngay qua websocket, tải lại tức thì.
+  // Polling chỉ còn là lưới an toàn khi mất kết nối.
+  const live = useLiveRooms((roomId) => {
+    if (roomId === null || roomId === id) void load();
+  });
+  usePolling(() => void load(), live ? 30_000 : 5000);
   const roomVersion = room?.version;
   useEffect(() => {
     let off = false;

@@ -6,6 +6,7 @@ import type { RoomCard } from "@/components/play-rooms/types";
 import { PushControl } from "@/components/push/push-control";
 import { Button } from "@/components/ui/button";
 import { usePolling } from "@/hooks/use-polling";
+import { useLiveRooms } from "@/lib/live-rooms";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { errorText } from "@/lib/api/write";
@@ -62,6 +63,8 @@ export function OverviewScreen() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- tải lần đầu khi vào trang
     void load();
   }, [load]);
+  // Khối phòng trên Tổng quan: phòng đổi ⇒ tải lại ngay (websocket), polling giữ nguyên làm lưới an toàn
+  useLiveRooms(() => void load());
   usePolling(() => void load(), 15000);
 
   /** "Xin vào" ở khối Phòng đang trống: đúng API xin vào của T-017 (kèm version phòng). */
