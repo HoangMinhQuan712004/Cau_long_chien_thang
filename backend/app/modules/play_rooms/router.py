@@ -24,7 +24,7 @@ from app.core.middleware import require_origin
 from app.core.params import SMALLINT_MAX, path_id
 from app.modules.auth import api as auth
 from app.modules.member_inbox import api as inbox
-from app.modules.play_rooms import actions, history, matches, views
+from app.modules.play_rooms import actions, history, live, matches, views
 from app.modules.play_rooms import api as rooms_api
 from app.modules.play_rooms import errors as room_errors
 from app.modules.play_rooms.common import Me
@@ -81,8 +81,11 @@ async def _run(
     me: Me,
     action: Callable[[], Awaitable[PlayRoom]],
 ) -> Response:
+    changed: set[int] = set()
+
     async def fn() -> RoomDetail:
         room = await action()
+        changed.add(room.id)
         return await views.detail_of(session, me, room)
 
     try:
@@ -90,6 +93,10 @@ async def _run(
     except BaseException:
         inbox.discard_pending(session)
         raise
+    # Sau commit: người đang mở phòng (Host, người xin vào...) tải lại ngay. Gọi lại cùng
+    # Idempotency-Key trả kết quả cũ, ``fn`` không chạy -> không phát lại.
+    if changed:
+        await live.publish(changed)
     await inbox.publish_created(session)
     return response
 
