@@ -3,11 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useAnchoredPopover } from "@/hooks/use-anchored-popover";
 import { cn } from "@/lib/cn";
-import { addDaysIso, formatLongDate, weekdayIndex } from "@/lib/format";
+import { addDaysIso, formatDayMonthYear, formatLongDate, weekdayIndex } from "@/lib/format";
 import { BottomSheet } from "./bottom-sheet";
-import { ChevronLeftIcon, ChevronRightIcon } from "./icons";
+import { CalendarIcon, ChevronLeftIcon, ChevronRightIcon } from "./icons";
 
 // Chọn một ngày từ lịch tháng (tuần bắt đầu T2). Máy tính: popover dưới nút; điện thoại (< sm): BottomSheet.
+// `field`: nút trông như ô nhập, hiện dd/mm/yyyy – thay <input type="date"> (trình duyệt tiếng Anh hiện mm/dd/yyyy, dễ đọc nhầm).
 // Bàn phím: ← → ↑ ↓ đổi ngày, PageUp/PageDown đổi tháng, Home/End đầu/cuối tuần, Enter chọn, Esc đóng (focus về nút).
 
 const WEEK = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
@@ -22,13 +23,19 @@ const shiftMonth = (d: string, n: number) => {
 };
 
 type Props = {
+  /** YYYY-MM-DD; "" = chưa chọn (chỉ dùng với `field`). */
   value: string;
   today: string;
   onChange: (date: string) => void;
   className?: string;
+  /** Ngày ngoài [min, max] mờ đi, không chọn được. */
+  min?: string;
+  max?: string;
+  /** Hiện như ô nhập (viền, dd/mm/yyyy, icon lịch) với nhãn đọc màn hình `field.label`. */
+  field?: { label: string; invalid?: boolean; className?: string };
 };
 
-export function DatePicker({ value, today, onChange, className }: Props) {
+export function DatePicker({ value, today, onChange, className, min, max, field }: Props) {
   const [open, setOpen] = useState(false);
   const [isSheet, setIsSheet] = useState(false);
   const anchorRef = useRef<HTMLDivElement>(null);
@@ -50,30 +57,48 @@ export function DatePicker({ value, today, onChange, className }: Props) {
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={`Chọn ngày, đang xem ${formatLongDate(value)}`}
+        aria-label={
+          field
+            ? `${field.label}: ${value ? formatLongDate(value) : "chưa chọn"}${field.invalid ? ", khoảng ngày không hợp lệ" : ""}`
+            : `Chọn ngày, đang xem ${formatLongDate(value)}`
+        }
+        data-invalid={field?.invalid || undefined}
         onClick={() => {
           setIsSheet(!window.matchMedia("(min-width: 40rem)").matches);
           setOpen(!open);
         }}
         className={cn(
-          `
-            relative inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg px-2
-            text-sm font-semibold tabular-nums
-          `,
-          `
-            focus-ring
-            before:absolute before:inset-x-0 before:-inset-y-1.5
-            hover:bg-primary-softer
-            sm:h-9
-          `,
+          field
+            ? `
+              inline-flex h-8 w-full items-center justify-between gap-2 rounded-lg border
+              border-border-strong bg-surface px-3 text-xs tabular-nums focus-ring
+              hover:border-primary
+              data-invalid:border-danger
+              sm:h-9.5 sm:text-sm
+            `
+            : `
+              relative inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg px-2
+              text-sm font-semibold tabular-nums focus-ring
+              before:absolute before:inset-x-0 before:-inset-y-1.5
+              hover:bg-primary-softer
+              sm:h-9
+            `,
+          field?.className,
         )}
       >
-        {/* Chữ thuần, không icon (người dùng chốt); hover / focus-ring cho biết bấm được */}
-        {formatLongDate(value)}
+        {field ? (
+          <>
+            <span className={value ? undefined : "text-subtle"}>{value ? formatDayMonthYear(value) : "dd/mm/yyyy"}</span>
+            <CalendarIcon aria-hidden className="size-4 shrink-0 text-muted" />
+          </>
+        ) : (
+          // Chữ thuần, không icon (người dùng chốt); hover / focus-ring cho biết bấm được
+          formatLongDate(value)
+        )}
       </button>
       {open && isSheet ? (
         <BottomSheet open onClose={close} title="Chọn ngày">
-          <MonthCalendar value={value} today={today} onPick={pick} />
+          <MonthCalendar value={value} today={today} min={min} max={max} onPick={pick} />
         </BottomSheet>
       ) : null}
       {open && !isSheet ? (
@@ -91,7 +116,7 @@ export function DatePicker({ value, today, onChange, className }: Props) {
           style={place ? { position: "fixed", inset: "auto", ...place } : { visibility: "hidden" }}
           className="z-50 m-0 w-80 animate-scale-in rounded-card border bg-surface p-2 shadow-card"
         >
-          <MonthCalendar value={value} today={today} onPick={pick} />
+          <MonthCalendar value={value} today={today} min={min} max={max} onPick={pick} />
         </div>
       ) : null}
     </div>
@@ -99,8 +124,9 @@ export function DatePicker({ value, today, onChange, className }: Props) {
 }
 
 /** Lưới tháng (role grid): ngày đang xem tô primary, hôm nay viền primary, roving tabindex. */
-function MonthCalendar({ value, today, onPick }: { value: string; today: string; onPick: (d: string) => void }) {
-  const [focus, setFocus] = useState(value);
+function MonthCalendar({ value, today, min, max, onPick }: { value: string; today: string; min?: string; max?: string; onPick: (d: string) => void }) {
+  const [focus, setFocus] = useState(value || (max && today > max ? max : today));
+  const isOut = (d: string) => (min !== undefined && min !== "" && d < min) || (max !== undefined && max !== "" && d > max);
   const gridRef = useRef<HTMLTableElement>(null);
   // Chỉ đưa focus vào lưới khi mở lịch hoặc đi bằng phím (bấm ‹ › đổi tháng thì focus ở lại nút)
   const moveFocus = useRef(true);
@@ -173,6 +199,7 @@ function MonthCalendar({ value, today, onPick }: { value: string; today: string;
               {week.map((d) => {
                 const isValue = d === value;
                 const isToday = d === today;
+                const out = isOut(d);
                 return (
                   <td key={d} role="gridcell" aria-selected={isValue}>
                     <button
@@ -181,7 +208,11 @@ function MonthCalendar({ value, today, onPick }: { value: string; today: string;
                       tabIndex={d === focus ? 0 : -1}
                       aria-label={`${formatLongDate(d)}${isToday ? ", hôm nay" : ""}`}
                       aria-current={isToday ? "date" : undefined}
-                      onClick={() => onPick(d)}
+                      // aria-disabled (không `disabled`): vẫn đi phím qua được, chỉ không chọn
+                      aria-disabled={out || undefined}
+                      onClick={() => {
+                        if (!out) onPick(d);
+                      }}
                       className={cn(
                         "h-10 w-full rounded-lg text-sm tabular-nums focus-ring sm:h-9",
                         isValue ? "bg-primary font-semibold text-white" : "hover:bg-primary-softer",
@@ -189,6 +220,10 @@ function MonthCalendar({ value, today, onPick }: { value: string; today: string;
                           font-semibold text-primary ring-1 ring-primary ring-inset
                         `,
                         !isValue && !isToday && !d.startsWith(month) && "text-subtle",
+                        out && `
+                          cursor-not-allowed text-subtle line-through opacity-50
+                          hover:bg-transparent
+                        `,
                       )}
                     >
                       {Number(d.slice(8))}
@@ -201,10 +236,11 @@ function MonthCalendar({ value, today, onPick }: { value: string; today: string;
         </tbody>
       </table>
       <div className="mt-1 flex justify-end border-t pt-2">
-        <button type="button" onClick={() => onPick(today)} className={cn(`
+        <button type="button" disabled={isOut(today)} onClick={() => onPick(today)} className={cn(`
           relative h-8 rounded-lg px-3 text-sm font-semibold text-primary focus-ring
           before:absolute before:inset-x-0 before:-inset-y-1.5
           hover:bg-primary-softer
+          disabled:cursor-not-allowed disabled:opacity-40
         `)}>
           Hôm nay
         </button>
