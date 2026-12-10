@@ -50,6 +50,11 @@ class SpeedRanking(BaseModel):
     )
     me: SpeedMe | None = Field(description="null: mình chưa có số đo trong kỳ")
     bar_floor_kmh: int = Field(description="Mốc đầu thanh tốc độ (FE)")
+    latest_day: dt.date | None = Field(
+        default=None,
+        description="Chỉ khi kỳ này trống: ngày (giờ VN) của cú đập gần nhất trên bảng – FE gợi ý "
+        "nhảy tới kỳ có số đo. null: kỳ có số đo, hoặc chưa có số đo nào",
+    )
 
 
 # ------------------------------------------------------------------ video kỷ lục (T-046)

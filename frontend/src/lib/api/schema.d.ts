@@ -8573,6 +8573,11 @@ export interface components {
              * @description Mốc đầu thanh tốc độ (FE)
              */
             bar_floor_kmh: number;
+            /**
+             * Latest Day
+             * @description Chỉ khi kỳ này trống: ngày (giờ VN) của cú đập gần nhất trên bảng – FE gợi ý nhảy tới kỳ có số đo. null: kỳ có số đo, hoặc chưa có số đo nào
+             */
+            latest_day?: string | null;
         };
         /** SpeedRankingRow */
         SpeedRankingRow: {

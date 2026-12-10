@@ -93,6 +93,22 @@ async def _court_names(session: AsyncSession, rows: list[SpeedRecord]) -> dict[s
     return {c.code: c.name for c in (await engine.list_resources(session)).items}
 
 
+async def _latest_day(session: AsyncSession) -> date | None:
+    """Ngày (giờ VN) của cú đập gần nhất **lên được bảng** (đã duyệt, người còn đủ điều kiện)."""
+    last_by_person = dict(
+        (
+            await session.execute(
+                select(SpeedRecord.customer_id, func.max(SpeedRecord.measured_at))
+                .where(APPROVED)
+                .group_by(SpeedRecord.customer_id)
+            )
+        ).all()
+    )
+    people = await eligible(session, set(last_by_person))
+    times = [at for cid, at in last_by_person.items() if cid in people]
+    return max(times).astimezone(settings.tz).date() if times else None
+
+
 async def ranking(
     session: AsyncSession, customer_id: int, period: Period, day: date
 ) -> SpeedRanking:
@@ -161,6 +177,7 @@ async def ranking(
         top=[row(rank, r) for rank, r in enumerate(top, start=1)],
         me=me,
         bar_floor_kmh=BAR_FLOOR_KMH,
+        latest_day=await _latest_day(session) if total == 0 else None,
     )
 
 

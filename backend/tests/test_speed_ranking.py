@@ -349,3 +349,19 @@ async def test_speed_range_and_unique_source_ref(people):
                 )
             )
             await s.commit()
+
+
+async def test_empty_period_points_to_the_latest_record_day(people):
+    # Kỳ trống -> latest_day = ngày (giờ VN) của cú gần nhất lên được bảng, để FE gợi ý nhảy tới.
+    # Năm rất xa để không đụng số đo của file test khác chạy song song.
+    hv, stopped = await people("Đập Gần Nhất"), await people("Đã Ngừng")
+    await record(hv.customer_id, 210, vn(2400, 3, 2))
+    # 15/06 00:30 giờ VN = 14/06 17:30 UTC -> ngày VN là 15/06
+    await record(hv.customer_id, 190, datetime(2400, 6, 14, 17, 30, tzinfo=UTC))
+    await record(stopped.customer_id, 260, vn(2400, 9, 9))
+    await set_profile(stopped.customer_id, is_active=False)  # Ngừng -> không tính là "gần nhất"
+
+    empty = await ranking(hv.client, "week", "2400-01-05")
+    assert empty["top"] == [] and empty["latest_day"] == "2400-06-15"
+    full = await ranking(hv.client, "month", "2400-06-20")
+    assert full["total_records"] == 1 and full["latest_day"] is None
