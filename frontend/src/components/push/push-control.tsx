@@ -130,11 +130,12 @@ export function PushControl({ variant, audience, className = "" }: { variant: "c
         onClick={() => void enable(state.publicKey)}
         className={cn(
           "inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-surface focus-ring hover:bg-primary-hover disabled:opacity-60",
-          variant === "menu" ? "w-full" : "whitespace-nowrap",
+          variant === "menu" ? "w-full whitespace-nowrap" : "whitespace-nowrap",
         )}
       >
         <BellIcon size={16} />
-        {busy === "enable" ? "Đang bật…" : "Bật thông báo trên máy này"}
+        {/* Menu đã có tiêu đề "Thông báo trên máy này" ⇒ nút ngắn, một dòng */}
+        {busy === "enable" ? "Đang bật…" : variant === "menu" ? "Bật thông báo" : "Bật thông báo trên máy này"}
       </button>
     ) : state.kind === "on" ? (
       <div className="flex flex-wrap items-center gap-x-1 gap-y-1">

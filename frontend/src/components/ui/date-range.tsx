@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { cn } from "@/lib/cn";
-import { Input } from "./input";
+import { todayVn } from "@/lib/format";
+import { DatePicker } from "./date-picker";
 
 export type DateRangeValue = { from: string; to: string };
 export type DateRangeKey = keyof DateRangeValue;
@@ -23,8 +24,8 @@ type Props = DateRangeValue & {
 };
 
 /**
- * Từ ngày – Đến ngày: đổi là áp ngay. Giữ chữ đang gõ riêng, chỉ gửi lên khi đủ ngày
- * (gõ tay năm từng số ra ngày lạ ⇒ không gửi). Khoảng đang áp đổi từ ngoài ⇒ ô theo.
+ * Từ ngày – Đến ngày: chọn trên lịch là áp ngay; ô hiện dd/mm/yyyy (không dùng <input type="date">:
+ * trình duyệt tiếng Anh hiện mm/dd/yyyy). Khoảng đang áp đổi từ ngoài ⇒ ô theo.
  */
 export function DateRange({
   from,
@@ -63,16 +64,15 @@ export function DateRange({
           sm:flex-row sm:items-center sm:gap-2
           xl:gap-1.5
         `)}>
-          <span className="shrink-0 text-xs text-muted sm:text-ui">{t[key]}</span>
-          <Input
-            compact
-            type="date"
-            required
+          <span aria-hidden className="shrink-0 text-xs text-muted sm:text-ui">{t[key]}</span>
+          <DatePicker
             value={draft[key]}
-            {...limits[key]}
-            aria-invalid={invalid === key || undefined}
-            onChange={(e) => update(key, e.target.value)}
-            className={cn("tabular-nums", inputWidth)}
+            today={todayVn()}
+            min={limits[key].min}
+            max={limits[key].max}
+            onChange={(value) => update(key, value)}
+            className={cn("min-w-0", inputWidth)}
+            field={{ label: t[key], invalid: invalid === key }}
           />
         </label>
       ))}

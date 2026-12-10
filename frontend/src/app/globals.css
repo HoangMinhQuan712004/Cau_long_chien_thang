@@ -405,6 +405,8 @@ body {
    Ngoài layer để thắng 3xl/4xl của <html>. svh: không đổi cỡ khi thanh địa chỉ điện thoại ẩn/hiện. */
 html:has([data-fluid-text]) {
   font-size: clamp(87.5%, min(86.6% + 0.32vw, 2svh), 112.5%);
+  /* Giữ sẵn chỗ thanh cuộn: thanh tổng tiền hiện ra làm trang dài thêm thì lưới đặt sân không dịch sang trái (bấm ô thứ hai trúng nhầm giờ) */
+  scrollbar-gutter: stable;
 }
 
 /* Ô tìm: ẩn ✕ gốc của trình duyệt (màu không đổi được), dùng ClearButton chung qua Input `onClear` */
