@@ -95,7 +95,8 @@ async def _run(
         raise
     # Sau commit: người đang mở phòng (Host, người xin vào...) tải lại ngay. Gọi lại cùng
     # Idempotency-Key trả kết quả cũ, ``fn`` không chạy -> không phát lại.
-    await live.publish(changed)
+    if changed:
+        await live.publish(changed)
     await inbox.publish_created(session)
     return response
 
