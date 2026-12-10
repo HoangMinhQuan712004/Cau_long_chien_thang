@@ -27,7 +27,7 @@ from app.modules.auth.site_logo import CACHE_TAG, SiteLogoUrls, SiteManager, log
 INFO_KEY = "site_info"
 # Trường -> (nhãn nhật ký / lỗi, độ dài tối đa, mặc định khi Admin chưa lưu = theo ``lib/site.ts``)
 INFO_FIELDS = {
-    "name": ("Tên sân", 100, "Sân Cầu Lông ABC"),
+    "name": ("Tên sân", 100, "Sân Cầu Lông Chiến Thắng"),
     "address": ("Địa chỉ", 200, "123 Đường ABC, Phường XYZ, Quận Cầu Giấy, Hà Nội"),
     "phone": ("Hotline", 20, "0900 000 000"),
     "email": ("Email", 254, "lienhe@example.com"),

@@ -654,7 +654,7 @@ async def test_logo_body_limit_allows_large_image(admin, monkeypatch):
 
 SITE_INFO = f"{API}/admin/site/info"
 INFO_DEFAULT = {
-    "name": "Sân Cầu Lông ABC",
+    "name": "Sân Cầu Lông Chiến Thắng",
     "address": "123 Đường ABC, Phường XYZ, Quận Cầu Giấy, Hà Nội",
     "phone": "0900 000 000",
     "email": "lienhe@example.com",
