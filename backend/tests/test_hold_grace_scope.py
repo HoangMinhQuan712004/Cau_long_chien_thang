@@ -13,6 +13,7 @@ import pytest
 from sqlalchemy import func, select
 
 from app.core.db import SessionLocal
+from app.modules.booking_engine.api import expire_holds
 from app.modules.booking_engine.dto import MOVE_REASONS
 from app.modules.booking_engine.models import Booking, Checkout, Ticket
 from app.modules.payments.models import BankTransaction
@@ -286,4 +287,38 @@ async def test_last_seat_registered_at_counter_after_hold_expired(anon, admin, s
     co = await late_ticket(anon, x)
     r = await register_ticket(staff, x["code"])
     assert r.status_code == 201, r.text
+    assert await pay(admin, co) == "refund_needed"
+
+
+# ----------------------------------------------------------------- xóa / ngừng sân khi còn chờ tiền
+
+
+async def _delete_court(admin, court):
+    return await admin.delete(f"{BK}/resources/{court['code']}", headers=idem())
+
+
+async def _deactivate_court(admin, court):
+    return await admin.patch(
+        f"{BK}/resources/{court['code']}",
+        json={"version": court["version"], "is_active": False},
+        headers=idem(),
+    )
+
+
+@pytest.mark.parametrize(
+    ("close_court", "error"), [(_delete_court, "E-CFG-11"), (_deactivate_court, "E-CFG-4")]
+)
+async def test_court_cannot_close_while_late_payment_may_arrive(anon, admin, close_court, error):
+    """Khung đã trống trên lịch nhưng tiền còn có thể về -> chưa xóa / ngừng sân được."""
+    court = await new_court(admin)
+    co = await late_court(anon, court, (18,))
+    r = await close_court(admin, court)
+    assert r.status_code == 409, r.text
+    assert r.json()["detail"]["code"] == error
+    # Hết ân hạn, worker đóng lượt -> xóa / ngừng được
+    await shift_expiry(co["pay_ref"], 90)
+    async with SessionLocal() as s:
+        await expire_holds(s)
+        await s.commit()
+    assert (await close_court(admin, court)).status_code in (200, 204)
     assert await pay(admin, co) == "refund_needed"

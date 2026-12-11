@@ -93,7 +93,8 @@ def hold_visible(now: datetime):
 
 
 def seat_hold_counted(now: datetime):
-    """Điều kiện SQL: ghế giữ trong sự kiện còn chiếm chỗ lúc ``now``.
+    """Điều kiện SQL: giữ chỗ còn có thể thành vé / booking lúc ``now`` (đếm ghế sự kiện; chặn xóa,
+    ngừng sân).
 
     Ghế của lượt mua vé (T-023) còn tính tới khi ``expire_holds`` nhả (checkout hết hạn sau ân
     hạn): tiền về hợp lệ cho lượt còn ``pending`` luôn có ghế, quầy không bán chồng lên.

@@ -15,11 +15,12 @@ from app.core.permissions import DEFAULT_ROLE_PERMS, Perm
 from app.modules.auth.models import RolePermission
 from app.modules.booking_engine import api as engine
 from app.modules.booking_engine.config_service import lock_live_resources
-from app.modules.booking_engine.models import Allocation, Booking, BookingOrder, Hold, Resource
+from app.modules.booking_engine.models import Allocation, Booking, BookingOrder, Resource
 from app.modules.booking_engine.testing import make_allocation, release_allocation
 from tests.conftest import API, idem
 from tests.helpers_booking import FD, book, safe_hour, set_legacy_schedule, temp
 from tests.helpers_web import WEB, checkout
+from tests.test_online_payments import shift_expiry
 
 BK = f"{API}/booking"
 PEAKS = [["05:00", "07:00"], ["17:00", "21:00"]]
@@ -816,19 +817,14 @@ async def test_delete_resource_blocked_while_schedule_unfinished(admin, anon):
     )
     assert gone.status_code == 200, gone.text
 
-    # Giữ chỗ online còn hạn chặn; hết hạn thì không
+    # Giữ chỗ online còn hạn chặn; hết hạn (qua ân hạn, worker đã đóng lượt) thì không
     held = await checkout(anon, [(code, 9)], day=day)
     assert held.status_code == 201, held.text
     r = await delete_court(admin, code)
     assert r.status_code == 409 and r.json()["detail"]["count"] == 1
-    rid = await court_id(code)
+    await shift_expiry(held.json()["pay_ref"], 90)
     async with SessionLocal() as s:
-        hold_ids = select(Allocation.hold_id).where(Allocation.resource_id == rid)
-        await s.execute(
-            update(Hold)
-            .where(Hold.id.in_(hold_ids))
-            .values(expires_at=datetime.now(settings.tz) - timedelta(days=1))
-        )
+        await engine.expire_holds(s)
         await s.commit()
     assert (await delete_court(admin, code)).status_code == 204
 

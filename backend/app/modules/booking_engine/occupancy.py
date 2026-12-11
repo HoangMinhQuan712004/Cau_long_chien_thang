@@ -10,7 +10,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.booking_engine.dto import OccupiedSlot
-from app.modules.booking_engine.holds import hold_visible
+from app.modules.booking_engine.holds import seat_hold_counted
 from app.modules.booking_engine.models import Allocation, Hold
 from app.modules.booking_engine.schedules import to_hhmm
 
@@ -61,10 +61,11 @@ async def unfinished(
     session: AsyncSession, tenant_id: int, resource_id: int, now: datetime, tz: ZoneInfo
 ) -> list[OccupiedSlot]:
     """Booking / sự kiện (kể cả vé) / giữ chỗ còn hiệu lực CHƯA KẾT THÚC (đang diễn ra cũng tính) –
-    chặn ngừng / xóa sân. Lịch đã kết thúc trong ngày không chặn."""
+    chặn ngừng / xóa sân. Lịch đã kết thúc trong ngày không chặn. Giữ chỗ quá hạn còn chặn tới khi
+    worker đóng lượt (hết ân hạn): tiền về trước đó vẫn thành booking trên sân này."""
     rows = await session.scalars(
         select(Allocation)
-        .outerjoin(Hold, (Hold.id == Allocation.hold_id) & hold_visible(now))
+        .outerjoin(Hold, (Hold.id == Allocation.hold_id) & seat_hold_counted(now))
         .where(
             Allocation.tenant_id == tenant_id,
             Allocation.resource_id == resource_id,
