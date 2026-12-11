@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef } from "react";
+import { useBackdropClose } from "@/hooks/use-backdrop-close";
 import { cn } from "@/lib/cn";
 
 type Props = {
@@ -18,6 +19,7 @@ type Props = {
 export function BottomSheet({ open, onClose, title, children, className }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const backdrop = useBackdropClose(() => ref.current?.close());
 
   useEffect(() => {
     const el = ref.current;
@@ -31,9 +33,7 @@ export function BottomSheet({ open, onClose, title, children, className }: Props
       ref={ref}
       aria-labelledby={titleId}
       onClose={onClose}
-      onClick={(e) => {
-        if (e.target === ref.current) ref.current?.close();
-      }}
+      {...backdrop}
       className={cn(
         `
           m-0 mt-auto max-h-[85dvh] w-full max-w-none animate-slide-up overflow-hidden

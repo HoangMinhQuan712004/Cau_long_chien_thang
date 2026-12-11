@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef } from "react";
+import { useBackdropClose } from "@/hooks/use-backdrop-close";
 import { cn } from "@/lib/cn";
 import { DrawerResizeHandle, useDrawerWidth } from "./drawer-resize";
 import { IconButton } from "./icon-button";
@@ -48,6 +49,7 @@ export function Drawer({
     if (confirmClose && !confirmClose()) return;
     ref.current?.close();
   };
+  const backdrop = useBackdropClose(requestClose);
 
   useEffect(() => {
     const el = ref.current;
@@ -67,9 +69,7 @@ export function Drawer({
       onCancel={(e) => {
         if (e.target === e.currentTarget && confirmClose && !confirmClose()) e.preventDefault();
       }}
-      onClick={(e) => {
-        if (e.target === ref.current) requestClose(); // bấm vùng tối bên ngoài
-      }}
+      {...backdrop}
       className={cn(
         `
           fixed inset-y-0 h-dvh max-h-dvh max-w-full bg-surface p-0 text-foreground shadow-xl
