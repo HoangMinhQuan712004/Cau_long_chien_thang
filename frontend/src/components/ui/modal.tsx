@@ -27,6 +27,8 @@ type Props = {
 export function Modal({ open, onClose, title, subtitle, children, footer, size = "narrow", footerClassName, sheet = false, full = false }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  // Nút chuột nhấn xuống ở vùng tối ngoài hộp: nhấn trong hộp (bôi đen chữ…) rồi thả ra ngoài thì không đóng
+  const pressedOutside = useRef(false);
 
   useEffect(() => {
     const el = ref.current;
@@ -41,8 +43,11 @@ export function Modal({ open, onClose, title, subtitle, children, footer, size =
       aria-labelledby={titleId}
       // Chỉ khi chính dialog này đóng: popup con mở qua portal vẫn nằm trong cây React, sự kiện close của nó đi ngược lên đây
       onClose={(e) => e.target === e.currentTarget && onClose()}
+      onPointerDown={(e) => {
+        pressedOutside.current = e.target === e.currentTarget;
+      }}
       onClick={(e) => {
-        if (e.target === ref.current) ref.current?.close(); // bấm vùng tối bên ngoài
+        if (e.target === e.currentTarget && pressedOutside.current) ref.current?.close(); // bấm vùng tối bên ngoài
       }}
       className={cn(
         sheet
