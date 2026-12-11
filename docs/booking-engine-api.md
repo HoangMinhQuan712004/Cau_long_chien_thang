@@ -248,7 +248,7 @@ Client chỉ gửi **một** trong hai dạng; snapshot tên/SĐT do server dự
   - Đối chiếu code backend `be/T-071-batch-tickets` @ `1d2ac8d`; không migration. Giao diện chưa kiểm.
 - `taken` = số vé (mọi trạng thái) + chỗ giữ online còn hạn. Đăng ký vé khóa dòng sự kiện nên 20 request tranh chỗ cuối chỉ 1 thành công, còn lại `E-024`.
 - `active_holds[]`: `{seats, expires_at}`. `can`: `{register, delete}`.
-- **(T-023, đã vào `dev`) Vé bán online:** mỗi lượt mua giữ **một Hold `seat`** (`seats = n`, mã = mã đơn, tiền chốt = n × giá vé) gắn với `checkout` có `kind = 'ticket'`. Ghế của lượt còn `pending` tính vào `taken` **cho tới khi `expire_holds` nhả**, kể cả trong ân hạn 60 giây; nhờ vậy tiền về hợp lệ luôn còn ghế. Đăng ký vé tại quầy gọi `expire_holds` trước và không lấy được ghế đang giữ (`E-024`). Vé sinh ra khi tiền về mang `source = online`, `payment_method = online_transfer`, đã thanh toán, và cột `ticket.checkout_id`. Xem mục 10.8.
+- **(T-023, đã vào `dev`) Vé bán online:** mỗi lượt mua giữ **một Hold `seat`** (`seats = n`, mã = mã đơn, tiền chốt = n × giá vé) gắn với `checkout` có `kind = 'ticket'`. Ghế của lượt còn `pending` tính vào `taken` **cho tới khi `expire_holds` nhả**, kể cả trong ân hạn 60 giây; nhờ vậy tiền về hợp lệ luôn còn ghế. Đăng ký vé tại quầy nhả trước ghế của lượt đã quá hạn **của chính sự kiện đó** (`release_seats`) và không lấy được ghế đang giữ (`E-024`). Vé sinh ra khi tiền về mang `source = online`, `payment_method = online_transfer`, đã thanh toán, và cột `ticket.checkout_id`. Xem mục 10.8.
 - Xóa sự kiện chỉ khi chưa có vé và chưa có chỗ giữ (xóa mềm, nhả khung); ngược lại 409 `E-023`.
 
 ### Quy tắc cần nhớ
@@ -601,7 +601,7 @@ Chạy bằng `arq app.workers.worker.WorkerSettings`.
 | Job | Chu kỳ | Việc |
 |---|---|---|
 | `publish_booking_outbox` | mỗi 2 giây | Đọc outbox của engine, phát sự kiện nội bộ (vd. `booking.created`) |
-| `expire_holds` | mỗi 30 giây | Giữ chỗ quá `expires_at` → hết hạn, nhả khung. Giữ chỗ quá hạn không hiện trên lịch và không chặn đặt dù job chưa chạy. Từ T-008 cũng đóng lượt thanh toán online `pending` quá `expires_at` + ân hạn (→ `expired`; **thao tác đặt mới đóng ngay lượt đã quá `expires_at`, không chờ ân hạn**, mục 10.9) và phát `checkout.expired` nếu lượt đó đã nhận một phần tiền |
+| `expire_holds` | mỗi 30 giây | Giữ chỗ quá `expires_at` → hết hạn, nhả khung. Giữ chỗ quá hạn không hiện trên lịch và không chặn đặt dù job chưa chạy. Từ T-008 cũng đóng lượt thanh toán online `pending` quá `expires_at` + ân hạn (→ `expired`; **thao tác đặt mới đóng ngay lượt đã quá `expires_at` đang chiếm đúng chỗ muốn đặt, không chờ ân hạn**; lượt quá hạn ở chỗ khác vẫn chờ hết ân hạn, mục 10.9) và phát `checkout.expired` nếu lượt đó đã nhận một phần tiền |
 | `send_play_reminders` **(T-076)** | mỗi 5 phút (giây 0) | Nhắc "Sắp đến giờ chơi" cho hội viên có tài khoản: hộp thông báo và Web Push, mỗi khối hoặc vé một lần (mục 14.4). Cùng `push_test`, `push_member_notification`, `push_staff` là job xếp từ handler |
 | `purge_audit_log` | hằng ngày 03:15 | Xóa dòng nhật ký quá 12 tháng |
 | `purge_idempotency_keys` | mỗi giờ (phút 5) | Xóa key quá 24 giờ |
@@ -915,7 +915,8 @@ Endpoint công khai `/web/booking/calendar` **không bao giờ** trả `order_co
 - Ô `held` có `price`, `band`, `taken`, `capacity`, `event_code` = `null`. **Không** có tên, SĐT, mã đơn, `pay_ref` hay token. Lịch hội viên: ô `held` luôn `mine = false`, `order_code = null` (server không biết lượt nào của trình duyệt nào). `server_now` có sẵn để đếm ngược. Lịch admin không đổi.
 - Trùng ô: sự kiện > booking > held (hạng rõ ràng, không phụ thuộc thứ tự khối). Lượt đã thanh toán → ô thành `booked`.
 - **Khung mở lại ngay (người dùng 13/11, thay quy tắc ân hạn của bản T-075 đầu):** ô `held` chỉ còn tới đúng `expires_at`; hết hạn là ô **trống ngay**, bỏ trạng thái "Sắp mở lại". Vì vậy `expires_at` của ô `held` luôn ở tương lai. **Ân hạn 60 giây chỉ còn để nhận tiền báo trễ** (webhook), không giữ khung. Tiền về trong ân hạn mà khung đã bị người khác lấy → lượt đã `expired` → `refund_needed` như tiền về trễ (mục 10.4).
-- Thao tác đặt mới gặp lượt đã quá `expires_at` mà worker chưa đóng → **đóng ngay** (như worker: lượt + hold → `expired`, tắt allocation) rồi cho đặt.
+- Thao tác đặt mới (đặt online, đặt quầy, đặt định kỳ, tạo sự kiện, đổi sân) gặp lượt đã quá `expires_at` mà worker chưa đóng và **khung chồng lên khung muốn đặt** (cùng sân, `[start, end)` giao nhau) → **đóng ngay** cả lượt đó (như worker: lượt + hold → `expired`, tắt allocation) rồi cho đặt. Mua hoặc đăng ký vé: đóng lượt mua vé quá hạn của **cùng sự kiện**. SĐT đặt lại: đóng lượt quá hạn của chính SĐT đó.
+- Lượt quá hạn ở **chỗ khác không bị đụng tới**: tiền về trong ân hạn vẫn thành booking / vé.
 
 #### Một SĐT một đơn chờ: `E-WEB-4` kèm đơn cũ
 

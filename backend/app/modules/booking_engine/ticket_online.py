@@ -44,7 +44,7 @@ from app.modules.booking_engine.dto import (
     OnlinePaymentResult,
     UpcomingEvent,
 )
-from app.modules.booking_engine.holds import expire_holds
+from app.modules.booking_engine.holds import release_seats
 from app.modules.booking_engine.models import Checkout, EventSession, Hold, Ticket
 from app.modules.booking_engine.orders import snapshot_values
 
@@ -159,7 +159,7 @@ async def create_ticket_checkout(
     if not 1 <= seats <= MAX_TICKETS:
         raise AppError("E-WEB-1", f"Số vé phải từ 1 đến {MAX_TICKETS}.", 422)
     ctx = await context(session, tenant_id)
-    await expire_holds(session)
+    await release_seats(session, tenant_id, normalize_code(event_code))
     # Khóa dòng sự kiện: đếm chỗ (vé + ghế đang giữ) không đua với lượt mua khác / quầy
     ev = await _event_by_code(session, tenant_id, event_code, for_update=True)
     # Trước khi đếm chỗ: lượt quá hạn của chính SĐT này được đóng, ghế của nó không còn tính

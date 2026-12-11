@@ -50,7 +50,7 @@ from app.modules.booking_engine.dto import (
     QuoteItem,
     SearchResult,
 )
-from app.modules.booking_engine.holds import expire_holds, hold_visible, seat_hold_counted
+from app.modules.booking_engine.holds import hold_visible, release_slots, seat_hold_counted
 from app.modules.booking_engine.models import (
     RESOURCE_LIVE,
     Allocation,
@@ -633,7 +633,10 @@ async def create_counter_order(
         raise AppError("E-001", f"Mỗi đơn tối đa {MAX_BLOCKS} khối.", 422)
     planned.sort(key=lambda p: (p[0].sort_order, p[0].code, p[1]))
 
-    await expire_holds(session)
+    await release_slots(
+        session,
+        [(r.id, ctx.at(data.date, a * 60), ctx.at(data.date, b * 60)) for r, a, b, _ in planned],
+    )
     await lock_live_resources(session, {r.id for r, _, _, _ in planned})
     order_code = await next_code(session, tenant_id, ctx.code_prefix, data.date)
     snapshot = snapshot_values(customer)

@@ -27,7 +27,7 @@ from app.modules.booking_engine.common import (
 )
 from app.modules.booking_engine.config_service import _resource_by_code, lock_live_resources
 from app.modules.booking_engine.dto import MOVE_REASONS, Actor, ItemOut, MoveIn, MoveTarget
-from app.modules.booking_engine.holds import hold_visible
+from app.modules.booking_engine.holds import hold_visible, release_slots
 from app.modules.booking_engine.models import (
     RESOURCE_LIVE,
     Allocation,
@@ -132,6 +132,7 @@ async def move(
     schedules = await schedules_of(session, tenant_id, [target.id])
     if not target.is_active or not _sells(schedules, target, b, ctx):
         raise AppError("E-BOOK-7", f"{target.name} không nhận đặt khung giờ này.", 422)
+    await release_slots(session, [(target.id, b.start_at, b.end_at)])
     await lock_live_resources(session, {target.id})
     source = await session.get(Resource, b.resource_id)
     try:
