@@ -8,6 +8,7 @@ import { MEMBER_BACK_EVENT } from "@/components/member-area/back-event";
 import { getMemberCalendar } from "@/components/member-area/cell-requests";
 import { Modal } from "@/components/ui/modal";
 import type { Dictionary } from "@/i18n/dictionaries";
+import { htmlAgeMs, useFromHtml, useHydrated } from "@/hooks/use-from-html";
 import { otpErrorText, otpResendAt } from "@/lib/api/auth";
 import { api } from "@/lib/api/client";
 import { errorText, write } from "@/lib/api/write";
@@ -21,7 +22,6 @@ import { BookingConfirm, type OtpStep } from "./booking-confirm";
 import { LegendItems, tierOrderWrong } from "./booking-parts";
 import { cellKey, pad2, summarize } from "./booking-summary";
 import { DayStrip } from "./day-strip";
-import { htmlAgeMs, useFromHtml } from "./use-from-html";
 import { useGridRows, type GridClock } from "./use-grid-rows";
 import { Step1Layout } from "./step1-layouts";
 import { EventDialog } from "./event-dialog";
@@ -99,6 +99,7 @@ export function WebBookingFlow({ initialDate, initialCalendar, today, venue, tex
 
   const dateRef = useRef(initialDate);
   const fromHtml = useFromHtml();
+  const hydrated = useHydrated();
   // Lịch server lấy sẵn chỉ dùng một lần, lúc màn vừa dựng
   const seedRef = useRef(initialCalendar);
   // Ngày trang server đưa xuống lần gần nhất: đổi (mở link ngày khác, qua nửa đêm) thì màn theo ngày mới
@@ -549,7 +550,8 @@ export function WebBookingFlow({ initialDate, initialCalendar, today, venue, tex
                 rows={gridRows}
                 selected={selected}
                 selectable
-                busy={loading}
+                // Lưới có sẵn trong HTML, JS chưa chạy: hiện mờ để khách biết chưa bấm được
+                busy={loading || !hydrated}
                 onToggle={toggle}
                 onClear={() => applyCells([])}
                 mergeBlocks

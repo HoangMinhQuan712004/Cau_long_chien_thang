@@ -10,6 +10,11 @@ export function useFromHtml(): boolean {
   return useState(hydrating)[0];
 }
 
+/** false ⇒ HTML đã hiện nhưng JS chưa chạy tới đây: bấm chưa ăn. Chuyển trang trong app thì true ngay. */
+export function useHydrated(): boolean {
+  return useSyncExternalStore(subscribe, () => true, () => false);
+}
+
 /** Trình duyệt nhận xong HTML cách đây bao lâu (ms). Máy yếu / mạng chậm: JS chạy được sau HTML vài giây. */
 export function htmlAgeMs(): number {
   const nav = performance.getEntriesByType("navigation")[0];
