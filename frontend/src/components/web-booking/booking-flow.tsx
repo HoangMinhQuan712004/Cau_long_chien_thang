@@ -93,6 +93,11 @@ export function WebBookingFlow({ initialDate, today, venue, texts, member, initi
   const ids = { name: useId(), phone: useId(), note: useId() };
 
   const dateRef = useRef(initialDate);
+  // Ngày trang server đưa xuống lần gần nhất: đổi (mở link ngày khác, qua nửa đêm) thì màn theo ngày mới
+  const initialDateRef = useRef(initialDate);
+  // Chỉ nhận kết quả của lượt tải lịch mới nhất; `loudRef`: còn lượt tải có báo "đang tải" chưa xong
+  const loadSeq = useRef(0);
+  const loudRef = useRef(false);
   const cellsRef = useRef<Cell[]>([]);
   const stepRef = useRef<1 | 2>(1);
   const restoreRef = useRef<Restore | null>(null);
@@ -122,12 +127,18 @@ export function WebBookingFlow({ initialDate, today, venue, texts, member, initi
   /** Tải lịch; bỏ các ô đang chọn vừa bị người khác đặt (AC4); áp dụng "Đặt lại" ở lần tải đầu của ngày đó. */
   const load = useCallback(
     async (d: string, quiet = false) => {
-      if (!quiet) setLoading(true);
+      const mine = ++loadSeq.current;
+      if (!quiet) {
+        loudRef.current = true;
+        setLoading(true);
+      }
       const res = await (member ? getMemberCalendar(d) : getWebCalendar(d));
-      if (dateRef.current !== d) return;
-      if (!quiet) setLoading(false);
+      if (mine !== loadSeq.current) return; // có lượt tải mới hơn: lượt đó tắt "đang tải" và báo lỗi thay
+      const loud = loudRef.current;
+      loudRef.current = false;
+      setLoading(false);
       if (!res.ok) {
-        if (!quiet) setLoadError(errorText(res.error));
+        if (loud) setLoadError(errorText(res.error));
         return;
       }
       const cal = res.data;
@@ -189,8 +200,19 @@ export function WebBookingFlow({ initialDate, today, venue, texts, member, initi
 
   // Lần đầu (và mỗi lần trang được hiện lại): khôi phục thông tin đã nhập trong tab (tên, SĐT, ghi chú, khoảng hạng) rồi tải lịch.
   useEffect(() => {
+    const isNewDate = initialDateRef.current !== initialDate && dateRef.current !== initialDate;
+    initialDateRef.current = initialDate;
+    if (isNewDate) {
+      dateRef.current = initialDate;
+      setDate(initialDate);
+      setCalendar(null);
+      applyCells([]);
+      applyStep(1);
+    }
+    // Trang hiện lại từ bộ nhớ: vẫn là ngày khách đang xem, không phải ngày lúc mở trang
+    const shown = dateRef.current;
     const saved = readJson<Saved>(storageKey);
-    if (saved && saved.date === initialDate) {
+    if (saved && saved.date === shown) {
       // Không khôi phục ô đã chọn / bước 2: mở màn là lưới trống (người dùng 13/11); chỉ giữ thông tin đã nhập
       /* eslint-disable react-hooks/set-state-in-effect -- khôi phục từ sessionStorage sau khi hydrate */
       setForm({ name: member?.name ?? saved.name ?? "", phone: member?.phone ?? saved.phone ?? "", note: saved.note ?? "" });
@@ -200,10 +222,10 @@ export function WebBookingFlow({ initialDate, today, venue, texts, member, initi
     const restore = readJson<Restore>(RESTORE_KEY);
     if (restore) {
       removeKey(RESTORE_KEY);
-      if (restore.date === initialDate) restoreRef.current = restore;
+      if (restore.date === shown) restoreRef.current = restore;
     }
     ready.current = true;
-    void load(initialDate);
+    void load(shown);
   }, [initialDate, applyCells, applyStep, load, storageKey, member]);
 
   // Lưu thông tin đã nhập vào sessionStorage của tab.
