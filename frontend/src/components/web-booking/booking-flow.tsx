@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { CourtGrid } from "@/components/court-grid/court-grid";
 import { MyBookingModal } from "@/components/member-area/cell-dialogs";
-import { MEMBER_BACK_EVENT } from "@/components/member-area/member-shell";
+import { MEMBER_BACK_EVENT } from "@/components/member-area/back-event";
 import { getMemberCalendar } from "@/components/member-area/cell-requests";
 import { Modal } from "@/components/ui/modal";
 import type { Dictionary } from "@/i18n/dictionaries";

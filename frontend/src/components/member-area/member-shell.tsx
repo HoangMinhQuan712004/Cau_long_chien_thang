@@ -11,9 +11,11 @@ import { cn } from "@/lib/cn";
 import { formatLongDate, vnDate, vnMinutes } from "@/lib/format";
 import type { SiteBranding } from "@/lib/api/server";
 import { Avatar } from "./avatar";
+import { MEMBER_BACK_EVENT } from "./back-event";
 import { PendingCheckoutBanner } from "@/components/web-booking/pending-banner";
 import { DesktopHeader } from "./desktop-header";
 import { NotificationBell } from "./notification-bell";
+import { NotificationsProvider } from "./notifications";
 import { maskPhone, type MemberMe } from "./types";
 import { clearPending } from "@/components/web-booking/pending-checkout";
 import { PushControl } from "@/components/push/push-control";
@@ -42,9 +44,6 @@ export function useMember(): Ctx {
 }
 
 export const HOME_HREF = "/hoi-vien";
-
-/** Nút quay lại trên app bar điện thoại phát sự kiện này (huỷ được) trước khi rời màn. */
-export const MEMBER_BACK_EVENT = "member:back";
 
 type NavItem = { href: string; label: string; exact?: boolean; also?: string };
 
@@ -125,7 +124,9 @@ export function MemberShell({ initial, branding, footer, children }: { initial: 
 
   return (
     <MemberCtx.Provider value={value}>
-      <MemberHeader branding={branding} />
+      <NotificationsProvider>
+        <MemberHeader branding={branding} />
+      </NotificationsProvider>
       <main className="flex-1">{children}</main>
       {/* Footer chung của web (server component, layout truyền vào) */}
       {/* Điện thoại / tablet: footer chỉ ở Tổng quan (người dùng 13/11); máy tính: mọi màn */}
