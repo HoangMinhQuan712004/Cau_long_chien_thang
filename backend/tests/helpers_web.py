@@ -24,8 +24,13 @@ async def web_calendar(client, day: date | None = None):
     return await client.get(f"{WEB}/calendar", params={"date": (day or tomorrow()).isoformat()})
 
 
-# phone_token theo SĐT (T-013 AC25–26): dùng lại trong hạn 30 phút, khỏi vướng giới hạn gửi mã
+# phone_token theo SĐT (T-013 AC25–26): dùng lại trong một test, khỏi vướng giới hạn gửi mã
 _phone_tokens: dict[str, str] = {}
+
+
+def forget_phone_tokens() -> None:
+    """Gọi trước mỗi test (``conftest.reset_phone_tokens``)."""
+    _phone_tokens.clear()
 
 
 async def phone_token(client, phone: str, *, required: bool = True) -> str | None:

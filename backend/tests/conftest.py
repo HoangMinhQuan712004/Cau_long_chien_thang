@@ -168,6 +168,14 @@ def reset_rate_limits() -> None:
     _rate_limit_backend.clear()
 
 
+@pytest.fixture(autouse=True)
+def reset_phone_tokens() -> None:
+    """``phone_token`` mà ``helpers_web`` nhớ chỉ dùng trong một test, không mang sang test khác."""
+    from tests.helpers_web import forget_phone_tokens
+
+    forget_phone_tokens()
+
+
 def _client() -> AsyncClient:
     return AsyncClient(
         transport=ASGITransport(app=app), base_url=ORIGIN, headers={"Origin": ORIGIN}

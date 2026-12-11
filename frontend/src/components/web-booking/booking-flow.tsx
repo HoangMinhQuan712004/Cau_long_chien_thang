@@ -4,10 +4,11 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { CourtGrid } from "@/components/court-grid/court-grid";
 import { MyBookingModal } from "@/components/member-area/cell-dialogs";
-import { MEMBER_BACK_EVENT } from "@/components/member-area/member-shell";
+import { MEMBER_BACK_EVENT } from "@/components/member-area/back-event";
 import { getMemberCalendar } from "@/components/member-area/cell-requests";
 import { Modal } from "@/components/ui/modal";
 import type { Dictionary } from "@/i18n/dictionaries";
+import { htmlAgeMs, useFromHtml, useHydrated } from "@/hooks/use-from-html";
 import { otpErrorText, otpResendAt } from "@/lib/api/auth";
 import { api } from "@/lib/api/client";
 import { errorText, write } from "@/lib/api/write";
@@ -36,6 +37,8 @@ import { MAX_CELLS, RESTORE_KEY, type Cell, type SlotExtra, type WebCalendar } f
 // Server tự tính giá và kiểm lại mọi điều kiện; FE chỉ gửi sân + giờ + thông tin khách (T-008 AC1–AC9).
 
 const STORAGE_KEY = "wk-booking-v1";
+/** Lịch kèm HTML còn dùng được trong bấy nhiêu ms kể từ lúc nhận trang; lâu hơn thì tải lại. */
+const SEED_FRESH_MS = 10_000;
 type Me = { full_name: string; phone: string | null; phone_verified: boolean };
 
 // Thông tin đã nhập trong tab (ô đã chọn / bước không lưu: mở màn luôn là lưới trống – người dùng 13/11)
@@ -51,6 +54,8 @@ export type BookingVenue = Pick<SiteBranding, "name" | "address" | "phone">;
 
 type Props = {
   initialDate: string;
+  /** Lịch của `initialDate` server lấy sẵn; null ⇒ trình duyệt tự tải */
+  initialCalendar: WebCalendar | null;
   today: string;
   venue: BookingVenue;
   texts: Dictionary["phoneVerify"];
@@ -59,12 +64,12 @@ type Props = {
   initialEvent?: string | null;
 };
 
-export function WebBookingFlow({ initialDate, today, venue, texts, member, initialEvent = null }: Props) {
+export function WebBookingFlow({ initialDate, initialCalendar, today, venue, texts, member, initialEvent = null }: Props) {
   const router = useRouter();
   // Phiên đặt trong khu hội viên lưu riêng, không lẫn với /dat-san công khai
   const storageKey = member ? `${STORAGE_KEY}:member` : STORAGE_KEY;
   const [date, setDate] = useState(initialDate);
-  const [calendar, setCalendar] = useState<WebCalendar | null>(null);
+  const [calendar, setCalendar] = useState<WebCalendar | null>(initialCalendar);
   const [loadError, setLoadError] = useState("");
   const [cells, setCells] = useState<Cell[]>([]);
   const [step, setStep] = useState<1 | 2>(1);
@@ -81,7 +86,7 @@ export function WebBookingFlow({ initialDate, today, venue, texts, member, initi
   const [loading, setLoading] = useState(false);
   const [pendingDate, setPendingDate] = useState<string | null>(null);
   // Đồng hồ cho ô đang giữ chỗ (T-075): giờ máy lúc vẽ + lệch so với giờ server của lần tải lịch gần nhất
-  const [clock, setClock] = useState<GridClock>({ nowMs: 0, offset: 0 });
+  const [clock, setClock] = useState<GridClock>({ nowMs: initialCalendar ? Date.parse(initialCalendar.server_now) : 0, offset: 0 });
   // Hội viên bấm ô "Sân của bạn" / "Sự kiện" (T-023): hộp thoại tương ứng; `opener` để trả focus về ô khi đóng
   const [cellDialog, setCellDialog] = useState<{ kind: "mine" | "event"; code: string } | null>(initialEvent ? { kind: "event", code: initialEvent } : null);
   const openerRef = useRef<HTMLElement | null>(null);
@@ -93,6 +98,10 @@ export function WebBookingFlow({ initialDate, today, venue, texts, member, initi
   const ids = { name: useId(), phone: useId(), note: useId() };
 
   const dateRef = useRef(initialDate);
+  const fromHtml = useFromHtml();
+  const hydrated = useHydrated();
+  // Lịch server lấy sẵn chỉ dùng một lần, lúc màn vừa dựng
+  const seedRef = useRef(initialCalendar);
   // Ngày trang server đưa xuống lần gần nhất: đổi (mở link ngày khác, qua nửa đêm) thì màn theo ngày mới
   const initialDateRef = useRef(initialDate);
   // Chỉ nhận kết quả của lượt tải lịch mới nhất; `loudRef`: còn lượt tải có báo "đang tải" chưa xong
@@ -124,29 +133,9 @@ export function WebBookingFlow({ initialDate, today, venue, texts, member, initi
     return () => window.removeEventListener(MEMBER_BACK_EVENT, onBack);
   }, [member, applyStep]);
 
-  /** Tải lịch; bỏ các ô đang chọn vừa bị người khác đặt (AC4); áp dụng "Đặt lại" ở lần tải đầu của ngày đó. */
-  const load = useCallback(
-    async (d: string, quiet = false) => {
-      const mine = ++loadSeq.current;
-      if (!quiet) {
-        loudRef.current = true;
-        setLoading(true);
-      }
-      const res = await (member ? getMemberCalendar(d) : getWebCalendar(d));
-      if (mine !== loadSeq.current) return; // có lượt tải mới hơn: lượt đó tắt "đang tải" và báo lỗi thay
-      const loud = loudRef.current;
-      loudRef.current = false;
-      setLoading(false);
-      if (!res.ok) {
-        if (loud) setLoadError(errorText(res.error));
-        return;
-      }
-      const cal = res.data;
-      setCalendar(cal);
-      const now = Date.now();
-      setClock({ nowMs: now, offset: Date.parse(cal.server_now) - now });
-      setLoadError("");
-
+  /** Lịch vừa về: áp dụng "Đặt lại" ở lần đầu của ngày đó; bỏ các ô đang chọn vừa bị người khác đặt (AC4). */
+  const applyCalendar = useCallback(
+    (cal: WebCalendar, d: string) => {
       const freeSet = new Set<string>();
       for (const r of cal.resources) {
         for (const s of r.slots) if (s.state === "free") freeSet.add(`${r.code}|${s.start_hour}`);
@@ -190,6 +179,33 @@ export function WebBookingFlow({ initialDate, today, venue, texts, member, initi
     [applyCells, applyStep, member],
   );
 
+  /** Tải lịch của ngày `d` rồi áp dụng. */
+  const load = useCallback(
+    async (d: string, quiet = false) => {
+      const mine = ++loadSeq.current;
+      if (!quiet) {
+        loudRef.current = true;
+        setLoading(true);
+      }
+      const res = await (member ? getMemberCalendar(d) : getWebCalendar(d));
+      if (mine !== loadSeq.current) return; // có lượt tải mới hơn: lượt đó tắt "đang tải" và báo lỗi thay
+      const loud = loudRef.current;
+      loudRef.current = false;
+      setLoading(false);
+      if (!res.ok) {
+        if (loud) setLoadError(errorText(res.error));
+        return;
+      }
+      const cal = res.data;
+      setCalendar(cal);
+      const now = Date.now();
+      setClock({ nowMs: now, offset: Date.parse(cal.server_now) - now });
+      setLoadError("");
+      applyCalendar(cal, d);
+    },
+    [applyCalendar, member],
+  );
+
   // Trang được dựng lại / hiện lại từ bộ nhớ (effect chạy lại) ⇒ lưới chọn giờ mặc định: bước 1, chưa chọn ô nào (người dùng 13/11)
   useEffect(() => {
     /* eslint-disable react-hooks/set-state-in-effect -- về lưới trống mỗi lần màn được hiện */
@@ -225,8 +241,20 @@ export function WebBookingFlow({ initialDate, today, venue, texts, member, initi
       if (restore.date === shown) restoreRef.current = restore;
     }
     ready.current = true;
-    void load(shown);
-  }, [initialDate, applyCells, applyStep, load, storageKey, member]);
+    const seed = seedRef.current;
+    seedRef.current = null;
+    if (!seed || isNewDate) {
+      void load(shown);
+      return;
+    }
+    // HTML tới trước JS vài giây: giờ server tính từ lúc nhận HTML, không phải từ lúc màn chạy được
+    const age = fromHtml ? htmlAgeMs() : 0;
+    const now = Date.now();
+    setClock({ nowMs: now, offset: Date.parse(seed.server_now) - (now - age) });
+    // Lịch còn mới thì khỏi hỏi lại (vòng 30 giây lo tiếp); chuyển trang trong app hoặc HTML đã lâu ⇒ tải lại ngầm
+    if (fromHtml && age < SEED_FRESH_MS) applyCalendar(seed, shown);
+    else void load(shown, true);
+  }, [initialDate, applyCalendar, applyCells, applyStep, fromHtml, load, storageKey, member]);
 
   // Lưu thông tin đã nhập vào sessionStorage của tab.
   useEffect(() => {
@@ -522,7 +550,8 @@ export function WebBookingFlow({ initialDate, today, venue, texts, member, initi
                 rows={gridRows}
                 selected={selected}
                 selectable
-                busy={loading}
+                // Lưới có sẵn trong HTML, JS chưa chạy: hiện mờ để khách biết chưa bấm được
+                busy={loading || !hydrated}
                 onToggle={toggle}
                 onClear={() => applyCells([])}
                 mergeBlocks

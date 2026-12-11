@@ -290,6 +290,18 @@ async def get_item(code: str, principal: ItemViewer, session: SessionDep):
     return for_viewer(await api.get_item(session, code), principal)
 
 
+@router.get(
+    "/orders/{order_code}/items",
+    response_model=list[ItemOut],
+    dependencies=[Depends(rate_limit("booking.order_items", 60, key="user"))],
+)
+async def order_items(
+    order_code: Annotated[str, Path(max_length=40)], principal: ItemViewer, session: SessionDep
+):
+    """Mọi khối của một đơn (theo mã đơn), từng khối như ``GET /items/{code}``. 404 ``E-BOOK-3``."""
+    return [for_viewer(i, principal) for i in await api.order_items(session, order_code)]
+
+
 # ---------------------------------------------------------------- sự kiện
 
 

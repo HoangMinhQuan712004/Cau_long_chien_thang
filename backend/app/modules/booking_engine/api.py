@@ -236,6 +236,13 @@ async def get_item(session: AsyncSession, code: str, *, tenant_id: int | None = 
     return await booking_service.get_item(session, _tid(tenant_id), code)
 
 
+async def order_items(
+    session: AsyncSession, order_code: str, *, tenant_id: int | None = None
+) -> list[ItemOut]:
+    """Mọi khối của một đơn (T-019), từng khối như ``get_item``. 404 E-BOOK-3."""
+    return await booking_service.order_items(session, _tid(tenant_id), order_code)
+
+
 async def room_sources(
     session: AsyncSession, codes: list[str], *, tenant_id: int | None = None
 ) -> list[RoomSource]:

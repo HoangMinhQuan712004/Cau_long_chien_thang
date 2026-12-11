@@ -6,7 +6,9 @@ constraint của ``allocation`` (BR-010): lỗi ``23P01`` -> ``E-003``.
 
 import math
 from collections import defaultdict
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
+from itertools import chain
 
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import Range
@@ -56,6 +58,7 @@ from app.modules.booking_engine.models import (
     Allocation,
     Booking,
     BookingMove,
+    BookingOrder,
     EventSession,
     Hold,
     Resource,
@@ -71,6 +74,7 @@ from app.modules.booking_engine.orders import (
     new_order,
     order_blocks,
     order_codes,
+    order_not_found,
     ranges_of,
     snapshot_values,
 )
@@ -159,6 +163,22 @@ async def calendar(
     ``can.create_session``: từ hôm nay, không giới hạn ngày tới.
     """
     ctx = await context(session, tenant_id)
+    return (await calendar_with_sources(session, ctx, day, can_counter, can_session))[0]
+
+
+@dataclass(frozen=True)
+class CalendarSources:
+    """Dữ liệu lịch quầy đã đọc – lịch khách (``public_calendar``) dùng lại, không đọc lần hai."""
+
+    resources: dict[str, Resource]  # theo mã sân
+    hours: dict[int, Hours | None]  # giờ bán trong ngày, theo id sân
+    prices: dict[int, dict]  # giá trong ngày, theo loại sân
+
+
+async def calendar_with_sources(
+    session: AsyncSession, ctx: Ctx, day: date, can_counter: bool, can_session: bool
+) -> tuple[CalendarOut, CalendarSources]:
+    tenant_id = ctx.tenant.id
     day_start, day_end = ctx.at(day, 0), ctx.at(day, 24 * 60)
 
     resources = list(
@@ -338,7 +358,7 @@ async def calendar(
 
     unpaid_count = sum(1 for b in bookings if b.payment_status == "unpaid") + unpaid_tickets_total
     blocks.sort(key=lambda b: (b.start_hour, b.resource_codes[0] if b.resource_codes else ""))
-    return CalendarOut(
+    out = CalendarOut(
         date=day,
         now=ctx.now,
         is_past=day < ctx.today,
@@ -351,6 +371,7 @@ async def calendar(
             create_session=can_session and ctx.today <= day,
         ),
     )
+    return out, CalendarSources({r.code: r for r in resources}, hours_of, prices)
 
 
 # ------------------------------------------------------------------ tìm mã (BR-023)
@@ -467,19 +488,21 @@ def _customer(item: Booking | Ticket) -> ItemCustomer:
     )
 
 
-async def item_moves(session: AsyncSession, ctx: Ctx, b: Booking) -> list[ItemMove]:
-    """Lịch sử đổi sân, cũ trước mới sau; tên sân lấy cả sân đã xóa."""
-    rows = list(
-        await session.scalars(
-            select(BookingMove)
-            .where(BookingMove.booking_id == b.id)
-            .order_by(BookingMove.moved_at, BookingMove.id)
-        )
-    )
-    if not rows:
-        return []
-    ids = {m.from_resource_id for m in rows} | {m.to_resource_id for m in rows}
-    courts = {r.id: r for r in await session.scalars(select(Resource).where(Resource.id.in_(ids)))}
+async def _moves_of(session: AsyncSession, blocks: list[Booking]) -> dict[int, list[BookingMove]]:
+    """``booking_id -> các lần đổi sân``, cũ trước mới sau."""
+    out: dict[int, list[BookingMove]] = defaultdict(list)
+    for m in await session.scalars(
+        select(BookingMove)
+        .where(BookingMove.booking_id.in_([b.id for b in blocks]))
+        .order_by(BookingMove.moved_at, BookingMove.id)
+    ):
+        out[m.booking_id].append(m)
+    return out
+
+
+def _item_moves(
+    ctx: Ctx, b: Booking, rows: list[BookingMove], courts: dict[int, Resource]
+) -> list[ItemMove]:
     return [
         ItemMove(
             from_code=courts[m.from_resource_id].code,
@@ -500,12 +523,37 @@ async def item_moves(session: AsyncSession, ctx: Ctx, b: Booking) -> list[ItemMo
 
 
 async def booking_item(session: AsyncSession, ctx: Ctx, b: Booking) -> ItemOut:
-    r = await session.get(Resource, b.resource_id)
-    orders = await order_codes(session, {b.order_id})
+    return (await booking_items(session, ctx, [b]))[0]
+
+
+async def booking_items(session: AsyncSession, ctx: Ctx, blocks: list[Booking]) -> list[ItemOut]:
+    """Thông tin nhiều khối, đọc gộp: số câu SQL không theo số khối."""
+    moves = await _moves_of(session, blocks)
+    ids = {b.resource_id for b in blocks}
+    for m in chain.from_iterable(moves.values()):
+        ids |= {m.from_resource_id, m.to_resource_id}
+    # Tên sân lấy cả sân đã xóa
+    courts = {r.id: r for r in await session.scalars(select(Resource).where(Resource.id.in_(ids)))}
+    orders = await order_codes(session, {b.order_id for b in blocks})
+    return [
+        _booking_item(
+            ctx,
+            b,
+            courts[b.resource_id],
+            orders.get(b.order_id),
+            _item_moves(ctx, b, moves.get(b.id, []), courts),
+        )
+        for b in blocks
+    ]
+
+
+def _booking_item(
+    ctx: Ctx, b: Booking, r: Resource, order_code: str | None, moves: list[ItemMove]
+) -> ItemOut:
     return ItemOut(
         kind="booking",
         code=b.code,
-        order_code=orders.get(b.order_id),
+        order_code=order_code,
         version=b.version,
         source=b.source,
         customer=_customer(b),
@@ -524,7 +572,7 @@ async def booking_item(session: AsyncSession, ctx: Ctx, b: Booking) -> ItemOut:
         actions=payment_actions(b, b.start_at, b.end_at, ctx)
         + ([] if movable_reason(b, ctx) else ["move"]),
         cancel_phase=cancel_phase(b, b.start_at, b.end_at, ctx),
-        moves=await item_moves(session, ctx, b),
+        moves=moves,
     )
 
 
@@ -573,6 +621,19 @@ async def get_item(session: AsyncSession, tenant_id: int, raw_code: str) -> Item
         if len(blocks) == 1:
             return await booking_item(session, ctx, blocks[0])
     raise not_found(f"booking hoặc vé {code}")
+
+
+async def order_items(session: AsyncSession, tenant_id: int, raw_code: str) -> list[ItemOut]:
+    """Mọi khối của một đơn (mã đơn), từng khối như ``get_item``."""
+    order = await session.scalar(
+        select(BookingOrder).where(
+            BookingOrder.tenant_id == tenant_id, BookingOrder.code == normalize_code(raw_code)
+        )
+    )
+    if order is None:
+        raise order_not_found()
+    ctx = await context(session, tenant_id)
+    return await booking_items(session, ctx, await order_blocks(session, order.id))
 
 
 # ------------------------------------------------------------------ đặt tại quầy (BR-005…011)
@@ -718,8 +779,7 @@ async def create_counter_order(
         )
         await emit_created(session, tenant_id, order, booking)
     await session.flush()
-    items_out = []
     for booking, _ in blocks:
         await session.refresh(booking)
-        items_out.append(await booking_item(session, ctx, booking))
+    items_out = await booking_items(session, ctx, [booking for booking, _ in blocks])
     return CounterOrderOut(order_code=order_code, bookings=items_out)

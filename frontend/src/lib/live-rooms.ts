@@ -116,3 +116,32 @@ export function useLiveRooms(onChange: Listener): boolean {
     () => false,
   );
 }
+
+/** Gộp các tin tới trong bấy nhiêu ms thành một lần tải lại, cộng trễ ngẫu nhiên để các máy không hỏi server cùng lúc. */
+const GROUP_MS = 2500;
+const JITTER_MS = 2000;
+
+/**
+ * Như `useLiveRooms`, cho màn danh sách: một phòng đổi thì mọi người đang mở màn đều nhận tin, nên không tải lại theo từng tin.
+ * `urgent(roomId)` = true ⇒ tải lại ngay. Tab ẩn thì bỏ qua: `usePolling` tải lại khi quay lại tab.
+ */
+export function useLiveRoomsGrouped(reload: () => void, urgent?: (roomId: number) => boolean): boolean {
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current);
+      timer.current = undefined;
+    },
+    [],
+  );
+
+  return useLiveRooms((roomId) => {
+    const run = () => {
+      clearTimeout(timer.current);
+      timer.current = undefined;
+      if (document.visibilityState === "visible") reload();
+    };
+    if (roomId !== null && urgent?.(roomId)) run();
+    else timer.current ??= setTimeout(run, GROUP_MS + Math.random() * JITTER_MS);
+  });
+}
