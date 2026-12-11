@@ -542,7 +542,7 @@ export function WebBookingFlow({ initialDate, today, venue, texts, member, initi
         }
         bar={
           cells.length > 0 ? (
-            <BookingBar groups={groups} totalHours={totalHours} total={total} holdMinutes={holdMinutes} disabled={onlineOff || !calendar} onNext={() => void gate.check().then((blocked) => !blocked && applyStep(2))} />
+            <BookingBar groups={groups} totalHours={totalHours} total={total} holdMinutes={holdMinutes} disabled={onlineOff || !calendar} onNext={() => void gate.check().then((blocked) => !blocked && cellsRef.current.length && applyStep(2))} />
           ) : null
         }
       />
