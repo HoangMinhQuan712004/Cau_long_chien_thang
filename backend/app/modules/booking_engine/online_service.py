@@ -46,7 +46,7 @@ from app.modules.booking_engine.dto import (
     PublicCalendarResource,
     PublicSlot,
 )
-from app.modules.booking_engine.holds import expire_holds, grace
+from app.modules.booking_engine.holds import grace, release_slots
 from app.modules.booking_engine.models import (
     RESOURCE_LIVE,
     Allocation,
@@ -220,7 +220,10 @@ async def create_checkout(
         _, items = await price_slots(session, ctx.tenant, r, data.date, a, b)
         priced.append((r, a, b, items))
 
-    await expire_holds(session)
+    await release_slots(
+        session,
+        [(r.id, ctx.at(data.date, a * 60), ctx.at(data.date, b * 60)) for r, a, b in ranges],
+    )
     await checkout_pending.raise_if_pending(session, ctx, customer.phone)
 
     await lock_live_resources(session, {r.id for r, _, _, _ in priced})

@@ -161,10 +161,10 @@ export function EventDialog({
       document.getElementById(errors.name ? ids.name : ids.phone)?.focus();
       return;
     }
-    if (gate.check()) return;
-    const phoneToken = skipOtp ? null : (tokenOverride ?? savedToken(phone));
     setBusy(true);
     try {
+      if (await gate.check()) return;
+      const phoneToken = skipOtp ? null : (tokenOverride ?? savedToken(phone));
       if (!skipOtp && !phoneToken) {
         const sent = await requestBookingPhone(phone);
         const at = otpResendAt(sent);

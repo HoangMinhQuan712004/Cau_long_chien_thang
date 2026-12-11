@@ -49,7 +49,7 @@ from app.modules.booking_engine.dto import (
     RecurringSession,
     RecurringSuggestion,
 )
-from app.modules.booking_engine.holds import expire_holds, hold_visible
+from app.modules.booking_engine.holds import hold_visible, release_slots
 from app.modules.booking_engine.models import Allocation, Booking, Hold, Resource
 from app.modules.booking_engine.orders import child_code, emit_created, new_order, snapshot_values
 from app.modules.booking_engine.schedules import Hours, effective_on, schedules_of, to_hhmm
@@ -377,10 +377,13 @@ async def create(
     cùng lúc: exclusion constraint chặn người sau -> rollback cả đơn, tính lại danh sách buổi lỗi.
     """
     ctx = await context(session, tenant_id)
-    await expire_holds(session)
     sessions, breakdowns, targets = await _plan(session, ctx, data)
     if any(not s.ok for s in sessions):
         raise _not_bookable(sessions)
+    await release_slots(
+        session,
+        [(t.resource.id, s.start_at, s.end_at) for s, t in zip(sessions, targets, strict=True)],
+    )
     summary = _summary(sessions, data.discount_pct)
     discounted = data.discount_pct > 0
 

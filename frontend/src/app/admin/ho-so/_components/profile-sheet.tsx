@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
 import { ChevronLeftIcon, ChevronRightIcon, CloseIcon } from "@/components/ui/icons";
+import { useBackdropClose } from "@/hooks/use-backdrop-close";
 import { cn } from "@/lib/cn";
 
 // Dòng "›" trong thẻ hồ sơ + "bảng con" kiểu Meta: đầu bảng có ‹ quay lại, × đóng, dòng nhỏ "Tên · Hồ sơ", tiêu đề lớn, mô tả.
@@ -40,6 +41,7 @@ export function ProfileRow({ icon, label, sub, kicker, description, backLabel, c
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const close = () => ref.current?.close(); // sự kiện close của <dialog> sẽ đặt lại state + trả focus
+  const backdrop = useBackdropClose(close);
 
   useEffect(() => {
     const el = ref.current;
@@ -73,7 +75,7 @@ export function ProfileRow({ icon, label, sub, kicker, description, backLabel, c
         aria-labelledby={titleId}
         // Chỉ nhận "close" của chính bảng này: React truyền close của hộp con (ConfirmDialog) lên đây theo cây React
         onClose={(e) => e.target === e.currentTarget && setIsOpen(false)}
-        onClick={(e) => e.target === e.currentTarget && close()} // chỉ bấm vùng tối của chính bảng này
+        {...backdrop}
         className={cn(
           `
             m-0 mt-auto max-h-[85dvh] w-full max-w-none overflow-hidden rounded-t-[20px] border-0

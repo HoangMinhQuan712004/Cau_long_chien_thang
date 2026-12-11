@@ -45,7 +45,7 @@ from app.modules.booking_engine.dto import (
     SessionOut,
     SessionTicket,
 )
-from app.modules.booking_engine.holds import expire_holds, seat_hold_counted
+from app.modules.booking_engine.holds import release_seats, release_slots, seat_hold_counted
 from app.modules.booking_engine.models import Allocation, EventSession, Hold, Resource, Ticket
 from app.modules.booking_engine.schedules import Hours, effective_on, schedules_of
 
@@ -257,7 +257,7 @@ async def create_session(
 
     start_at = ctx.at(data.date, data.start_hour * 60)
     end_at = ctx.at(data.date, data.end_hour * 60)
-    await expire_holds(session)
+    await release_slots(session, [(r.id, start_at, end_at) for r in resources])
     code = await next_code(session, tenant_id, ctx.code_prefix, data.date)
     ev = EventSession(
         tenant_id=tenant_id,
@@ -403,7 +403,7 @@ async def register_tickets(
     """
     ctx = await context(session, tenant_id)
     # Nhả ghế của lượt mua vé online đã hết hạn trước khi đếm (T-023)
-    await expire_holds(session)
+    await release_seats(session, tenant_id, normalize_code(code))
     # Khóa dòng sự kiện: đếm chỗ + cấp số vé tuần tự, hai máy không vượt sức chứa (kể cả ghế
     # đang giữ online)
     ev = await _session_by_code(session, tenant_id, code, for_update=True)

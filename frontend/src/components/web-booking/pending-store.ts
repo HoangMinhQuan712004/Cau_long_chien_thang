@@ -70,11 +70,10 @@ function write(value: PendingOrder | null) {
 
 export const savePending = (value: PendingOrder) => write(value);
 
-/** Xóa đơn chờ; có `token` thì chỉ xóa khi đúng đơn đó (tránh xóa nhầm đơn mới hơn ở tab khác). */
-export function clearPending(token?: string) {
+/** Xóa đơn chờ nếu đúng đơn cần xóa (không xóa nhầm đơn khác của máy). Chỉ gọi qua `clearPending` ở pending-checkout.ts. */
+export function dropPending(matches: (order: PendingOrder) => boolean) {
   const cur = readPending();
-  if (!cur || (token && cur.token !== token)) return;
-  write(null);
+  if (cur && matches(cur)) write(null);
 }
 
 const hhmm = (t: string) => t.slice(0, 5);
