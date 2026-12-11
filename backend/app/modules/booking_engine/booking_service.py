@@ -6,6 +6,7 @@ constraint của ``allocation`` (BR-010): lỗi ``23P01`` -> ``E-003``.
 
 import math
 from collections import defaultdict
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from itertools import chain
 
@@ -162,6 +163,22 @@ async def calendar(
     ``can.create_session``: từ hôm nay, không giới hạn ngày tới.
     """
     ctx = await context(session, tenant_id)
+    return (await calendar_with_sources(session, ctx, day, can_counter, can_session))[0]
+
+
+@dataclass(frozen=True)
+class CalendarSources:
+    """Dữ liệu lịch quầy đã đọc – lịch khách (``public_calendar``) dùng lại, không đọc lần hai."""
+
+    resources: dict[str, Resource]  # theo mã sân
+    hours: dict[int, Hours | None]  # giờ bán trong ngày, theo id sân
+    prices: dict[int, dict]  # giá trong ngày, theo loại sân
+
+
+async def calendar_with_sources(
+    session: AsyncSession, ctx: Ctx, day: date, can_counter: bool, can_session: bool
+) -> tuple[CalendarOut, CalendarSources]:
+    tenant_id = ctx.tenant.id
     day_start, day_end = ctx.at(day, 0), ctx.at(day, 24 * 60)
 
     resources = list(
@@ -341,7 +358,7 @@ async def calendar(
 
     unpaid_count = sum(1 for b in bookings if b.payment_status == "unpaid") + unpaid_tickets_total
     blocks.sort(key=lambda b: (b.start_hour, b.resource_codes[0] if b.resource_codes else ""))
-    return CalendarOut(
+    out = CalendarOut(
         date=day,
         now=ctx.now,
         is_past=day < ctx.today,
@@ -354,6 +371,7 @@ async def calendar(
             create_session=can_session and ctx.today <= day,
         ),
     )
+    return out, CalendarSources({r.code: r for r in resources}, hours_of, prices)
 
 
 # ------------------------------------------------------------------ tìm mã (BR-023)

@@ -18,7 +18,7 @@ from app.core.audit import SYSTEM_ACTOR, audit, audit_detail
 from app.core.errors import AppError
 from app.modules.booking_engine import checkout_pending, counter_qr, ledger, outbox, ticket_online
 from app.modules.booking_engine.audit_fields import paid_changes
-from app.modules.booking_engine.booking_service import calendar, snapshot_values
+from app.modules.booking_engine.booking_service import calendar_with_sources, snapshot_values
 from app.modules.booking_engine.codes import next_code
 from app.modules.booking_engine.common import (
     EXCLUSION_VIOLATION,
@@ -66,7 +66,7 @@ from app.modules.booking_engine.orders import (
     order_of_child,
     ranges_of,
 )
-from app.modules.booking_engine.pricing import hour_price, prices_for_day
+from app.modules.booking_engine.pricing import hour_price
 from app.modules.booking_engine.schedules import Hours, effective_on, schedules_of, to_hhmm
 
 MAX_SLOTS = 16
@@ -92,15 +92,7 @@ async def public_calendar(session: AsyncSession, tenant_id: int, day: date) -> P
     ctx = await context(session, tenant_id)
     if day < ctx.today:
         raise _past_day()
-    cal = await calendar(session, tenant_id, day, False, False)
-    resources = {
-        r.code: r
-        for r in await session.scalars(
-            select(Resource).where(Resource.tenant_id == tenant_id, Resource.is_active.is_(True))
-        )
-    }
-    schedules = await schedules_of(session, tenant_id, [r.id for r in resources.values()])
-    prices = await prices_for_day(session, tenant_id, day)
+    cal, src = await calendar_with_sources(session, ctx, day, False, False)
 
     # Trùng ô: sự kiện > booking > giữ chỗ (T-075) – không phụ thuộc thứ tự khối
     occupied: dict[tuple[str, int], PublicSlot] = {}
@@ -127,12 +119,11 @@ async def public_calendar(session: AsyncSession, tenant_id: int, day: date) -> P
 
     out: list[PublicCalendarResource] = []
     for cr in cal.resources:
-        r = resources.get(cr.code)
-        if r is None:  # sân ngừng: khách không thấy
+        if not cr.is_active:  # sân ngừng: khách không thấy
             continue
-        sched = effective_on(schedules.get(r.id, []), day)
-        hours = Hours.of(sched) if sched else None
-        type_prices = prices.get(r.resource_type_id, {})
+        r = src.resources[cr.code]
+        hours = src.hours[r.id]
+        type_prices = src.prices.get(r.resource_type_id, {})
         slots = []
         for h in cal.columns:
             if (r.code, h) in occupied:
