@@ -8,7 +8,7 @@ import { toast } from "@/lib/feedback";
 import { formatCountdown, formatVnd } from "@/lib/format";
 import { authFailure } from "./booking-dialogs";
 import { getCollectQr, getItemCollectQr, getOrderItems, sendOrderUncollectible } from "./requests";
-import type { CollectQr, OrderUncollectible } from "./types";
+import type { CollectQr, Item, OrderUncollectible } from "./types";
 import { btnCls, btnDangerCls, btnDangerOutlineCls, btnPrimaryCls, ErrorBanner, textareaCls } from "./ui";
 
 // "Thu cả đơn" (T-058): mặc định hiện QR chuyển khoản của đơn (nội dung = mã đơn bỏ gạch), hỏi lại server mỗi 3 giây tới khi
@@ -30,6 +30,8 @@ type Props = {
    * gọi lo (`itemBad`, theo quy tắc từng buổi sẵn có).
    */
   item?: { code: string; bad: { enabled: boolean; onClick: () => void } };
+  /** Các khối của đơn nếu nơi gọi đã có (hộp Đơn); không có ⇒ popup tự tải. */
+  orderItems?: Item[];
   /** Nội dung bước tiền mặt (tóm tắt số khối, số tiền) và thao tác thu tiền mặt sẵn có. */
   cashBody: ReactNode;
   onConfirmCash: () => void;
@@ -44,18 +46,27 @@ type Props = {
   onPaid: () => void;
 };
 
+/** Buổi đánh dấu được (chưa thu, đã tới giờ ⇒ BE cho thao tác "uncollectible") và buổi chưa tới giờ. */
+function badCount(items: Item[]) {
+  const unpaid = items.filter((i) => i.payment.payment_status === "unpaid");
+  const ready = unpaid.filter((i) => i.actions.includes("uncollectible"));
+  return { count: ready.length, amount: ready.reduce((n, i) => n + i.payment.amount, 0), later: unpaid.length - ready.length };
+}
+
 type Qr =
   | { state: "loading" }
   | { state: "ready"; data: CollectQr; timedOut: boolean }
   | { state: "unavailable"; message: string }
   | { state: "error"; message: string };
 
-export function CollectQrDialog({ orderCode, item, cashBody, onConfirmCash, busy, banner, onClose, onBack, onPaid }: Props) {
+export function CollectQrDialog({ orderCode, item, orderItems, cashBody, onConfirmCash, busy, banner, onClose, onBack, onPaid }: Props) {
   const itemCode = item?.code;
   const label = itemCode ? "Thu tiền" : "Thu cả đơn";
   const [mode, setMode] = useState<"qr" | "cash" | "bad">("qr");
-  // Buổi đánh dấu được (chưa thu, đã tới giờ ⇒ BE cho thao tác "uncollectible") và buổi chưa tới giờ; null = đang tải / lỗi
-  const [bad, setBad] = useState<{ count: number; amount: number; later: number } | null>(null);
+  // Các khối của đơn: của nơi gọi, không có thì tự tải; null = đang tải / lỗi
+  const [loadedItems, setLoadedItems] = useState<Item[] | null>(null);
+  const allItems = orderItems ?? loadedItems;
+  const bad = allItems ? badCount(allItems) : null;
   const [reason, setReason] = useState("");
   const [badBusy, setBadBusy] = useState(false);
   const [badError, setBadError] = useState("");
@@ -118,19 +129,17 @@ export function CollectQrDialog({ orderCode, item, cashBody, onConfirmCash, busy
   }, [check]);
 
   // Các buổi của đơn: đếm buổi đánh dấu Không thu được được (T-064)
+  const needItems = !itemCode && !orderItems; // thu một buổi: nơi gọi tự quyết nút Không thu được
   useEffect(() => {
-    if (itemCode) return; // thu một buổi: nơi gọi tự quyết nút Không thu được
+    if (!needItems) return;
     let live = true;
     void getOrderItems(orderCode).then((res) => {
-      if (!live || !res.ok) return;
-      const unpaid = res.data.filter((i) => i.payment.payment_status === "unpaid");
-      const ready = unpaid.filter((i) => i.actions.includes("uncollectible"));
-      setBad({ count: ready.length, amount: ready.reduce((n, i) => n + i.payment.amount, 0), later: unpaid.length - ready.length });
+      if (live && res.ok) setLoadedItems(res.data);
     });
     return () => {
       live = false;
     };
-  }, [orderCode, itemCode]);
+  }, [orderCode, needItems]);
 
   async function markUncollectible() {
     if (badBusy) return;

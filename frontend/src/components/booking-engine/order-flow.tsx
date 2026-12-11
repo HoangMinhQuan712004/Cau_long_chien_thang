@@ -7,7 +7,7 @@ import { toast } from "@/lib/feedback";
 import { formatDayMonthYear, formatTime, formatVnd, hhmm } from "@/lib/format";
 import { authFailure } from "./booking-dialogs";
 import { CollectQrDialog } from "./collect-qr";
-import { getItem, getOrderCancelPreview, searchCode, sendCancelOrder, sendCollectOrder } from "./requests";
+import { getOrderCancelPreview, getOrderItems, sendCancelOrder, sendCollectOrder } from "./requests";
 import type { CancelPreview, CancelResult, CancelSkipReason, Item, OrderCollect } from "./types";
 import { btnCls, btnDangerCls, btnDangerOutlineCls, btnPrimaryCls, ErrorBanner, resourceLabels, StatusBadge, SummaryBox, textareaCls } from "./ui";
 
@@ -32,13 +32,9 @@ export function OrderFlow({ orderCode, onClose, onChanged, onOpenItem, startCanc
   const [banner, setBanner] = useState("");
 
   const load = useCallback(async () => {
-    const found = await searchCode(orderCode);
-    if (!found.ok) return setError(errorText(found.error));
-    const codes = found.data.codes?.length ? found.data.codes : [found.data.code];
-    const all = await Promise.all(codes.map((c) => getItem(c)));
-    const failed = all.find((r) => !r.ok);
-    if (failed && !failed.ok) return setError(errorText(failed.error));
-    setItems(all.flatMap((r) => (r.ok ? [r.data] : [])));
+    const res = await getOrderItems(orderCode);
+    if (!res.ok) return setError(errorText(res.error));
+    setItems(res.data);
     setError("");
   }, [orderCode]);
 
@@ -129,6 +125,7 @@ export function OrderFlow({ orderCode, onClose, onChanged, onOpenItem, startCanc
     return (
       <CollectQrDialog
         orderCode={orderCode}
+        orderItems={items}
         busy={busy}
         banner={banner}
         onClose={onClose}
