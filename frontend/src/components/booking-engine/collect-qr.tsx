@@ -65,10 +65,13 @@ export function CollectQrDialog({ orderCode, item, cashBody, onConfirmCash, busy
   // T-072: mốc lúc mở popup, gửi kèm mỗi lần hỏi; "Tạo lại mã QR" giữ nguyên mốc đầu để tiền về lúc QR cũ hết hạn vẫn được tính
   const since = useRef("");
   const done = useRef(false);
+  // Nơi gọi truyền hàm mới ở mỗi lần vẽ (màn lịch tự tải lại 30 giây): để trong ref, không làm `check` đổi theo
   const onPaidRef = useRef(onPaid);
+  const onCloseRef = useRef(onClose);
   useEffect(() => {
     onPaidRef.current = onPaid;
-  }, [onPaid]);
+    onCloseRef.current = onClose;
+  }, [onPaid, onClose]);
 
   const finish = useCallback((data: CollectQr) => {
     if (done.current) return;
@@ -96,15 +99,15 @@ export function CollectQrDialog({ orderCode, item, cashBody, onConfirmCash, busy
         return;
       }
       const e = res.error;
-      if (authFailure(e)) return onClose();
+      if (authFailure(e)) return onCloseRef.current();
       if (e.code === "E-PAY-9") return setQr({ state: "unavailable", message: errorText(e) });
       // Đã xong ở máy khác trả 200 status "closed" (trên); 404 E-BOOK-3 và lỗi khác: nhánh lỗi chung
       if (!silent) setQr({ state: "error", message: errorText(e) });
     },
-    [orderCode, itemCode, finish, onClose],
+    [orderCode, itemCode, finish],
   );
 
-  // Lần đầu mở
+  // Lúc mở (hoặc đổi đơn / buổi): đặt mốc giờ và đồng hồ 5 phút MỘT lần
   useEffect(() => {
     startedAt.current = Date.now();
     since.current = new Date().toISOString();
