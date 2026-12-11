@@ -8,9 +8,9 @@ import { Modal } from "@/components/ui/modal";
 import { type ApiError, write } from "@/lib/api/write";
 import { toast } from "@/lib/feedback";
 import { formatLongDate } from "@/lib/format";
-import { clearPending as forgetCheckout } from "./pending-checkout";
-import { clearPending, payHref, pendingFromApi, type PendingCheckout, type PendingOrder, readPending, savePending, secondsLeft } from "./pending-store";
-import { sendCancelCheckout } from "./requests";
+import { clearPending } from "./pending-checkout";
+import { payHref, pendingFromApi, type PendingCheckout, type PendingOrder, readPending, savePending, secondsLeft } from "./pending-store";
+import { getCheckout, sendCancelCheckout } from "./requests";
 
 // Hộp thoại của luồng đơn chờ thanh toán: xác nhận hủy giữ chỗ, chặn đặt đơn mới khi còn đơn chờ.
 
@@ -87,8 +87,7 @@ export function CancelHoldDialog({ order, open, onClose, onCancelled }: { order:
       setError(res.error.message);
       return;
     }
-    clearPending(order.token);
-    forgetCheckout(order.member, order.token); // banner "đang chờ thanh toán" (T-075) tắt ngay
+    clearPending(order.member, order.token); // banner "đang chờ thanh toán" (T-075) cũng tắt ngay
     toast("Đã hủy giữ chỗ");
     window.dispatchEvent(new Event(HOLD_CANCELLED_EVENT));
     onCancelled();
@@ -130,9 +129,9 @@ function PendingBlockDialog({ order, onClose }: { order: PendingOrder; onClose: 
   // Đồng hồ về 0 khi hộp đang mở ⇒ đơn cũ hết giữ chỗ: tự đóng (đang hỏi hủy thì vẫn đóng, không còn gì để hủy)
   useEffect(() => {
     if (left > 0) return;
-    clearPending(order.token);
+    clearPending(order.member, order.token);
     onClose();
-  }, [left, order.token, onClose]);
+  }, [left, order.member, order.token, onClose]);
   const mm = String(Math.floor(left / 60)).padStart(2, "0");
   const ss = String(left % 60).padStart(2, "0");
   return (
@@ -175,12 +174,17 @@ export function usePendingGate(member: boolean) {
   const [stale, setStale] = useState(false);
   const close = useCallback(() => setOrder(null), []);
 
-  function check(): boolean {
+  async function check(): Promise<boolean> {
     const p = readPending();
     if (!p) return false;
-    // Quá hạn theo giờ server ⇒ coi như không có, quên luôn
-    if (p.expired || secondsLeft(p) === 0) {
-      clearPending(p.token);
+    // Quá hạn theo giờ server, hoặc server báo đã trả / hết hạn / hủy / không còn ⇒ quên luôn, không chặn
+    let gone = p.expired || secondsLeft(p) === 0;
+    if (!gone) {
+      const res = await getCheckout(p.token);
+      gone = res.ok ? res.data.status !== "pending" : res.error.status === 404 || res.error.code === "E-WEB-6";
+    }
+    if (gone) {
+      clearPending(p.member, p.token);
       return false;
     }
     setOrder(p);
@@ -192,7 +196,7 @@ export function usePendingGate(member: boolean) {
     const p = pendingFromApi(e.extra.pending as PendingCheckout, member);
     if (!p) return false;
     if (secondsLeft(p) === 0) {
-      clearPending(p.token);
+      clearPending(p.member, p.token);
       setStale(true);
       return true;
     }

@@ -90,6 +90,7 @@ function useMemberPendingSync(enabled: boolean, cur: PendingCheckout | null) {
       if (res.ok) {
         const d = res.data;
         if (d?.pay_token && d.pay_token !== curToken) {
+          clearPending(true); // lượt cũ trên máy là của hội viên khác / đã xong
           const hhmm = (t: string) => t.slice(0, 5);
           savePending({
             token: d.pay_token,
@@ -100,7 +101,7 @@ function useMemberPendingSync(enabled: boolean, cur: PendingCheckout | null) {
             server_now: d.server_now,
             label: `${d.kind === "ticket" ? `Vé ${d.title}` : d.title} · ${hhmm(d.start_time)}–${hhmm(d.end_time)}`,
           });
-        } else if (!d && curToken) clearPending(true, curToken);
+        } else if (!d) clearPending(true);
       }
       if (document.visibilityState === "visible") timer = setTimeout(run, POLL_MS);
     };

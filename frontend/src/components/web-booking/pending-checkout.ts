@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useSyncExternalStore } from "react";
+import { dropPending } from "./pending-store";
 
 // T-075: "lượt đang chờ thanh toán" của trình duyệt này (localStorage, sống qua đóng tab).
 // Token đã nằm sẵn trên URL trang thanh toán ⇒ lưu ở đây không lộ thêm gì. Mỗi khu một lượt (khách / hội viên tách riêng,
@@ -110,8 +111,12 @@ export function rememberCreated(c: CreatedLike, member: boolean) {
   });
 }
 
-/** Xóa lượt của khu này; `token` có ⇒ chỉ xóa khi đúng lượt đó (không xóa nhầm lượt mới hơn của tab khác). */
+/**
+ * Quên lượt chờ của khu này ở CẢ HAI kho (kho này + pending-store: hộp "Bạn còn đơn chưa thanh toán"); `token` có ⇒ chỉ xóa
+ * khi đúng lượt đó (không xóa nhầm lượt mới hơn của tab khác). Mọi nơi quên lượt chờ đều gọi hàm này.
+ */
 export function clearPending(member: boolean, token?: string) {
+  dropPending((order) => (token ? order.token === token : order.member === member));
   try {
     if (token) {
       const cur = parse(readRaw(member));

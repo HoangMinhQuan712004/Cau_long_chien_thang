@@ -6,9 +6,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { formatLongDate, formatVnd } from "@/lib/format";
 import { LeaveGuard } from "./leave-guard";
 import { BankBox, CopyButton, mmss, useCountdown } from "./pay-parts";
-import { clearPending as forgetCheckout, rememberCreated } from "./pending-checkout";
+import { clearPending, rememberCreated } from "./pending-checkout";
 import { CancelHoldDialog } from "./pending-dialogs";
-import { clearPending, pendingFromCheckout, savePending } from "./pending-store";
+import { pendingFromCheckout, savePending } from "./pending-store";
 import { getCheckout } from "./requests";
 import { checkoutSeedKey, readJson, removeKey } from "./session-store";
 import { RoomLinks } from "./room-links";
@@ -50,16 +50,14 @@ export function PaymentScreen({ token, hotline, member = false }: { token: strin
         // Nhớ đơn chờ cho thanh nhắc / chặn đơn mới (pending-store) + ô "Chờ bạn thanh toán" (T-075); xong (trả / hết hạn / hủy) thì quên
         const pending = pendingFromCheckout(res.data, token, member);
         if (pending) savePending(pending);
-        else clearPending(token);
         if (res.data.status === "pending") rememberCreated({ ...res.data, token }, member);
-        else forgetCheckout(member, token);
+        else clearPending(member, token);
         if (res.data.status === "pending") next(); // còn chờ tiền → hỏi tiếp; paid/expired là kết quả cuối → dừng
         return;
       }
       if (res.error.status === 404 || res.error.code === "E-WEB-6") {
-        forgetCheckout(member, token);
+        clearPending(member, token);
         setNotFound(true);
-        clearPending(token);
         return;
       }
       // Chỉ lỗi thật (mạng / 5xx) mới báo mất kết nối, rồi thử lại.
