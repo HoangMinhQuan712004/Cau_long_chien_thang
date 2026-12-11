@@ -165,7 +165,15 @@ export function OrderFlow({ orderCode, onClose, onChanged, onOpenItem, startCanc
             Đóng
           </button>
           {canCollectAll ? (
-            <button type="button" onClick={() => setConfirming(true)} className={btnPrimaryCls}>
+            <button
+              type="button"
+              onClick={() => {
+                setConfirming(true);
+                // Hộp Đơn có thể mở đã lâu: lấy lại các khối (chạy nền) để số buổi "Không thu được" khớp lúc này
+                void getOrderItems(orderCode).then((res) => res.ok && setItems(res.data));
+              }}
+              className={btnPrimaryCls}
+            >
               Thu cả đơn
             </button>
           ) : null}
