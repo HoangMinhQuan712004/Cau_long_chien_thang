@@ -65,6 +65,8 @@ export function CollectQrDialog({ orderCode, item, cashBody, onConfirmCash, busy
   // T-072: mốc lúc mở popup, gửi kèm mỗi lần hỏi; "Tạo lại mã QR" giữ nguyên mốc đầu để tiền về lúc QR cũ hết hạn vẫn được tính
   const since = useRef("");
   const done = useRef(false);
+  // Số tiền QR lần hỏi gần nhất còn chưa thu: lúc tiền đã về API trả `amount = 0`
+  const lastAmount = useRef(0);
   // Nơi gọi truyền hàm mới ở mỗi lần vẽ (màn lịch tự tải lại 30 giây): để trong ref, không làm `check` đổi theo
   const onPaidRef = useRef(onPaid);
   const onCloseRef = useRef(onClose);
@@ -76,7 +78,7 @@ export function CollectQrDialog({ orderCode, item, cashBody, onConfirmCash, busy
   const finish = useCallback((data: CollectQr) => {
     if (done.current) return;
     done.current = true;
-    toast("Đã nhận tiền chuyển khoản", `${data.order_code} · ${formatVnd(data.amount)}`);
+    toast("Đã nhận tiền chuyển khoản", lastAmount.current ? `${data.order_code} · ${formatVnd(lastAmount.current)}` : data.order_code);
     onPaidRef.current();
   }, []);
 
@@ -88,6 +90,7 @@ export function CollectQrDialog({ orderCode, item, cashBody, onConfirmCash, busy
       if (res.ok) {
         // Có tiền QR từ lúc mở popup ⇒ "Đã nhận tiền", ưu tiên hơn status (đơn có khối Không thu được vẫn trả "closed")
         if (res.data.qr_paid) return finish(res.data);
+        lastAmount.current = res.data.amount;
         if (res.data.status === "paid" || res.data.status === "closed") {
           // Không có tiền QR mà đơn / buổi đã xong: máy khác thu tiền mặt / hủy / đánh dấu Không thu được, không báo nhận tiền
           done.current = true;
