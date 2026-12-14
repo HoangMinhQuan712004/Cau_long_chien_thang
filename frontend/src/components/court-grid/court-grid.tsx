@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { useDragScroll } from "@/hooks/use-drag-scroll";
+import { useFromHtml } from "@/hooks/use-from-html";
 import { cn } from "@/lib/cn";
 import { formatVnd, vnMinutes } from "@/lib/format";
 
@@ -96,6 +97,23 @@ type Props = {
 };
 
 /**
+ * Lưới nằm sẵn trong HTML (server dựng): đặt đúng vị trí cuộn ngay lúc lưới hiện, không đợi JS của trang rồi mới nhảy ngang.
+ * Cùng phép tính với effect cuộn trong `CourtGrid` (giờ Việt Nam hiện tại − 1). Đoạn lưới về theo luồng, ban đầu còn ẩn
+ * (bề rộng 0) ⇒ ResizeObserver chạy lúc nó có bề rộng, trước khi vẽ.
+ */
+const PLACE_SCRIPT = `(function(){
+var s=document.currentScript,e=s&&s.parentElement;
+if(!e||!window.ResizeObserver)return;
+new ResizeObserver(function(_,o){
+if(!e.clientWidth)return;
+o.disconnect();
+var c=e.querySelectorAll("[data-col]"),a=c[0],h=new Date(Date.now()+252e5).getUTCHours()-1;
+var t=a&&e.querySelector('[data-col="'+Math.max(+a.dataset.col,h)+'"]');
+if(t)e.scrollLeft=t.offsetLeft-a.offsetLeft-t.firstElementChild.offsetWidth/2-4;
+}).observe(e);
+})()`;
+
+/**
  * Mốc trên thước giờ: vạch nhỏ nằm đúng ranh giới giờ (mép trái phần tử cha), nhãn căn giữa vạch.
  * Mốc đầu căn trái, mốc cuối căn phải theo vạch ⇒ nhãn không chui vào cột Sân, không thò khỏi mép khung, với mọi độ dài nhãn.
  */
@@ -131,10 +149,18 @@ export function CourtGrid({
   const gridRef = useRef<HTMLDivElement>(null);
   const { ref: scrollRef, isScrollable, isDragging } = useDragScroll<HTMLDivElement>({ axis: "both", inertia: true });
 
+  // Lưới có sẵn trong HTML đã tự đặt vị trí cuộn (PLACE_SCRIPT): lần đầu không cuộn nữa, khách có thể vừa tự kéo
+  const fromHtml = useFromHtml();
+  const placed = useRef(fromHtml);
+
   // Cuộn tới giờ cần xem khi đổi ngày (admin: giờ hiện tại - 2 giờ)
   useEffect(() => {
     const sc = scrollRef.current;
     if (!sc) return;
+    if (placed.current) {
+      placed.current = false;
+      return;
+    }
     const target = scrollToNow ? Math.floor(vnMinutes(new Date().toISOString()) / 60) - 1 : scrollToHour;
     const el = target == null ? null : sc.querySelector<HTMLElement>(`[data-col="${Math.max(first, target)}"]`);
     const start = sc.querySelector<HTMLElement>(`[data-col="${first}"]`);
@@ -199,6 +225,7 @@ export function CourtGrid({
       )}
       aria-busy={busy}
     >
+      {fromHtml && scrollToNow ? <script dangerouslySetInnerHTML={{ __html: PLACE_SCRIPT }} /> : null}
       <div ref={gridRef} role="group" aria-label={label} style={gridStyle} className={`relative min-w-max ${vars}`}>
         <div className={`sticky top-0 z-(--z-grid) flex ${headH} border-b border-border/60 bg-surface font-medium text-muted ${roomy ? "text-xs" : "text-[11px] sm:text-xs"}`}>
           <div className={`sticky left-0 z-40 flex w-(--c0) shrink-0 items-center bg-surface ${roomy ? "px-2 sm:px-3" : "pl-2 font-semibold"}`}>

@@ -157,7 +157,7 @@ async def collect_order(
     Khối đã thu / Không thu được giữ nguyên. Không còn khối nào chưa thu -> 409 ``E-BOOK-4``.
     """
     from app.modules.booking_engine import ledger
-    from app.modules.booking_engine.booking_service import booking_item, normalize_code
+    from app.modules.booking_engine.booking_service import booking_items, normalize_code
     from app.modules.booking_engine.payment_service import cash_only, mark_paid
 
     cash_only(data)
@@ -196,15 +196,13 @@ async def collect_order(
         ),
     )
     await session.flush()
-    items = []
     for b in blocks:
         await session.refresh(b)
-        items.append(await booking_item(session, ctx, b))
     return OrderCollectOut(
         order_code=order.code,
         collected=[b.code for b in unpaid],
         amount=sum(b.amount for b in unpaid),
-        bookings=items,
+        bookings=await booking_items(session, ctx, blocks),
     )
 
 
@@ -219,7 +217,7 @@ async def uncollectible_order(
     theo quy tắc từng khối (BR-015: chỉ đơn quầy, khung không trống lại). Khối chưa tới giờ giữ
     nguyên. Khóa dòng, một transaction; mỗi khối một dòng nhật ký ``payment.uncollectible``.
     """
-    from app.modules.booking_engine.booking_service import booking_item, normalize_code
+    from app.modules.booking_engine.booking_service import booking_items, normalize_code
     from app.modules.booking_engine.payment_service import REASON_MAX, apply_uncollectible
 
     reason = data.reason.strip()
@@ -248,15 +246,13 @@ async def uncollectible_order(
     for b in started:
         apply_uncollectible(session, ctx, tenant_id, actor, b, reason)
     await session.flush()
-    items = []
     for b in blocks:
         await session.refresh(b)
-        items.append(await booking_item(session, ctx, b))
     return OrderUncollectibleOut(
         order_code=order.code,
         marked=[b.code for b in started],
         remaining_unpaid=[b.code for b in unpaid if b.start_at > ctx.now],
-        bookings=items,
+        bookings=await booking_items(session, ctx, blocks),
     )
 
 

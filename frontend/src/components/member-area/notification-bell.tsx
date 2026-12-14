@@ -1,37 +1,20 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { roomsApi } from "@/components/play-rooms/requests";
 import type { NotificationItem } from "@/components/play-rooms/types";
-import { usePolling } from "@/hooks/use-polling";
 import { cn } from "@/lib/cn";
 import { formatDate, formatTime } from "@/lib/format";
 import { useMember } from "./member-shell";
+import { useNotifications } from "./notifications";
 
 /** Chuông thông báo trong web (T-017 AC22): chấm số chưa đọc, danh sách, "Đã đọc hết", bấm một dòng → tới phòng. */
 export function NotificationBell({ onDark = false }: { onDark?: boolean }) {
   const { leave } = useMember();
   const router = useRouter();
-  const [items, setItems] = useState<NotificationItem[]>([]);
-  const [unread, setUnread] = useState(0);
+  const { items, unread, reload } = useNotifications();
   const [open, setOpen] = useState(false);
-
-  const apply = useCallback((res: Awaited<ReturnType<typeof roomsApi.listNotifications>>) => {
-    if (!res.ok) return;
-    setItems(res.data.items);
-    setUnread(res.data.unread_count);
-  }, []);
-  const load = useCallback(async () => apply(await roomsApi.listNotifications()), [apply]);
-
-  useEffect(() => {
-    let cancelled = false;
-    void roomsApi.listNotifications().then((res) => !cancelled && apply(res));
-    return () => {
-      cancelled = true;
-    };
-  }, [apply]);
-  usePolling(() => void load(), 15000);
 
   // Mục "Thông báo" trong sheet Tài khoản (điện thoại) mở danh sách ở chuông trên app bar
   useEffect(() => {
@@ -42,14 +25,14 @@ export function NotificationBell({ onDark = false }: { onDark?: boolean }) {
 
   async function readAll() {
     await roomsApi.readAll();
-    await load();
+    await reload();
   }
 
   async function openItem(n: NotificationItem) {
     setOpen(false);
     if (!n.read) await roomsApi.readOne(n.id);
     if (n.link) leave(() => router.push(n.link as string));
-    void load();
+    void reload();
   }
 
   return (

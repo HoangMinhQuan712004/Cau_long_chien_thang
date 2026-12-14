@@ -12,7 +12,7 @@ import { cn } from "@/lib/cn";
 import { formatDayMonth, formatLongDate } from "@/lib/format";
 import { toast } from "@/lib/feedback";
 import { usePolling } from "@/hooks/use-polling";
-import { useLiveRooms } from "@/lib/live-rooms";
+import { useLiveRoomsGrouped } from "@/lib/live-rooms";
 import { api } from "@/lib/api/client";
 import { EventCard, type EventCardData } from "./event-card";
 import { roomsApi } from "./requests";
@@ -92,9 +92,9 @@ export function RoomsScreen() {
       cancelled = true;
     };
   }, [apply]);
-  // Phòng nào đổi (Host duyệt mình, có người vào...) ⇒ server báo ngay qua websocket, tải lại tức thì.
+  // Phòng mình đang chờ duyệt đổi ⇒ tải lại ngay (websocket) để vào phòng liền; phòng khác đổi ⇒ gộp tin vài giây.
   // Mất kết nối: đang chờ Host duyệt thì hỏi 1,5 s/lần (40 lần/phút, dưới hạn 120/phút của mỗi hội viên).
-  const live = useLiveRooms(() => void load());
+  const live = useLiveRoomsGrouped(() => void load(), (roomId) => pendingIds.current.has(roomId));
   const waitingApproval = Boolean(data?.items.some((r) => r.my_join_pending));
   usePolling(() => void load(), live ? 30_000 : waitingApproval ? 1500 : 5000);
 

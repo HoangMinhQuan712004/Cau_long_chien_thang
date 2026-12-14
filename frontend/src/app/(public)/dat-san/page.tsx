@@ -10,7 +10,7 @@ import { WebBookingFlow } from "@/components/web-booking/booking-flow";
 import { BOOKING_BANNER_SLOT } from "@/components/web-booking/types";
 import { getDictionary } from "@/i18n/dictionaries";
 import { todayVn } from "@/lib/format";
-import { getBranding, getCurrentUser } from "@/lib/api/server";
+import { getBranding, getCurrentUser, getInitialCalendar } from "@/lib/api/server";
 import { memberHome } from "@/lib/safe-next";
 import { siteDescription } from "@/lib/site";
 
@@ -85,8 +85,8 @@ async function FlowLoader({ searchParams }: Pick<PageProps<"/dat-san">, "searchP
   const initialEvent = typeof sp.event === "string" && /^BK-\d{8}-\d{3}$/.test(sp.event) ? sp.event : null;
   // Không cho mở ngày đã qua (kể cả qua liên kết cũ / lưu trong tab).
   const initialDate = wanted < today ? today : wanted;
-  const [{ phoneVerify }, venue] = await Promise.all([getDictionary(), getBranding()]);
+  const [{ phoneVerify }, venue, calendar] = await Promise.all([getDictionary(), getBranding(), getInitialCalendar(initialDate)]);
   // `r` (màn QR quay về sau khi hủy / đặt lại) đổi ⇒ dựng lại màn từ đầu, không giữ màn "Xác nhận đặt sân" cũ trong bộ nhớ
   const reset = typeof sp.r === "string" ? sp.r : undefined;
-  return <WebBookingFlow key={reset} initialDate={initialDate} today={today} venue={venue} texts={phoneVerify} initialEvent={initialEvent} />;
+  return <WebBookingFlow key={reset} initialDate={initialDate} initialCalendar={calendar} today={today} venue={venue} texts={phoneVerify} initialEvent={initialEvent} />;
 }

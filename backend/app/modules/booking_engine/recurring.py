@@ -25,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.audit import audit, audit_detail
 from app.core.errors import AppError
 from app.modules.booking_engine.audit_fields import customer_text_masked, new_values, vnd
-from app.modules.booking_engine.booking_service import booking_item
+from app.modules.booking_engine.booking_service import booking_items
 from app.modules.booking_engine.codes import next_code
 from app.modules.booking_engine.common import (
     EXCLUSION_VIOLATION,
@@ -486,13 +486,11 @@ async def create(
     for booking in created:
         await emit_created(session, tenant_id, order, booking)  # mỗi buổi tự có phòng (T-017)
     await session.flush()
-    items_out = []
     for booking in created:
         await session.refresh(booking)
-        items_out.append(await booking_item(session, ctx, booking))
     return RecurringCreated(
         order_code=order_code,
-        bookings=items_out,
+        bookings=await booking_items(session, ctx, created),
         original_amount=summary.original_amount,
         discount_pct=data.discount_pct,
         discount_amount=summary.discount_amount,

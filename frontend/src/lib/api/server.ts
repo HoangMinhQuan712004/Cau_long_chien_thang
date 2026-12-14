@@ -6,6 +6,7 @@ import { cache } from "react";
 import { SITE_DEFAULTS } from "@/lib/site";
 import createClient from "openapi-fetch";
 import type { MemberMe } from "@/components/member-area/types";
+import type { WebCalendar } from "@/components/web-booking/types";
 import type { components, paths } from "./schema";
 
 // OpenAPI sinh `bands` dạng tuple [string, string][] nhưng response thật được kiểu hóa là string[][] – khai báo lại cho khớp.
@@ -180,6 +181,24 @@ export async function authedGetJson<T>(
     return { ok: true, data: (await res.json()) as T };
   } catch {
     return { ok: false, status: 0 };
+  }
+}
+
+/** Chờ lịch sân tối đa bấy nhiêu ms; quá thì trang hiện như cũ và trình duyệt tự tải lịch. */
+const CALENDAR_WAIT_MS = 800;
+
+/**
+ * Lịch sân của ngày mở trang, lấy sẵn ở server để lưới có ngay trong HTML. Không cache (lịch đổi từng phút; lịch hội viên
+ * là của riêng từng người). Lỗi / chậm ⇒ null: trang vẫn hiện, trình duyệt tự tải lịch như cũ.
+ */
+export async function getInitialCalendar(date: string, member = false): Promise<WebCalendar | null> {
+  const requestHeaders = await visitorHeaders();
+  const path = member ? "/api/v1/member-area/booking-calendar" : "/api/v1/web/booking/calendar";
+  try {
+    const res = await fetch(`${BACKEND_URL}${path}?date=${date}`, { headers: requestHeaders, cache: "no-store", signal: AbortSignal.timeout(CALENDAR_WAIT_MS) });
+    return res.ok ? ((await res.json()) as WebCalendar) : null;
+  } catch {
+    return null;
   }
 }
 

@@ -22,7 +22,7 @@ from app.core.db import SessionLocal
 from app.modules.auth.models import RolePermission, User
 from app.modules.booking_engine import common
 from app.modules.booking_engine.api import expire_holds
-from app.modules.booking_engine.models import Booking, EventSession, Ticket
+from app.modules.booking_engine.models import Booking, Checkout, EventSession, Ticket
 from app.modules.member_area import handlers as member_area
 from app.modules.member_inbox.models import MemberNotification
 from app.modules.web_push import messages
@@ -569,9 +569,22 @@ async def test_ac8_ac9_ticket_reminder_once_and_cancelled_or_guest_tickets_are_s
     assert_no_identity(PUSH.sent, hv.phone, "QA Hội Viên Nhắc Vé", "QA Khách Vé Lẻ")
 
 
+async def close_leftover_checkouts() -> None:
+    """Đóng mọi lượt chờ thanh toán test khác để lại: ``expire_holds`` toàn cục không đụng phải chúng."""
+    past = func.now() - timedelta(minutes=10)
+    async with SessionLocal() as s:
+        await s.execute(
+            update(Checkout).where(Checkout.status == "pending").values(expires_at=past)
+        )
+        await expire_holds(s)
+        await s.commit()
+    await flush()
+
+
 async def test_ac19_partial_payment_turning_refund_needed_on_expiry_pushes_money_review_once(
     admin, staff, anon
 ):
+    await close_leftover_checkouts()
     admin_ep, staff_ep = await device(admin), await device(staff)
     court = await new_court(admin)
     co = (

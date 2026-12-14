@@ -123,10 +123,10 @@ export function RecurringDialog({ calendar, today, onClose, onChanged, onOpenOrd
     base.length > 0 && effective.length === 0 ? "Đã bỏ hết các buổi" : "";
   const customerError = Object.keys(cErr).length > 0 ? "Chọn khách (hội viên hoặc hồ sơ tạm)" : "";
 
-  // Xem trước: khách không bắt buộc (có thì gửi kèm); đặt: cần đủ khách
+  // Xem trước không gửi khách (giá không theo khách): đổi khách không phải hỏi lại; đặt: cần đủ khách
   const previewBody: RecurringPreviewBody | null = scheduleError
     ? null
-    : { resource_code: resource, weekdays: [...weekdays].sort(), start_hour: startHour, end_hour: endHour, date_from: dateFrom, date_to: dateTo, discount_pct: pctNum, sessions: effective, customer: customerPayload(customer) ?? undefined };
+    : { resource_code: resource, weekdays: [...weekdays].sort(), start_hour: startHour, end_hour: endHour, date_from: dateFrom, date_to: dateTo, discount_pct: pctNum, sessions: effective };
   const payload: RecurringBody | null = (() => {
     const c = customerPayload(customer);
     if (!c || customerError || !previewBody) return null;
@@ -158,7 +158,7 @@ export function RecurringDialog({ calendar, today, onClose, onChanged, onOpenOrd
     };
   }, [key, tick]);
 
-  /** Kiểm một buổi đang sửa: xem trước đúng buổi đó với cùng khách và % giảm, chưa áp vào đơn. */
+  /** Kiểm một buổi đang sửa: xem trước đúng buổi đó với cùng % giảm, chưa áp vào đơn. */
   const checkSession = useCallback(
     async (session: RecurringSessionIn, signal: AbortSignal) => {
       const res = await getRecurringPreview({ ...(JSON.parse(key) as RecurringPreviewBody), sessions: [session] }, signal);

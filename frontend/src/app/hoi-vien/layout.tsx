@@ -29,13 +29,13 @@ async function Gate({ children }: { children: React.ReactNode }) {
   // Phiên Admin/nhân viên không vào khu hội viên
   if ((await cookies()).has("admin_session")) redirect("/admin");
 
+  // Hai lời gọi độc lập, chạy song song; vẫn xét tài khoản trước, hồ sơ sau
+  const [{ user, expired }, res] = await Promise.all([readCurrentUser(), getMemberMe()]);
   // Tài khoản do sân tạo còn mật khẩu ban đầu (= SĐT) ⇒ đổi mật khẩu trước khi vào khu hội viên
-  const { user, expired } = await readCurrentUser();
   if (expired) redirect("/quen-mat-khau");
   const path = safeNext((await headers()).get("x-pathname"), "/hoi-vien");
   if (user?.must_change_password) redirect(`/doi-mat-khau?next=${encodeURIComponent(path)}`);
 
-  const res = await getMemberMe();
   if (!res.ok) {
     if (res.status === 401) redirect(`/dang-nhap?next=${encodeURIComponent(path)}&ly-do=het-han`);
     if (res.code === "E-AUTH-25") redirect(`/doi-mat-khau?next=${encodeURIComponent(path)}`);
