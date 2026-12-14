@@ -130,7 +130,7 @@ export function VideoScreen() {
             </div>
           ) : (
             <div className="grid gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
-              <RecordPlayer key={selected.id} video={selected.video} speed={selected.speed_kmh} name={selected.display_name} />
+              <RecordPlayer key={selected.id} video={selected.video} speed={selected.speed_kmh} name={selected.display_name} info={<RecordCard item={selected} />} />
               <RecordCard item={selected} />
             </div>
           )}
