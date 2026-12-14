@@ -220,8 +220,20 @@ export function RecordCard({ item }: { item: RecordBreakItem }) {
 /** Cột thông tin kín chiều cao bên phải video khi toàn màn hình (người dùng 14/12: video ~70%, thông tin ~30%):
  * phần trên vàng cao vừa nội dung (nhãn, km/h cỡ lớn, chênh lệch – người dùng 14/12: không để khoảng trống), phần dưới trắng (người phá kỷ lục, tỷ lệ thắng, Vợt / Sân / Thời điểm).
  * Cỡ chữ theo bề cao màn hình (vh) để vừa cả màn 768px lẫn 1080px. Cùng dữ liệu và quy tắc ẩn như RecordCard. */
-export function RecordPanel({ item }: { item: RecordBreakItem }) {
-  const label = labelOf(item);
+export function RecordPanel({
+  item,
+  label: labelText,
+  showDelta = true,
+  hint = "Esc hoặc nút ⛶ để thoát toàn màn hình",
+}: {
+  item: RecordBreakItem;
+  /** Thay nhãn "Kỷ lục hiện tại / Kỷ lục ngày …" (vd. "Kỷ lục mới" ở màn chúc mừng) */
+  label?: string;
+  /** false: ẩn dòng "+n km/h · phá kỷ lục …" (cú đập không phải lần phá kỷ lục chung) */
+  showDelta?: boolean;
+  hint?: string;
+}) {
+  const label = labelText ?? labelOf(item);
   const stats = item.play_stats;
   const speed = useCountUp(item.speed_kmh);
   return (
@@ -250,10 +262,12 @@ export function RecordPanel({ item }: { item: RecordBreakItem }) {
           </span>
           <span className="text-[clamp(1.5rem,3.7vh,2.5rem)] font-semibold text-muted">km/h</span>
         </p>
-        <p className="relative mt-[2vh] inline-flex max-w-full items-center gap-2 rounded-full border-[1.5px] border-cta bg-surface px-5 py-2 text-[clamp(0.875rem,1.85vh,1.25rem)] font-semibold text-accent-fg">
-          <TrendIcon />
-          <span className="truncate">{deltaOf(item)}</span>
-        </p>
+        {showDelta ? (
+          <p className="relative mt-[2vh] inline-flex max-w-full items-center gap-2 rounded-full border-[1.5px] border-cta bg-surface px-5 py-2 text-[clamp(0.875rem,1.85vh,1.25rem)] font-semibold text-accent-fg">
+            <TrendIcon />
+            <span className="truncate">{deltaOf(item)}</span>
+          </p>
+        ) : null}
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-[2vh] overflow-y-auto px-[clamp(1.25rem,1.7vw,2rem)] pt-[2.5vh] pb-[2vh]">
@@ -312,7 +326,7 @@ export function RecordPanel({ item }: { item: RecordBreakItem }) {
             </div>
           </div>
         </div>
-        <p className="text-center text-sm text-muted">Esc hoặc nút ⛶ để thoát toàn màn hình</p>
+        <p className="text-center text-sm text-muted">{hint}</p>
       </div>
     </section>
   );
