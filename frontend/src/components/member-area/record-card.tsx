@@ -79,16 +79,16 @@ function useCountUp(target: number, ms = 900): number {
 }
 
 /** Vòng tỷ lệ thắng mọi thời gian trong Lịch sử chơi: cung xanh = phần thắng, % ở giữa. */
-function WinRing({ rate }: { rate: number }) {
+function WinRing({ rate, className = "size-9", textClass = "text-[0.625rem]" }: { rate: number; className?: string; textClass?: string }) {
   const r = 22;
   const c = 2 * Math.PI * r;
   return (
-    <div role="meter" aria-label="Tỷ lệ thắng trong Lịch sử chơi" aria-valuemin={0} aria-valuemax={100} aria-valuenow={rate} className="relative grid size-9 shrink-0 place-items-center">
+    <div role="meter" aria-label="Tỷ lệ thắng trong Lịch sử chơi" aria-valuemin={0} aria-valuemax={100} aria-valuenow={rate} className={cn("relative grid shrink-0 place-items-center", className)}>
       <svg viewBox="0 0 56 56" className="absolute inset-0 size-full -rotate-90" aria-hidden>
         <circle cx="28" cy="28" r={r} fill="none" strokeWidth="5" className="stroke-border" />
         <circle cx="28" cy="28" r={r} fill="none" strokeWidth="5" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - rate / 100)} className="stroke-primary transition-[stroke-dashoffset] duration-500 motion-reduce:transition-none" />
       </svg>
-      <b className="relative text-[0.625rem] tabular-nums">{rate}%</b>
+      <b className={cn("relative tabular-nums", textClass)}>{rate}%</b>
     </div>
   );
 }
@@ -108,11 +108,15 @@ function InfoTile({ icon, label, gold = false, children }: { icon: React.ReactNo
 
 /** Thẻ "Kỷ lục hiện tại" / "Kỷ lục ngày dd/mm" bên cạnh trình phát. Máy tính: phần thân gọn, phần đầu vàng giãn ra
  * cho thẻ cao bằng video 16:9 (không cắt video); thẻ nhiều chữ hơn thì cao hơn video một chút. */
+const labelOf = (item: RecordBreakItem) => (item.is_current ? "Kỷ lục hiện tại" : `Kỷ lục ngày ${formatDayMonth(item.label_date)}`);
+const deltaOf = (item: RecordBreakItem) =>
+  item.is_baseline || item.delta_kmh === null ? "Mốc đầu" : `+${item.delta_kmh} km/h${item.previous_kmh !== null ? ` · phá kỷ lục ${item.previous_kmh} km/h` : ""}`;
+
 export function RecordCard({ item }: { item: RecordBreakItem }) {
-  const label = item.is_current ? "Kỷ lục hiện tại" : `Kỷ lục ngày ${formatDayMonth(item.label_date)}`;
+  const label = labelOf(item);
   const stats = item.play_stats;
   const speed = useCountUp(item.speed_kmh);
-  const delta = item.is_baseline || item.delta_kmh === null ? "Mốc đầu" : `+${item.delta_kmh} km/h${item.previous_kmh !== null ? ` · phá kỷ lục ${item.previous_kmh} km/h` : ""}`;
+  const delta = deltaOf(item);
   return (
     <section aria-label={label} className="flex h-full flex-col overflow-hidden rounded-2xl bg-surface text-foreground shadow-card ring-2 ring-cta/80">
       {/* Phần đầu: nền vàng chuyển sắc + vệt sáng chéo + sao lấp lánh, căn giữa */}
@@ -210,5 +214,116 @@ export function RecordCard({ item }: { item: RecordBreakItem }) {
         </div>
       </div>
     </section>
+  );
+}
+
+/** Cột thông tin kín chiều cao bên phải video khi toàn màn hình (người dùng 14/12: video ~70%, thông tin ~30%):
+ * nửa trên vàng (nhãn, km/h cỡ lớn, chênh lệch), nửa dưới trắng (người phá kỷ lục, tỷ lệ thắng, Vợt / Sân / Thời điểm).
+ * Cỡ chữ theo bề cao màn hình (vh) để vừa cả màn 768px lẫn 1080px. Cùng dữ liệu và quy tắc ẩn như RecordCard. */
+export function RecordPanel({ item }: { item: RecordBreakItem }) {
+  const label = labelOf(item);
+  const stats = item.play_stats;
+  const speed = useCountUp(item.speed_kmh);
+  return (
+    <section aria-label={label} className="flex h-full min-h-0 flex-col bg-surface text-foreground">
+      <div className="relative flex flex-[1_1_50%] flex-col items-center justify-center overflow-hidden bg-linear-to-br from-accent-soft to-[color-mix(in_srgb,var(--accent)_40%,white)] px-6 py-[4vh] text-center">
+        <span aria-hidden className="pointer-events-none absolute -inset-y-10 right-20 w-20 skew-x-[-20deg] bg-linear-to-b from-surface/60 via-surface/30 to-surface/10" />
+        <p className="relative inline-flex items-center gap-2 rounded-full bg-cta px-5 py-1.5 text-[clamp(0.875rem,1.9vh,1.3rem)] font-extrabold tracking-wide text-cta-fg uppercase shadow-sm">
+          <CrownIcon className="size-[1.2em]" />
+          {label}
+        </p>
+        <p className="relative mt-[2vh] flex items-baseline justify-center gap-3">
+          <span className="relative">
+            <GlintStar tone="gold" className="bottom-[0.15em] -left-8 size-7" delay={0} />
+            <GlintStar tone="dark" className="-top-3 left-1/3 size-3" delay={0.6} />
+            <GlintStar tone="gold" className="-top-2 -right-14 size-9" delay={0.9} />
+            <span aria-hidden className="bg-linear-to-b from-cta to-[color-mix(in_srgb,var(--accent)_55%,black)] bg-clip-text pb-1 font-serif text-[clamp(4.5rem,16vh,11rem)] leading-none font-black text-transparent tabular-nums drop-shadow-sm">
+              {speed}
+            </span>
+            <span
+              aria-hidden
+              className="absolute inset-0 animate-shine-text bg-[linear-gradient(110deg,transparent_36%,var(--surface)_50%,transparent_64%)] bg-size-[250%_100%] bg-clip-text pb-1 font-serif text-[clamp(4.5rem,16vh,11rem)] leading-none font-black text-transparent tabular-nums motion-reduce:hidden"
+            >
+              {speed}
+            </span>
+            <span className="sr-only">{item.speed_kmh}</span>
+          </span>
+          <span className="text-[clamp(1.5rem,3.7vh,2.5rem)] font-semibold text-muted">km/h</span>
+        </p>
+        <p className="relative mt-[2vh] inline-flex max-w-full items-center gap-2 rounded-full border-[1.5px] border-cta bg-surface px-5 py-2 text-[clamp(0.875rem,1.85vh,1.25rem)] font-semibold text-accent-fg">
+          <TrendIcon />
+          <span className="truncate">{deltaOf(item)}</span>
+        </p>
+      </div>
+
+      <div className="flex min-h-0 flex-[1_1_50%] flex-col justify-between gap-[2vh] overflow-y-auto px-[clamp(1.25rem,1.7vw,2rem)] py-[3vh]">
+        <div className="flex items-center gap-5">
+          <div className="relative shrink-0 pt-3">
+            {item.is_current ? <CrownIcon className="absolute top-0 left-6 z-10 size-9 -rotate-12 fill-cta text-cta-fg/60" /> : null}
+            <div className="rounded-full bg-cta p-1.5 shadow-card">
+              <Avatar url={item.avatar_url} name={item.display_name} size={88} />
+            </div>
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-[clamp(1.375rem,3.1vh,2.125rem)] leading-tight font-bold break-words">{item.display_name}</p>
+            {item.nickname || item.is_me ? (
+              <p className="mt-1 flex items-center gap-2 text-base">
+                {item.nickname ? <span className="truncate font-semibold text-accent-fg">“{item.nickname}”</span> : null}
+                {item.is_me ? <span className="shrink-0 rounded-full bg-primary-softer px-3 py-0.5 text-sm font-semibold text-primary">Bạn</span> : null}
+              </p>
+            ) : null}
+            <p className="mt-0.5 text-lg text-muted">{item.tier ? `Hội viên · Trình độ ${item.tier}` : "Hội viên"}</p>
+          </div>
+        </div>
+
+        {stats ? (
+          <div className="flex items-center gap-5 rounded-2xl bg-primary-softer px-5 py-[1.6vh]">
+            <WinRing rate={Math.round((stats.wins / stats.matches) * 100)} className="size-[clamp(3.5rem,7vh,4.75rem)]" textClass="text-base" />
+            <div className="min-w-0">
+              <p className="text-base text-muted">Tỷ lệ thắng trong Lịch sử chơi</p>
+              <p className="text-[clamp(1.25rem,2.4vh,1.6rem)] font-bold tabular-nums">
+                <span className="text-primary">{stats.wins} thắng</span> / {stats.matches} trận
+              </p>
+            </div>
+          </div>
+        ) : null}
+
+        <div className="grid grid-cols-2 gap-3">
+          {item.racket ? (
+            <div className="col-span-2">
+              <PanelTile icon={<RacketIcon size={18} />} label="Vợt phá kỷ lục" gold>
+                <span className="line-clamp-2" title={item.racket}>
+                  {item.racket}
+                </span>
+              </PanelTile>
+            </div>
+          ) : null}
+          {item.resource_name ? (
+            <PanelTile icon={<PinIcon />} label="Sân">
+              {item.resource_name}
+            </PanelTile>
+          ) : null}
+          <div className={item.resource_name ? undefined : "col-span-2"}>
+            <PanelTile icon={<CalendarIcon />} label="Thời điểm">
+              <span className="tabular-nums">{when(item.measured_at)}</span>
+            </PanelTile>
+          </div>
+        </div>
+        <p className="text-center text-sm text-muted">Esc hoặc nút ⛶ để thoát toàn màn hình</p>
+      </div>
+    </section>
+  );
+}
+
+/** Ô Vợt / Sân / Thời điểm cỡ lớn cho RecordPanel. */
+function PanelTile({ icon, label, gold = false, children }: { icon: React.ReactNode; label: string; gold?: boolean; children: React.ReactNode }) {
+  return (
+    <div className={cn("min-w-0 rounded-2xl px-5 py-[1.4vh]", gold ? "bg-accent-soft" : "bg-primary-softer")}>
+      <p className={cn("flex items-center gap-2 text-base", gold ? "font-semibold text-accent-fg" : "text-muted")}>
+        {icon}
+        {label}
+      </p>
+      <p className="mt-1 text-[clamp(1.125rem,2.3vh,1.6rem)] font-bold break-words">{children}</p>
+    </div>
   );
 }
