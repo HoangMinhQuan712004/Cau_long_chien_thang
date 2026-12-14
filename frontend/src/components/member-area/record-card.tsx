@@ -11,35 +11,76 @@ import { formatDayMonth, formatTime, vnDate, weekdayIndex } from "@/lib/format";
 // + số trận thắng / tổng số trận trong Lịch sử chơi, Vợt / Sân / Thời điểm. Quyền riêng tư do server quyết định (T-030): trường null thì ẩn cả mục.
 
 const WEEKDAY = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
-const when = (iso: string) => `${WEEKDAY[weekdayIndex(vnDate(iso))]} ${formatDayMonth(vnDate(iso))} · ${formatTime(iso)}`;
+const when = (iso: string) =>
+  `${WEEKDAY[weekdayIndex(vnDate(iso))]} ${formatDayMonth(vnDate(iso))} · ${formatTime(iso)}`;
 
 const PinIcon = () => (
-  <svg viewBox="0 0 24 24" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+  <svg
+    viewBox="0 0 24 24"
+    className="size-4 shrink-0"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    aria-hidden
+  >
     <path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21z" />
     <circle cx="12" cy="9.5" r="2.5" />
   </svg>
 );
 const CalendarIcon = () => (
-  <svg viewBox="0 0 24 24" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+  <svg
+    viewBox="0 0 24 24"
+    className="size-4 shrink-0"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    aria-hidden
+  >
     <rect x="3.5" y="5" width="17" height="15" rx="2" />
     <path d="M3.5 10h17M8 3v4M16 3v4" />
   </svg>
 );
 export const CrownIcon = ({ className }: { className?: string }) => (
-  <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden>
+  <svg
+    viewBox="0 0 24 24"
+    className={className}
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinejoin="round"
+    aria-hidden
+  >
     <path d="m3 8 4.5 4L12 5l4.5 7L21 8l-2 11H5z" />
   </svg>
 );
 const TrendIcon = () => (
-  <svg viewBox="0 0 24 24" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+  <svg
+    viewBox="0 0 24 24"
+    className="size-3.5 shrink-0"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2.2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden
+  >
     <path d="m3 17 6-6 4 4 8-8M15 7h6v6" />
   </svg>
 );
-const STAR_PATH = "M12 0C12.9 8.1 15.9 11.1 24 12C15.9 12.9 12.9 15.9 12 24C11.1 15.9 8.1 12.9 0 12C8.1 11.1 11.1 8.1 12 0Z";
+const STAR_PATH =
+  "M12 0C12.9 8.1 15.9 11.1 24 12C15.9 12.9 12.9 15.9 12 24C11.1 15.9 8.1 12.9 0 12C8.1 11.1 11.1 8.1 12 0Z";
 
 /** Sao 4 cánh quanh số (như ảnh mẫu): `gold` = ruột vàng nhạt, viền vàng, quầng sáng; `dark` = nâu đậm nhỏ.
  * Luôn hiện, nháy sáng ↔ dịu; `delay` (s) cho các sao lệch nhịp. Giảm chuyển động ⇒ đứng yên. */
-export function GlintStar({ className, tone, delay }: { className: string; tone: "gold" | "dark"; delay: number }) {
+export function GlintStar({
+  className,
+  tone,
+  delay,
+}: {
+  className: string;
+  tone: "gold" | "dark";
+  delay: number;
+}) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -63,7 +104,9 @@ export function GlintStar({ className, tone, delay }: { className: string; tone:
 function useCountUp(target: number, ms = 900): number {
   const [value, setValue] = useState(target);
   useEffect(() => {
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduce = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
     const from = reduce ? target : Math.round(target * 0.6);
     const start = performance.now();
     let frame = 0;
@@ -79,14 +122,50 @@ function useCountUp(target: number, ms = 900): number {
 }
 
 /** Vòng tỷ lệ thắng mọi thời gian trong Lịch sử chơi: cung xanh = phần thắng, % ở giữa. */
-function WinRing({ rate, className = "size-9", textClass = "text-[0.625rem]" }: { rate: number; className?: string; textClass?: string }) {
+function WinRing({
+  rate,
+  className = "size-9",
+  textClass = "text-[0.625rem]",
+}: {
+  rate: number;
+  className?: string;
+  textClass?: string;
+}) {
   const r = 22;
   const c = 2 * Math.PI * r;
   return (
-    <div role="meter" aria-label="Tỷ lệ thắng trong Lịch sử chơi" aria-valuemin={0} aria-valuemax={100} aria-valuenow={rate} className={cn("relative grid shrink-0 place-items-center", className)}>
-      <svg viewBox="0 0 56 56" className="absolute inset-0 size-full -rotate-90" aria-hidden>
-        <circle cx="28" cy="28" r={r} fill="none" strokeWidth="5" className="stroke-border" />
-        <circle cx="28" cy="28" r={r} fill="none" strokeWidth="5" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - rate / 100)} className="stroke-primary transition-[stroke-dashoffset] duration-500 motion-reduce:transition-none" />
+    <div
+      role="meter"
+      aria-label="Tỷ lệ thắng trong Lịch sử chơi"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={rate}
+      className={cn("relative grid shrink-0 place-items-center", className)}
+    >
+      <svg
+        viewBox="0 0 56 56"
+        className="absolute inset-0 size-full -rotate-90"
+        aria-hidden
+      >
+        <circle
+          cx="28"
+          cy="28"
+          r={r}
+          fill="none"
+          strokeWidth="5"
+          className="stroke-border"
+        />
+        <circle
+          cx="28"
+          cy="28"
+          r={r}
+          fill="none"
+          strokeWidth="5"
+          strokeLinecap="round"
+          strokeDasharray={c}
+          strokeDashoffset={c * (1 - rate / 100)}
+          className="stroke-primary transition-[stroke-dashoffset] duration-500 motion-reduce:transition-none"
+        />
       </svg>
       <b className={cn("relative tabular-nums", textClass)}>{rate}%</b>
     </div>
@@ -94,10 +173,30 @@ function WinRing({ rate, className = "size-9", textClass = "text-[0.625rem]" }: 
 }
 
 /** Ô Vợt / Sân / Thời điểm (`gold`: nền vàng nhạt cho ô vợt). */
-function InfoTile({ icon, label, gold = false, children }: { icon: React.ReactNode; label: string; gold?: boolean; children: React.ReactNode }) {
+function InfoTile({
+  icon,
+  label,
+  gold = false,
+  children,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  gold?: boolean;
+  children: React.ReactNode;
+}) {
   return (
-    <div className={cn("min-w-0 rounded-xl px-3 py-1", gold ? "bg-accent-soft" : "bg-primary-softer")}>
-      <p className={cn("flex items-center gap-1.5 text-xs", gold ? "font-semibold text-accent-fg" : "text-muted")}>
+    <div
+      className={cn(
+        "min-w-0 rounded-xl px-3 py-1",
+        gold ? "bg-accent-soft" : "bg-primary-softer",
+      )}
+    >
+      <p
+        className={cn(
+          "flex items-center gap-1.5 text-xs",
+          gold ? "font-semibold text-accent-fg" : "text-muted",
+        )}
+      >
         {icon}
         {label}
       </p>
@@ -108,9 +207,14 @@ function InfoTile({ icon, label, gold = false, children }: { icon: React.ReactNo
 
 /** Thẻ "Kỷ lục hiện tại" / "Kỷ lục ngày dd/mm" bên cạnh trình phát. Máy tính: phần thân gọn, phần đầu vàng giãn ra
  * cho thẻ cao bằng video 16:9 (không cắt video); thẻ nhiều chữ hơn thì cao hơn video một chút. */
-const labelOf = (item: RecordBreakItem) => (item.is_current ? "Kỷ lục hiện tại" : `Kỷ lục ngày ${formatDayMonth(item.label_date)}`);
+const labelOf = (item: RecordBreakItem) =>
+  item.is_current
+    ? "Kỷ lục hiện tại"
+    : `Kỷ lục ngày ${formatDayMonth(item.label_date)}`;
 const deltaOf = (item: RecordBreakItem) =>
-  item.is_baseline || item.delta_kmh === null ? "Mốc đầu" : `+${item.delta_kmh} km/h${item.previous_kmh !== null ? ` · phá kỷ lục ${item.previous_kmh} km/h` : ""}`;
+  item.is_baseline || item.delta_kmh === null
+    ? "Mốc đầu"
+    : `+${item.delta_kmh} km/h${item.previous_kmh !== null ? ` · phá kỷ lục ${item.previous_kmh} km/h` : ""}`;
 
 export function RecordCard({ item }: { item: RecordBreakItem }) {
   const label = labelOf(item);
@@ -118,11 +222,17 @@ export function RecordCard({ item }: { item: RecordBreakItem }) {
   const speed = useCountUp(item.speed_kmh);
   const delta = deltaOf(item);
   return (
-    <section aria-label={label} className="flex h-full flex-col overflow-hidden rounded-2xl bg-surface text-foreground shadow-card ring-2 ring-cta/80">
+    <section
+      aria-label={label}
+      className="flex h-full flex-col overflow-hidden rounded-2xl bg-surface text-foreground shadow-card ring-2 ring-cta/80"
+    >
       {/* Phần đầu: nền vàng chuyển sắc + vệt sáng chéo + sao lấp lánh, căn giữa */}
       <div className="relative flex flex-1 flex-col items-center justify-center overflow-hidden text-center bg-linear-to-br from-accent-soft to-[color-mix(in_srgb,var(--accent)_38%,white)] px-5 py-2.5">
         {/* Một vạch sáng chéo hai mép song song bên phải (như ảnh mẫu); tràn qua mép trên / dưới để hai đầu không bị cắt lệch */}
-        <span aria-hidden className="pointer-events-none absolute -inset-y-4 right-14 w-14 skew-x-[-20deg] bg-linear-to-b from-surface/60 via-surface/35 to-surface/15" />
+        <span
+          aria-hidden
+          className="pointer-events-none absolute -inset-y-4 right-14 w-14 skew-x-[-20deg] bg-linear-to-b from-surface/60 via-surface/35 to-surface/15"
+        />
         <p className="relative inline-flex items-center gap-1.5 rounded-full bg-cta px-4 py-0.5 text-sm font-bold tracking-wide text-cta-fg uppercase shadow-sm">
           <CrownIcon className="size-4.5" />
           {label}
@@ -131,11 +241,30 @@ export function RecordCard({ item }: { item: RecordBreakItem }) {
           {/* Số chạy lên chỉ để nhìn; trình đọc màn hình đọc giá trị cuối */}
           <span className="relative">
             {/* 4 sao sát số (kiểu ảnh mẫu): vàng dưới chân số đầu · nâu nhỏ trên số · nâu nhỏ góc trên phải số · vàng lớn trên chữ km/h */}
-            <GlintStar tone="gold" className="bottom-1 -left-4 size-4" delay={0} />
-            <GlintStar tone="dark" className="-top-2 left-1/3 size-2" delay={0.6} />
-            <GlintStar tone="gold" className="-top-1 -right-9 size-5" delay={0.9} />
-            <GlintStar tone="dark" className="top-1 -right-2 size-2.5" delay={1.3} />
-            <span aria-hidden className="bg-linear-to-b from-cta to-[color-mix(in_srgb,var(--accent)_55%,black)] bg-clip-text pb-1 font-serif text-[4.5rem] leading-none font-black text-transparent tabular-nums drop-shadow-sm">
+            <GlintStar
+              tone="gold"
+              className="bottom-1 -left-4 size-4"
+              delay={0}
+            />
+            <GlintStar
+              tone="dark"
+              className="-top-2 left-1/3 size-2"
+              delay={0.6}
+            />
+            <GlintStar
+              tone="gold"
+              className="-top-1 -right-9 size-5"
+              delay={0.9}
+            />
+            <GlintStar
+              tone="dark"
+              className="top-1 -right-2 size-2.5"
+              delay={1.3}
+            />
+            <span
+              aria-hidden
+              className="bg-linear-to-b from-cta to-[color-mix(in_srgb,var(--accent)_55%,black)] bg-clip-text pb-1 font-serif text-[4.5rem] leading-none font-black text-transparent tabular-nums drop-shadow-sm"
+            >
               {speed}
             </span>
             {/* Vệt sáng chỉ lướt trong nét chữ số: lớp chữ trùng khít phía trên, nền là dải sáng chéo cắt theo chữ */}
@@ -159,9 +288,15 @@ export function RecordCard({ item }: { item: RecordBreakItem }) {
         <div className="flex items-center gap-3">
           {/* Avatar viền vàng; vương miện khi đang giữ kỷ lục */}
           <div className="relative shrink-0 pt-2.5">
-            {item.is_current ? <CrownIcon className="absolute top-0 left-4 z-10 size-7 -rotate-12 fill-cta text-cta-fg/60" /> : null}
+            {item.is_current ? (
+              <CrownIcon className="absolute top-0 left-4 z-10 size-7 -rotate-12 fill-cta text-cta-fg/60" />
+            ) : null}
             <div className="rounded-full bg-cta p-1 shadow-card">
-              <Avatar url={item.avatar_url} name={item.display_name} size={52} />
+              <Avatar
+                url={item.avatar_url}
+                name={item.display_name}
+                size={52}
+              />
             </div>
           </div>
           <div className="min-w-0 flex-1">
@@ -171,15 +306,28 @@ export function RecordCard({ item }: { item: RecordBreakItem }) {
             </p>
             {item.nickname || item.is_me ? (
               <p className="mt-0.5 flex items-center gap-2 text-sm">
-                {item.nickname ? <span className="truncate font-semibold text-accent-fg">“{item.nickname}”</span> : null}
-                {item.is_me ? <span className="shrink-0 rounded-full bg-primary-softer px-2 py-0.5 text-xs font-semibold text-primary">Bạn</span> : null}
+                {item.nickname ? (
+                  <span className="truncate font-semibold text-accent-fg">
+                    “{item.nickname}”
+                  </span>
+                ) : null}
+                {item.is_me ? (
+                  <span className="shrink-0 rounded-full bg-primary-softer px-2 py-0.5 text-xs font-semibold text-primary">
+                    Bạn
+                  </span>
+                ) : null}
               </p>
             ) : null}
-            <p className="text-sm text-muted">{item.tier ? `Hội viên · Trình độ ${item.tier}` : "Hội viên"}</p>
+            <p className="text-sm text-muted">
+              {item.tier ? `Hội viên · Trình độ ${item.tier}` : "Hội viên"}
+            </p>
           </div>
           {/* Số trận thắng / tổng số trận mọi thời gian (người dùng 16/11: không hiện số thua); chưa có trận / ẩn danh ⇒ ẩn */}
           {stats ? (
-            <div className="flex shrink-0 flex-col items-center gap-0.5" title={`${stats.matches} trận trong Lịch sử chơi`}>
+            <div
+              className="flex shrink-0 flex-col items-center gap-0.5"
+              title={`${stats.matches} trận trong Lịch sử chơi`}
+            >
               <WinRing rate={Math.round((stats.wins / stats.matches) * 100)} />
               {/* 2 dòng ngắn ⇒ cột chỉ rộng bằng vòng, nhường chỗ cho tên */}
               <p className="text-center text-[0.6875rem] leading-tight whitespace-nowrap tabular-nums">
@@ -194,7 +342,11 @@ export function RecordCard({ item }: { item: RecordBreakItem }) {
         <div className="grid grid-cols-2 gap-2 text-sm">
           {item.racket ? (
             <div className="col-span-2">
-              <InfoTile icon={<RacketIcon size={16} />} label="Vợt phá kỷ lục" gold>
+              <InfoTile
+                icon={<RacketIcon size={16} />}
+                label="Vợt phá kỷ lục"
+                gold
+              >
                 <span className="line-clamp-2" title={item.racket}>
                   {item.racket}
                 </span>
@@ -218,26 +370,47 @@ export function RecordCard({ item }: { item: RecordBreakItem }) {
 }
 
 /** Cột thông tin kín chiều cao bên phải video khi toàn màn hình (người dùng 14/12: video ~70%, thông tin ~30%):
- * nửa trên vàng (nhãn, km/h cỡ lớn, chênh lệch), nửa dưới trắng (người phá kỷ lục, tỷ lệ thắng, Vợt / Sân / Thời điểm).
+ * phần trên vàng cao vừa nội dung (nhãn, km/h cỡ lớn, chênh lệch – người dùng 14/12: không để khoảng trống), phần dưới trắng (người phá kỷ lục, tỷ lệ thắng, Vợt / Sân / Thời điểm).
  * Cỡ chữ theo bề cao màn hình (vh) để vừa cả màn 768px lẫn 1080px. Cùng dữ liệu và quy tắc ẩn như RecordCard. */
 export function RecordPanel({ item }: { item: RecordBreakItem }) {
   const label = labelOf(item);
   const stats = item.play_stats;
   const speed = useCountUp(item.speed_kmh);
   return (
-    <section aria-label={label} className="flex h-full min-h-0 flex-col bg-surface text-foreground">
-      <div className="relative flex flex-[1_1_50%] flex-col items-center justify-center overflow-hidden bg-linear-to-br from-accent-soft to-[color-mix(in_srgb,var(--accent)_40%,white)] px-6 py-[4vh] text-center">
-        <span aria-hidden className="pointer-events-none absolute -inset-y-10 right-20 w-20 skew-x-[-20deg] bg-linear-to-b from-surface/60 via-surface/30 to-surface/10" />
+    <section
+      aria-label={label}
+      className="flex h-full min-h-0 flex-col bg-surface text-foreground"
+    >
+      <div className="relative flex shrink-0 flex-col items-center overflow-hidden bg-linear-to-br from-accent-soft to-[color-mix(in_srgb,var(--accent)_40%,white)] px-6 pt-[max(4.5rem,7vh)] pb-[4vh] text-center">
+        <span
+          aria-hidden
+          className="pointer-events-none absolute -inset-y-10 right-20 w-20 skew-x-[-20deg] bg-linear-to-b from-surface/60 via-surface/30 to-surface/10"
+        />
         <p className="relative inline-flex items-center gap-2 rounded-full bg-cta px-5 py-1.5 text-[clamp(0.875rem,1.9vh,1.3rem)] font-extrabold tracking-wide text-cta-fg uppercase shadow-sm">
           <CrownIcon className="size-[1.2em]" />
           {label}
         </p>
         <p className="relative mt-[2vh] flex items-baseline justify-center gap-3">
           <span className="relative">
-            <GlintStar tone="gold" className="bottom-[0.15em] -left-8 size-7" delay={0} />
-            <GlintStar tone="dark" className="-top-3 left-1/3 size-3" delay={0.6} />
-            <GlintStar tone="gold" className="-top-2 -right-14 size-9" delay={0.9} />
-            <span aria-hidden className="bg-linear-to-b from-cta to-[color-mix(in_srgb,var(--accent)_55%,black)] bg-clip-text pb-1 font-serif text-[clamp(4.5rem,16vh,11rem)] leading-none font-black text-transparent tabular-nums drop-shadow-sm">
+            <GlintStar
+              tone="gold"
+              className="bottom-[0.15em] -left-8 size-7"
+              delay={0}
+            />
+            <GlintStar
+              tone="dark"
+              className="-top-3 left-1/3 size-3"
+              delay={0.6}
+            />
+            <GlintStar
+              tone="gold"
+              className="-top-2 -right-14 size-9"
+              delay={0.9}
+            />
+            <span
+              aria-hidden
+              className="bg-linear-to-b from-cta to-[color-mix(in_srgb,var(--accent)_55%,black)] bg-clip-text pb-1 font-serif text-[clamp(4.5rem,16vh,11rem)] leading-none font-black text-transparent tabular-nums drop-shadow-sm"
+            >
               {speed}
             </span>
             <span
@@ -248,7 +421,9 @@ export function RecordPanel({ item }: { item: RecordBreakItem }) {
             </span>
             <span className="sr-only">{item.speed_kmh}</span>
           </span>
-          <span className="text-[clamp(1.5rem,3.7vh,2.5rem)] font-semibold text-muted">km/h</span>
+          <span className="text-[clamp(1.5rem,3.7vh,2.5rem)] font-semibold text-muted">
+            km/h
+          </span>
         </p>
         <p className="relative mt-[2vh] inline-flex max-w-full items-center gap-2 rounded-full border-[1.5px] border-cta bg-surface px-5 py-2 text-[clamp(0.875rem,1.85vh,1.25rem)] font-semibold text-accent-fg">
           <TrendIcon />
@@ -256,74 +431,130 @@ export function RecordPanel({ item }: { item: RecordBreakItem }) {
         </p>
       </div>
 
-      <div className="flex min-h-0 flex-[1_1_50%] flex-col justify-between gap-[2vh] overflow-y-auto px-[clamp(1.25rem,1.7vw,2rem)] py-[3vh]">
-        <div className="flex items-center gap-5">
-          <div className="relative shrink-0 pt-3">
-            {item.is_current ? <CrownIcon className="absolute top-0 left-6 z-10 size-9 -rotate-12 fill-cta text-cta-fg/60" /> : null}
-            <div className="rounded-full bg-cta p-1.5 shadow-card">
-              <Avatar url={item.avatar_url} name={item.display_name} size={88} />
+      <div className="flex min-h-0 flex-1 flex-col gap-[2vh] overflow-y-auto px-[clamp(1.25rem,1.7vw,2rem)] pt-[2.5vh] pb-[2vh]">
+        {/* Ba khối chia đều khoảng trống còn lại (không dồn hết xuống đáy), dòng nhắc Esc nằm cuối */}
+        <div className="flex flex-1 flex-col justify-evenly gap-[2.5vh]">
+          <div className="flex items-center gap-5">
+            <div className="relative shrink-0 pt-3">
+              {item.is_current ? (
+                <CrownIcon className="absolute top-0 left-6 z-10 size-9 -rotate-12 fill-cta text-cta-fg/60" />
+              ) : null}
+              <div className="rounded-full bg-cta p-1.5 shadow-card">
+                <Avatar
+                  url={item.avatar_url}
+                  name={item.display_name}
+                  size={88}
+                />
+              </div>
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-[clamp(1.375rem,3.1vh,2.125rem)] leading-tight font-bold break-words">
+                {item.display_name}
+              </p>
+              {item.nickname || item.is_me ? (
+                <p className="mt-1 flex items-center gap-2 text-base">
+                  {item.nickname ? (
+                    <span className="truncate font-semibold text-accent-fg">
+                      “{item.nickname}”
+                    </span>
+                  ) : null}
+                  {item.is_me ? (
+                    <span className="shrink-0 rounded-full bg-primary-softer px-3 py-0.5 text-sm font-semibold text-primary">
+                      Bạn
+                    </span>
+                  ) : null}
+                </p>
+              ) : null}
+              <p className="mt-0.5 text-lg text-muted">
+                {item.tier ? `Hội viên · Trình độ ${item.tier}` : "Hội viên"}
+              </p>
             </div>
           </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-[clamp(1.375rem,3.1vh,2.125rem)] leading-tight font-bold break-words">{item.display_name}</p>
-            {item.nickname || item.is_me ? (
-              <p className="mt-1 flex items-center gap-2 text-base">
-                {item.nickname ? <span className="truncate font-semibold text-accent-fg">“{item.nickname}”</span> : null}
-                {item.is_me ? <span className="shrink-0 rounded-full bg-primary-softer px-3 py-0.5 text-sm font-semibold text-primary">Bạn</span> : null}
-              </p>
+
+          {stats ? (
+            <div className="flex items-center gap-5 rounded-2xl bg-primary-softer px-5 py-[1.6vh]">
+              <WinRing
+                rate={Math.round((stats.wins / stats.matches) * 100)}
+                className="size-[clamp(3.5rem,7vh,4.75rem)]"
+                textClass="text-base"
+              />
+              <div className="min-w-0">
+                <p className="text-base text-muted">
+                  Tỷ lệ thắng trong Lịch sử chơi
+                </p>
+                <p className="text-[clamp(1.25rem,2.4vh,1.6rem)] font-bold tabular-nums">
+                  <span className="text-primary">{stats.wins} thắng</span> /{" "}
+                  {stats.matches} trận
+                </p>
+              </div>
+            </div>
+          ) : null}
+
+          <div className="grid grid-cols-2 gap-3">
+            {item.racket ? (
+              <div className="col-span-2">
+                <PanelTile
+                  icon={<RacketIcon size={18} />}
+                  label="Vợt phá kỷ lục"
+                  gold
+                >
+                  <span className="line-clamp-2" title={item.racket}>
+                    {item.racket}
+                  </span>
+                </PanelTile>
+              </div>
             ) : null}
-            <p className="mt-0.5 text-lg text-muted">{item.tier ? `Hội viên · Trình độ ${item.tier}` : "Hội viên"}</p>
-          </div>
-        </div>
-
-        {stats ? (
-          <div className="flex items-center gap-5 rounded-2xl bg-primary-softer px-5 py-[1.6vh]">
-            <WinRing rate={Math.round((stats.wins / stats.matches) * 100)} className="size-[clamp(3.5rem,7vh,4.75rem)]" textClass="text-base" />
-            <div className="min-w-0">
-              <p className="text-base text-muted">Tỷ lệ thắng trong Lịch sử chơi</p>
-              <p className="text-[clamp(1.25rem,2.4vh,1.6rem)] font-bold tabular-nums">
-                <span className="text-primary">{stats.wins} thắng</span> / {stats.matches} trận
-              </p>
-            </div>
-          </div>
-        ) : null}
-
-        <div className="grid grid-cols-2 gap-3">
-          {item.racket ? (
-            <div className="col-span-2">
-              <PanelTile icon={<RacketIcon size={18} />} label="Vợt phá kỷ lục" gold>
-                <span className="line-clamp-2" title={item.racket}>
-                  {item.racket}
-                </span>
+            {item.resource_name ? (
+              <PanelTile icon={<PinIcon />} label="Sân">
+                {item.resource_name}
+              </PanelTile>
+            ) : null}
+            <div className={item.resource_name ? undefined : "col-span-2"}>
+              <PanelTile icon={<CalendarIcon />} label="Thời điểm">
+                <span className="tabular-nums">{when(item.measured_at)}</span>
               </PanelTile>
             </div>
-          ) : null}
-          {item.resource_name ? (
-            <PanelTile icon={<PinIcon />} label="Sân">
-              {item.resource_name}
-            </PanelTile>
-          ) : null}
-          <div className={item.resource_name ? undefined : "col-span-2"}>
-            <PanelTile icon={<CalendarIcon />} label="Thời điểm">
-              <span className="tabular-nums">{when(item.measured_at)}</span>
-            </PanelTile>
           </div>
         </div>
-        <p className="text-center text-sm text-muted">Esc hoặc nút ⛶ để thoát toàn màn hình</p>
+        <p className="text-center text-sm text-muted">
+          Esc hoặc nút ⛶ để thoát toàn màn hình
+        </p>
       </div>
     </section>
   );
 }
 
 /** Ô Vợt / Sân / Thời điểm cỡ lớn cho RecordPanel. */
-function PanelTile({ icon, label, gold = false, children }: { icon: React.ReactNode; label: string; gold?: boolean; children: React.ReactNode }) {
+function PanelTile({
+  icon,
+  label,
+  gold = false,
+  children,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  gold?: boolean;
+  children: React.ReactNode;
+}) {
   return (
-    <div className={cn("min-w-0 rounded-2xl px-5 py-[1.4vh]", gold ? "bg-accent-soft" : "bg-primary-softer")}>
-      <p className={cn("flex items-center gap-2 text-base", gold ? "font-semibold text-accent-fg" : "text-muted")}>
+    <div
+      className={cn(
+        "min-w-0 rounded-2xl px-5 py-[1.4vh]",
+        gold ? "bg-accent-soft" : "bg-primary-softer",
+      )}
+    >
+      <p
+        className={cn(
+          "flex items-center gap-2 text-base",
+          gold ? "font-semibold text-accent-fg" : "text-muted",
+        )}
+      >
         {icon}
         {label}
       </p>
-      <p className="mt-1 text-[clamp(1.125rem,2.3vh,1.6rem)] font-bold break-words">{children}</p>
+      <p className="mt-1 text-[clamp(1.125rem,2.3vh,1.6rem)] font-bold break-words">
+        {children}
+      </p>
     </div>
   );
 }
