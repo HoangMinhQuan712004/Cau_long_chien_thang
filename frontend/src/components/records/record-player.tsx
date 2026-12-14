@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { type RecordVideo, videoYoutubeId, youtubeEmbed, youtubeThumb } from "@/lib/video";
 
@@ -9,6 +9,9 @@ import { type RecordVideo, videoYoutubeId, youtubeEmbed, youtubeThumb } from "@/
 // - YouTube: ảnh xem trước, bấm ▶ mới nạp iframe youtube-nocookie (dùng điều khiển của YouTube, không có nút 0.25x).
 // - Không có video: khung "Chưa có video".
 // Nơi gọi đặt `key` theo dòng đang chọn: đổi dòng thì trình phát cũ gỡ ra và dừng.
+// Toàn màn hình (mp4 / webm): chỉ khung video được phóng to nên nhãn bên ngoài mất ⇒ góc trên trái hiện `info`
+// (vd. thẻ kỷ lục thu nhỏ, người dùng 14/12), không truyền thì hiện nhãn km/h + tên; có nút ẩn / hiện để xem trọn khung hình.
+// iPhone phóng to bằng trình phát gốc của thẻ video nên không chèn được gì lên trên.
 
 const Icon = ({ d, className = "size-5" }: { d: string; className?: string }) => (
   <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden>
@@ -26,7 +29,7 @@ const clock = (sec: number) => {
 
 const ctrl = "grid size-11 shrink-0 place-items-center rounded-full text-surface hover:bg-surface/15 focus-ring-inverse sm:size-9";
 
-export function RecordPlayer({ video, speed, name, className }: { video: RecordVideo | null; speed: number; name: string; className?: string }) {
+export function RecordPlayer({ video, speed, name, info, className }: { video: RecordVideo | null; speed: number; name: string; info?: ReactNode; className?: string }) {
   const title = `${speed} km/h · ${name}`;
   const ytId = video && video.kind === "youtube" ? videoYoutubeId(video) : null;
   const [ytPlaying, setYtPlaying] = useState(false);
@@ -51,7 +54,7 @@ export function RecordPlayer({ video, speed, name, className }: { video: RecordV
           </p>
         </div>
       ) : video.kind === "file" ? (
-        <FilePlayer url={video.url} title={title} />
+        <FilePlayer url={video.url} title={title} info={info ?? <SpeedBadge speed={speed} name={name} />} />
       ) : ytId ? (
         ytPlaying ? (
           <iframe
@@ -101,9 +104,23 @@ export function RecordPlayer({ video, speed, name, className }: { video: RecordV
   );
 }
 
+/** Nhãn mặc định ở góc khi toàn màn hình (nơi gọi không có thẻ kỷ lục). */
+function SpeedBadge({ speed, name }: { speed: number; name: string }) {
+  return (
+    <div className="rounded-2xl bg-black/60 px-4 py-2 text-surface backdrop-blur">
+      <p className="text-xs font-bold tracking-widest text-cta uppercase">Kỷ lục</p>
+      <p className="text-3xl font-extrabold tabular-nums">
+        {speed}
+        <span className="ml-1 text-base font-bold">km/h</span>
+      </p>
+      <p className="max-w-64 truncate text-sm text-surface/85">{name}</p>
+    </div>
+  );
+}
+
 type WebkitVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void };
 
-function FilePlayer({ url, title }: { url: string; title: string }) {
+function FilePlayer({ url, title, info }: { url: string; title: string; info: ReactNode }) {
   const wrap = useRef<HTMLDivElement>(null);
   const vid = useRef<WebkitVideo>(null);
   const [playing, setPlaying] = useState(false);
@@ -113,6 +130,15 @@ function FilePlayer({ url, title }: { url: string; title: string }) {
   const [failed, setFailed] = useState(false);
   // Bấm "Thử lại" ⇒ đổi key để dựng lại thẻ video, nạp lại từ đầu
   const [attempt, setAttempt] = useState(0);
+  // Đang toàn màn hình (chính khung này) ⇒ hiện `info` ở góc; người xem có thể ẩn đi
+  const [full, setFull] = useState(false);
+  const [showInfo, setShowInfo] = useState(true);
+
+  useEffect(() => {
+    const onChange = () => setFull(document.fullscreenElement !== null && document.fullscreenElement === wrap.current);
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
 
   // Một số trình duyệt đặt lại tốc độ khi nạp lại / kết thúc: áp lại mỗi lần đổi
   useEffect(() => {
@@ -185,6 +211,22 @@ function FilePlayer({ url, title }: { url: string; title: string }) {
           <Icon d={PLAY} className="size-8 translate-x-px" />
         </button>
       )}
+      {full ? (
+        <div className="absolute top-4 left-4 flex max-h-[calc(100%-6rem)] flex-col items-start gap-2 sm:top-6 sm:left-6">
+          {showInfo ? (
+            // Thẻ rộng 20rem, thu nhỏ theo bề cao màn hình (zoom: co cả chỗ chiếm, nút ẩn / hiện nằm sát dưới thẻ)
+            <div className="pointer-events-none w-80 opacity-95 [zoom:0.85] [@media(max-height:600px)]:[zoom:0.6] [@media(min-height:900px)]:[zoom:1]">{info}</div>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => setShowInfo((v) => !v)}
+            aria-pressed={showInfo}
+            className="rounded-full bg-black/55 px-3 py-1.5 text-xs font-semibold text-surface backdrop-blur hover:bg-black/75 focus-ring-inverse"
+          >
+            {showInfo ? "Ẩn thông tin" : "Hiện thông tin"}
+          </button>
+        </div>
+      ) : null}
       <div className="absolute inset-x-0 bottom-0 flex items-center gap-1 bg-gradient-to-t from-black/80 to-transparent px-2 pt-6 pb-1.5 sm:gap-2 sm:px-3">
         <button type="button" onClick={toggle} aria-label={playing ? "Dừng" : "Phát"} className={ctrl}>
           <Icon d={playing ? PAUSE : PLAY} />
