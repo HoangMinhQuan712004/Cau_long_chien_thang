@@ -9,8 +9,11 @@ import { type RecordVideo, videoYoutubeId, youtubeEmbed, youtubeThumb } from "@/
 // - YouTube: ảnh xem trước, bấm ▶ mới nạp iframe youtube-nocookie (dùng điều khiển của YouTube, không có nút 0.25x).
 // - Không có video: khung "Chưa có video".
 // Nơi gọi đặt `key` theo dòng đang chọn: đổi dòng thì trình phát cũ gỡ ra và dừng.
-// Toàn màn hình (mp4 / webm): chỉ khung video được phóng to nên nhãn bên ngoài mất ⇒ góc trên trái hiện `info`
-// (vd. thẻ kỷ lục thu nhỏ, người dùng 14/12), không truyền thì hiện nhãn km/h + tên; có nút ẩn / hiện để xem trọn khung hình.
+// Toàn màn hình (mp4 / webm): chỉ khung này được phóng to nên nhãn / thẻ bên ngoài mất ⇒
+// - có `panel` (thẻ kỷ lục đầy đủ): chia đôi màn hình, video ~70% bên trái (giữ nguyên khung hình, không cắt), thông tin kín
+//   chiều cao bên phải (điện thoại dọc: video trên, thông tin dưới); nút "Ẩn thông tin" trả lại video kín màn hình
+//   (người dùng 14/12). Màn hẹp hơn 1024px mặc định ẩn, bấm "Hiện thông tin" để mở;
+// - không có: nhãn km/h + tên ở góc trên trái, có nút ẩn / hiện.
 // iPhone phóng to bằng trình phát gốc của thẻ video nên không chèn được gì lên trên.
 
 const Icon = ({ d, className = "size-5" }: { d: string; className?: string }) => (
@@ -29,7 +32,7 @@ const clock = (sec: number) => {
 
 const ctrl = "grid size-11 shrink-0 place-items-center rounded-full text-surface hover:bg-surface/15 focus-ring-inverse sm:size-9";
 
-export function RecordPlayer({ video, speed, name, info, className }: { video: RecordVideo | null; speed: number; name: string; info?: ReactNode; className?: string }) {
+export function RecordPlayer({ video, speed, name, panel, className }: { video: RecordVideo | null; speed: number; name: string; panel?: ReactNode; className?: string }) {
   const title = `${speed} km/h · ${name}`;
   const ytId = video && video.kind === "youtube" ? videoYoutubeId(video) : null;
   const [ytPlaying, setYtPlaying] = useState(false);
@@ -54,7 +57,7 @@ export function RecordPlayer({ video, speed, name, info, className }: { video: R
           </p>
         </div>
       ) : video.kind === "file" ? (
-        <FilePlayer url={video.url} title={title} info={info ?? <SpeedBadge speed={speed} name={name} />} />
+        <FilePlayer url={video.url} title={title} panel={panel} badge={<SpeedBadge speed={speed} name={name} />} />
       ) : ytId ? (
         ytPlaying ? (
           <iframe
@@ -120,7 +123,7 @@ function SpeedBadge({ speed, name }: { speed: number; name: string }) {
 
 type WebkitVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void };
 
-function FilePlayer({ url, title, info }: { url: string; title: string; info: ReactNode }) {
+function FilePlayer({ url, title, panel, badge }: { url: string; title: string; panel?: ReactNode; badge: ReactNode }) {
   const wrap = useRef<HTMLDivElement>(null);
   const vid = useRef<WebkitVideo>(null);
   const [playing, setPlaying] = useState(false);
@@ -130,12 +133,18 @@ function FilePlayer({ url, title, info }: { url: string; title: string; info: Re
   const [failed, setFailed] = useState(false);
   // Bấm "Thử lại" ⇒ đổi key để dựng lại thẻ video, nạp lại từ đầu
   const [attempt, setAttempt] = useState(0);
-  // Đang toàn màn hình (chính khung này) ⇒ hiện `info` ở góc; người xem có thể ẩn đi
+  // Đang toàn màn hình (chính khung này) ⇒ hiện thông tin; người xem có thể ẩn đi
   const [full, setFull] = useState(false);
   const [showInfo, setShowInfo] = useState(true);
+  const split = full && panel != null && showInfo;
 
   useEffect(() => {
-    const onChange = () => setFull(document.fullscreenElement !== null && document.fullscreenElement === wrap.current);
+    const onChange = () => {
+      const on = document.fullscreenElement !== null && document.fullscreenElement === wrap.current;
+      setFull(on);
+      // Màn hẹp (điện thoại xoay ngang): cột thông tin quá chật ⇒ mặc định ẩn, video kín màn hình
+      if (on) setShowInfo(window.innerWidth >= 1024);
+    };
     document.addEventListener("fullscreenchange", onChange);
     return () => document.removeEventListener("fullscreenchange", onChange);
   }, []);
@@ -186,81 +195,102 @@ function FilePlayer({ url, title, info }: { url: string; title: string; info: Re
     );
 
   return (
-    <div ref={wrap} className="absolute inset-0 bg-black">
-      <video
-        key={attempt}
-        ref={vid}
-        src={url}
-        preload="metadata"
-        playsInline
-        aria-label={title}
-        onClick={toggle}
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
-        onEnded={() => setPlaying(false)}
-        onTimeUpdate={(e) => setNow(e.currentTarget.currentTime)}
-        onLoadedMetadata={(e) => {
-          setTotal(e.currentTarget.duration);
-          e.currentTarget.playbackRate = slow ? 0.25 : 1;
-        }}
-        onError={() => setFailed(true)}
-        className="size-full object-contain"
-      />
-      {playing ? null : (
-        <button type="button" onClick={toggle} aria-label={`Phát video: ${title}`} className="absolute inset-0 m-auto grid size-16 place-items-center rounded-full bg-cta text-cta-fg shadow-card focus-ring-inverse">
-          <Icon d={PLAY} className="size-8 translate-x-px" />
-        </button>
-      )}
-      {full ? (
-        <div className="absolute top-4 left-4 flex max-h-[calc(100%-6rem)] flex-col items-start gap-2 sm:top-6 sm:left-6">
-          {showInfo ? (
-            // Thẻ rộng 20rem, thu nhỏ theo bề cao màn hình (zoom: co cả chỗ chiếm, nút ẩn / hiện nằm sát dưới thẻ)
-            <div className="pointer-events-none w-80 opacity-95 [zoom:0.85] [@media(max-height:600px)]:[zoom:0.6] [@media(min-height:900px)]:[zoom:1]">{info}</div>
-          ) : null}
+    <div ref={wrap} className={cn("absolute inset-0 bg-black", split && "flex flex-col landscape:flex-row")}>
+      <div className={cn("relative min-h-0 min-w-0", split ? "flex-1" : "size-full")}>
+        <video
+          key={attempt}
+          ref={vid}
+          src={url}
+          preload="metadata"
+          playsInline
+          aria-label={title}
+          onClick={toggle}
+          onPlay={() => setPlaying(true)}
+          onPause={() => setPlaying(false)}
+          onEnded={() => setPlaying(false)}
+          onTimeUpdate={(e) => setNow(e.currentTarget.currentTime)}
+          onLoadedMetadata={(e) => {
+            setTotal(e.currentTarget.duration);
+            e.currentTarget.playbackRate = slow ? 0.25 : 1;
+          }}
+          onError={() => setFailed(true)}
+          className="size-full object-contain"
+        />
+        {playing ? null : (
+          <button type="button" onClick={toggle} aria-label={`Phát video: ${title}`} className="absolute inset-0 m-auto grid size-16 place-items-center rounded-full bg-cta text-cta-fg shadow-card focus-ring-inverse">
+            <Icon d={PLAY} className="size-8 translate-x-px" />
+          </button>
+        )}
+        {full && panel == null ? (
+          <div className="absolute top-4 left-4 flex flex-col items-start gap-2 sm:top-6 sm:left-6">
+            {showInfo ? <div className="pointer-events-none">{badge}</div> : null}
+            <button
+              type="button"
+              onClick={() => setShowInfo((v) => !v)}
+              aria-pressed={showInfo}
+              className="rounded-full bg-black/55 px-3 py-1.5 text-xs font-semibold text-surface backdrop-blur hover:bg-black/75 focus-ring-inverse"
+            >
+              {showInfo ? "Ẩn thông tin" : "Hiện thông tin"}
+            </button>
+          </div>
+        ) : null}
+        {full && panel != null && !showInfo ? (
           <button
             type="button"
-            onClick={() => setShowInfo((v) => !v)}
-            aria-pressed={showInfo}
-            className="rounded-full bg-black/55 px-3 py-1.5 text-xs font-semibold text-surface backdrop-blur hover:bg-black/75 focus-ring-inverse"
+            onClick={() => setShowInfo(true)}
+            className="absolute top-4 right-4 inline-flex items-center gap-1.5 rounded-full bg-black/55 px-4 py-2 text-sm font-semibold text-surface backdrop-blur hover:bg-black/75 focus-ring-inverse sm:top-6 sm:right-6"
           >
-            {showInfo ? "Ẩn thông tin" : "Hiện thông tin"}
+            <span aria-hidden>‹</span> Hiện thông tin
+          </button>
+        ) : null}
+        <div className="absolute inset-x-0 bottom-0 flex items-center gap-1 bg-gradient-to-t from-black/80 to-transparent px-2 pt-6 pb-1.5 sm:gap-2 sm:px-3">
+          <button type="button" onClick={toggle} aria-label={playing ? "Dừng" : "Phát"} className={ctrl}>
+            <Icon d={playing ? PAUSE : PLAY} />
+          </button>
+          <input
+            type="range"
+            aria-label="Tua video"
+            min={0}
+            max={total > 0 ? total : 0}
+            step={0.1}
+            value={Math.min(now, total || 0)}
+            disabled={!(total > 0)}
+            onChange={(e) => {
+              const t = Number(e.target.value);
+              if (vid.current) vid.current.currentTime = t;
+              setNow(t);
+            }}
+            className="h-11 min-w-0 flex-1 accent-cta sm:h-9"
+          />
+          <span className="shrink-0 text-xs text-surface tabular-nums">
+            {clock(now)} / {clock(total)}
+          </span>
+          <button
+            type="button"
+            aria-pressed={slow}
+            onClick={() => setSlow((s) => !s)}
+            className={cn("h-11 shrink-0 rounded-full border px-3 text-xs font-semibold focus-ring-inverse sm:h-8", slow ? "border-cta bg-cta text-cta-fg" : "border-surface/50 text-surface hover:bg-surface/15")}
+          >
+            Chậm 0.25x
+          </button>
+          <button type="button" onClick={fullscreen} aria-label="Toàn màn hình" className={ctrl}>
+            <Icon d={FULL} />
           </button>
         </div>
-      ) : null}
-      <div className="absolute inset-x-0 bottom-0 flex items-center gap-1 bg-gradient-to-t from-black/80 to-transparent px-2 pt-6 pb-1.5 sm:gap-2 sm:px-3">
-        <button type="button" onClick={toggle} aria-label={playing ? "Dừng" : "Phát"} className={ctrl}>
-          <Icon d={playing ? PAUSE : PLAY} />
-        </button>
-        <input
-          type="range"
-          aria-label="Tua video"
-          min={0}
-          max={total > 0 ? total : 0}
-          step={0.1}
-          value={Math.min(now, total || 0)}
-          disabled={!(total > 0)}
-          onChange={(e) => {
-            const t = Number(e.target.value);
-            if (vid.current) vid.current.currentTime = t;
-            setNow(t);
-          }}
-          className="h-11 min-w-0 flex-1 accent-cta sm:h-9"
-        />
-        <span className="shrink-0 text-xs text-surface tabular-nums">
-          {clock(now)} / {clock(total)}
-        </span>
-        <button
-          type="button"
-          aria-pressed={slow}
-          onClick={() => setSlow((s) => !s)}
-          className={cn("h-11 shrink-0 rounded-full border px-3 text-xs font-semibold focus-ring-inverse sm:h-8", slow ? "border-cta bg-cta text-cta-fg" : "border-surface/50 text-surface hover:bg-surface/15")}
-        >
-          Chậm 0.25x
-        </button>
-        <button type="button" onClick={fullscreen} aria-label="Toàn màn hình" className={ctrl}>
-          <Icon d={FULL} />
-        </button>
       </div>
+      {split ? (
+        // Cột thông tin: ngang ⇒ bên phải, rộng ~28% (20–34rem); dọc ⇒ nửa dưới. Viền vàng ngăn với video
+        <aside className="relative min-h-0 shrink-0 overflow-hidden border-cta portrait:h-1/2 portrait:border-t-4 landscape:w-[clamp(20rem,28vw,34rem)] landscape:border-l-4">
+          {panel}
+          <button
+            type="button"
+            onClick={() => setShowInfo(false)}
+            className="absolute top-4 right-4 inline-flex items-center gap-1.5 rounded-full border border-cta/60 bg-surface/80 px-4 py-2 text-sm font-bold text-accent-fg backdrop-blur hover:bg-surface focus-ring"
+          >
+            Ẩn thông tin <span aria-hidden>›</span>
+          </button>
+        </aside>
+      ) : null}
     </div>
   );
 }

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BreakTimeline } from "@/components/member-area/record-breaks";
-import { RecordCard } from "@/components/member-area/record-card";
+import { RecordCard, RecordPanel } from "@/components/member-area/record-card";
 import { RecordPlayer } from "@/components/records/record-player";
 import { getMemberVideos, getRecordBreaks, type MemberRecordVideo, type RecordBreakItem, type VideoPeriod } from "@/components/records/requests";
 import { errorText } from "@/lib/api/write";
@@ -130,7 +130,7 @@ export function VideoScreen() {
             </div>
           ) : (
             <div className="grid gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
-              <RecordPlayer key={selected.id} video={selected.video} speed={selected.speed_kmh} name={selected.display_name} info={<RecordCard item={selected} />} />
+              <RecordPlayer key={selected.id} video={selected.video} speed={selected.speed_kmh} name={selected.display_name} panel={<RecordPanel item={selected} />} />
               <RecordCard item={selected} />
             </div>
           )}
