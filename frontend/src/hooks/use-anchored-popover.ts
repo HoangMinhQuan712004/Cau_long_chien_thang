@@ -35,18 +35,25 @@ export function useAnchoredPopover({ isOpen, anchorRef, popoverRef, itemCount, o
       if (!r) return;
       const below = window.innerHeight - r.bottom;
       const isUp = below < Math.min(LIST_MAX_PX, itemCount * ITEM_PX) && r.top > below;
+      const viewW = document.documentElement.clientWidth;
+      // Canh trái mà tràn mép phải màn hình (ô sát mép, vd. "Đến ngày" trong ngăn kéo phải) ⇒ canh mép phải với nút
+      const width = popoverRef.current?.offsetWidth ?? 0;
+      const toEnd = align === "end" || (width > 0 && r.left + width > viewW - 8);
       setPlace({
-        ...(align === "end" ? { right: document.documentElement.clientWidth - r.right } : { left: r.left }),
+        ...(toEnd ? { right: Math.max(8, viewW - r.right) } : { left: r.left }),
         minWidth: r.width, ...(isUp ? { bottom: window.innerHeight - r.top + 4 } : { top: r.bottom + 4 }) });
     };
     update();
+    // Lần đầu danh sách chưa hiện nên chưa đo được bề rộng ⇒ tính lại sau một khung hình
+    const raf = requestAnimationFrame(update);
     window.addEventListener("resize", update);
     window.addEventListener("scroll", update, true);
     return () => {
+      cancelAnimationFrame(raf);
       window.removeEventListener("resize", update);
       window.removeEventListener("scroll", update, true);
     };
-  }, [isOpen, itemCount, anchorRef, align]);
+  }, [isOpen, itemCount, anchorRef, popoverRef, align]);
 
   // Đưa lên top layer (nổi trên <dialog>); trình duyệt chưa có Popover API ⇒ vẫn là fixed
   useEffect(() => {

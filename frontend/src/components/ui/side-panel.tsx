@@ -14,6 +14,8 @@ type SidePanelProps = {
   resizeLabel: string;
   /** Khóa localStorage nhớ bề rộng, riêng mỗi ngăn (vd "hoi-vien.chi-tiet.rong"). */
   storageKey: string;
+  /** Bề rộng cố định (px): không kéo dãn được (ngăn có nhiều ô lọc cần đủ chỗ). */
+  width?: number;
   status?: SidePanelStatus;
   /** Câu "Đang tải…" cho trình đọc màn hình. */
   loadingLabel?: string;
@@ -28,13 +30,14 @@ type SidePanelProps = {
   confirmClose?: () => boolean;
 };
 
-/** Ngăn chi tiết bên phải dùng chung: kéo dãn + nhớ bề rộng, đang tải ⇒ Skeleton, lỗi ⇒ Alert, xong ⇒ nội dung. */
+/** Ngăn chi tiết bên phải dùng chung: kéo dãn + nhớ bề rộng (hoặc rộng cố định – `width`), đang tải ⇒ Skeleton, lỗi ⇒ Alert, xong ⇒ nội dung. */
 export function SidePanel({
   title,
   closeLabel,
   onClose,
   resizeLabel,
   storageKey,
+  width,
   status = "ok",
   loadingLabel,
   errorText,
@@ -50,7 +53,8 @@ export function SidePanel({
       title={title}
       closeLabel={closeLabel}
       side="right"
-      resizable
+      resizable={width === undefined}
+      width={width}
       resizeLabel={resizeLabel}
       storageKey={storageKey}
       confirmClose={confirmClose}
