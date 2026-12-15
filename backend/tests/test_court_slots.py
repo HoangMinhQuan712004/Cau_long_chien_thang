@@ -22,10 +22,12 @@ async def _booking(code: str, day_offset: int, name: str, phone: str, status: st
     start = datetime.combine(today() + timedelta(days=day_offset), time(10), settings.tz)
     async with SessionLocal() as s:
         await make_allocation(s, code, start, start + timedelta(hours=1), owner_code=owner)
+        # Đã thanh toán phải có phương thức + lúc trả (ràng buộc paid_has_method)
+        paid = {"payment_method": "cash", "paid_at": start} if status == "paid" else {}
         await s.execute(
             update(Booking)
             .where(Booking.code == owner)
-            .values(customer_name=name, customer_phone=phone, payment_status=status)
+            .values(customer_name=name, customer_phone=phone, payment_status=status, **paid)
         )
         await s.commit()
     return owner
