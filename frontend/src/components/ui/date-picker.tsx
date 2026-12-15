@@ -113,7 +113,7 @@ export function DatePicker({ value, today, onChange, className, min, max, field 
               close();
             }
           }}
-          style={place ? { position: "fixed", inset: "auto", ...place } : { visibility: "hidden" }}
+          style={place ? { position: "fixed", left: place.left, right: place.right, top: place.top, bottom: place.bottom, minWidth: place.minWidth } : { visibility: "hidden" }}
           className="z-50 m-0 w-80 animate-scale-in rounded-card border bg-surface p-2 shadow-card"
         >
           <MonthCalendar value={value} today={today} min={min} max={max} onPick={pick} />

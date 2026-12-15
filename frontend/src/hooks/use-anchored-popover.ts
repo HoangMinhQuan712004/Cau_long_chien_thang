@@ -6,7 +6,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 const LIST_MAX_PX = 288;
 const ITEM_PX = 44;
 // Danh sách rộng ít nhất bằng nút (nút có thể hẹp hơn mục dài nhất)
-type PopoverPlace = { left?: number; right?: number; minWidth: number; top?: number; bottom?: number };
+// Mỗi cặp left / right, top / bottom luôn có cả hai (một bên "auto"): đổi bên mà chỉ bỏ thuộc tính thì React xóa luôn
+// phần "auto" của `inset`, mép đó rơi về `inset: 0` mặc định của [popover] ⇒ danh sách dính mép màn hình
+type Edge = number | "auto";
+type PopoverPlace = { left: Edge; right: Edge; top: Edge; bottom: Edge; minWidth: number; isUp: boolean };
 
 type Options = {
   isOpen: boolean;
@@ -40,8 +43,11 @@ export function useAnchoredPopover({ isOpen, anchorRef, popoverRef, itemCount, o
       const width = popoverRef.current?.offsetWidth ?? 0;
       const toEnd = align === "end" || (width > 0 && r.left + width > viewW - 8);
       setPlace({
-        ...(toEnd ? { right: Math.max(8, viewW - r.right) } : { left: r.left }),
-        minWidth: r.width, ...(isUp ? { bottom: window.innerHeight - r.top + 4 } : { top: r.bottom + 4 }) });
+        ...(toEnd ? { left: "auto", right: Math.max(8, viewW - r.right) } : { left: r.left, right: "auto" }),
+        minWidth: r.width,
+        isUp,
+        ...(isUp ? { top: "auto", bottom: window.innerHeight - r.top + 4 } : { top: r.bottom + 4, bottom: "auto" }),
+      });
     };
     update();
     // Lần đầu danh sách chưa hiện nên chưa đo được bề rộng ⇒ tính lại sau một khung hình

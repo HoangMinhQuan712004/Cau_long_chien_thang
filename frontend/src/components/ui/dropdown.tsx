@@ -152,14 +152,14 @@ export function Dropdown({
           popover="manual"
           aria-label={aria["aria-label"]}
           tabIndex={-1}
-          style={place ? { position: "fixed", inset: "auto", ...place } : { visibility: "hidden" }}
+          style={place ? { position: "fixed", left: place.left, right: place.right, top: place.top, bottom: place.bottom, minWidth: place.minWidth } : { visibility: "hidden" }}
           className={cn(
             `
               z-50 m-0 max-h-72 max-w-80 animate-scale-in overflow-y-auto overscroll-contain
               rounded-lg border bg-surface p-1 text-xs text-foreground shadow-card
               sm:text-sm
             `,
-            place?.bottom !== undefined ? "origin-bottom" : "origin-top",
+            place?.isUp ? "origin-bottom" : "origin-top",
           )}
         >
           {all.map((o, i) => [
