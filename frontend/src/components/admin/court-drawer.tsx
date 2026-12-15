@@ -14,6 +14,7 @@ import { toast } from "@/lib/feedback";
 import { CourtForm } from "./court-form";
 import { formOf, type Resource, type ResourceType } from "./court-form-logic";
 import { CourtOverview } from "./court-overview";
+import { CourtSlots } from "./court-slots";
 import { CourtStats } from "./court-stats";
 import { useCourtForm } from "./use-court-form";
 
@@ -119,6 +120,7 @@ export function CourtDrawer({ code, startEditing = false, onDelete, canPrices = 
       {detail ? (
         <div className="flex flex-col divide-y">
           <CourtOverview detail={detail} canPrices={canPrices} typeName={types.find((t) => t.code === detail.resource.resource_type_code)?.name} />
+          <CourtSlots code={code} firstUpcoming={detail.upcoming[0]?.play_date} />
           <CourtStats code={code} />
         </div>
       ) : null}

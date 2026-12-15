@@ -6,10 +6,11 @@ sân chia theo giờ dùng sân); giờ đã đặt = chỗ chiếm ``active`` n
 """
 
 import datetime as dt
+import re
 from typing import Literal
 
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.booking_engine import report_occupancy, report_revenue
@@ -30,7 +31,10 @@ from app.modules.booking_engine.models import (
 
 UPCOMING_MAX = 20
 RECENT_MAX = 10  # lịch đã qua (người dùng 26/11)
+SLOTS_PAGE_MAX = 50  # một trang danh sách lịch có lọc / tìm (người dùng 15/12)
 Period = Literal["week", "month", "year"]
+SlotWhen = Literal["upcoming", "past"]
+SlotFilter = Literal["unpaid", "paid", "uncollectible", "session"]
 
 
 class ResourcePriceOut(BaseModel):
@@ -56,6 +60,11 @@ class ResourceDetailOut(BaseModel):
     recent: list[UpcomingOut] = Field(
         description=f"Lịch đã kết thúc gần đây: tối đa {RECENT_MAX}, mới nhất trước"
     )
+
+
+class ResourceSlotsOut(BaseModel):
+    items: list[UpcomingOut]
+    total: int = Field(description="Số dòng khớp bộ lọc (mọi trang)")
 
 
 class StatsFigures(BaseModel):
@@ -97,14 +106,11 @@ async def resource_detail(session: AsyncSession, tenant_id: int, code: str) -> R
     )
 
 
-async def _slots(
-    session: AsyncSession, ctx: Ctx, tenant_id: int, resource_id: int, *, past: bool
-) -> list[UpcomingOut]:
-    """Booking / sự kiện trên sân (chỗ chiếm ``active``): chưa kết thúc (sớm nhất trước, tối đa
-    ``UPCOMING_MAX``) hoặc ``past`` – đã kết thúc (mới nhất trước, tối đa ``RECENT_MAX``)."""
-    start, end = func.lower(Allocation.time_range), func.upper(Allocation.time_range)
-    rows = await session.execute(
-        select(Allocation.kind, start, end, Booking, EventSession)
+def _slot_query(ctx: Ctx, tenant_id: int, resource_id: int, past: bool):
+    """Chỗ chiếm ``active`` (booking / sự kiện) của sân: chưa kết thúc / ``past`` – đã kết thúc."""
+    end = func.upper(Allocation.time_range)
+    return (
+        select(Allocation.kind, func.lower(Allocation.time_range), end, Booking, EventSession)
         .outerjoin(Booking, Booking.id == Allocation.booking_id)
         .outerjoin(EventSession, EventSession.id == Allocation.session_id)
         .where(
@@ -114,9 +120,15 @@ async def _slots(
             Allocation.kind.in_(("booking", "session")),
             end <= ctx.now if past else end > ctx.now,
         )
-        .order_by(start.desc() if past else start)
-        .limit(RECENT_MAX if past else UPCOMING_MAX)
     )
+
+
+def _ordered(query, past: bool):
+    start = func.lower(Allocation.time_range)
+    return query.order_by(start.desc() if past else start, Allocation.id)
+
+
+def _slot_rows(ctx: Ctx, rows) -> list[UpcomingOut]:
     result = []
     for kind, begin, finish, booking, event in rows:
         day = begin.astimezone(ctx.tz).date()
@@ -138,6 +150,73 @@ async def _slots(
             )
         )
     return result
+
+
+async def _slots(
+    session: AsyncSession, ctx: Ctx, tenant_id: int, resource_id: int, *, past: bool
+) -> list[UpcomingOut]:
+    """Sắp tới (sớm nhất trước, tối đa ``UPCOMING_MAX``) / đã qua (mới nhất trước, tối đa
+    ``RECENT_MAX``) cho ngăn chi tiết."""
+    query = _ordered(_slot_query(ctx, tenant_id, resource_id, past), past)
+    rows = await session.execute(query.limit(RECENT_MAX if past else UPCOMING_MAX))
+    return _slot_rows(ctx, rows)
+
+
+def _like(value: str) -> str:
+    return "%" + value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+
+def _search(text: str):
+    """Mã booking / sự kiện, tên khách / sự kiện, SĐT khách (chữ số – chỉ để tìm, không trả)."""
+    code = _like(text.replace(" ", ""))
+    found = [
+        Booking.code.ilike(code),
+        Booking.customer_name.ilike(_like(text)),
+        EventSession.code.ilike(code),
+        EventSession.name.ilike(_like(text)),
+    ]
+    digits = re.sub(r"[\s.]", "", text)
+    if digits.isdigit():
+        found.append(Booking.customer_phone.like(_like(digits)))
+    return or_(*found)
+
+
+async def resource_slots(
+    session: AsyncSession,
+    tenant_id: int,
+    code: str,
+    *,
+    when: SlotWhen,
+    q: str | None,
+    status: SlotFilter | None,
+    date_from: dt.date | None,
+    date_to: dt.date | None,
+    limit: int,
+    offset: int,
+) -> ResourceSlotsOut:
+    """Lịch của sân có tìm / lọc / phân trang (ngăn chi tiết sân): ``when`` sắp tới (sớm nhất
+    trước) hoặc đã qua (mới nhất trước); ``status`` = trạng thái tiền của booking, ``session`` =
+    chỉ sự kiện; ``date_from`` / ``date_to`` theo ngày chơi (giờ VN, tính cả hai đầu)."""
+    r = await _resource_by_code(session, tenant_id, code)
+    ctx = await context(session, tenant_id)
+    past = when == "past"
+    query = _slot_query(ctx, tenant_id, r.id, past)
+    text = (q or "").strip()
+    if text:
+        query = query.where(_search(text))
+    if status == "session":
+        query = query.where(Allocation.kind == "session")
+    elif status is not None:
+        query = query.where(Allocation.kind == "booking", Booking.payment_status == status)
+    begin = func.lower(Allocation.time_range)
+    if date_from is not None:
+        query = query.where(begin >= dt.datetime.combine(date_from, dt.time(), ctx.tz))
+    if date_to is not None:
+        next_day = dt.datetime.combine(date_to + dt.timedelta(days=1), dt.time(), ctx.tz)
+        query = query.where(begin < next_day)
+    total = await session.scalar(select(func.count()).select_from(query.subquery())) or 0
+    rows = await session.execute(_ordered(query, past).limit(limit).offset(offset))
+    return ResourceSlotsOut(items=_slot_rows(ctx, rows), total=total)
 
 
 def period_range(period: Period, anchor: dt.date) -> tuple[dt.date, dt.date]:
