@@ -156,7 +156,7 @@ export function CourtSlots({ code, firstUpcoming }: { code: string; firstUpcomin
         startSlot={<SearchIcon className="size-4" />}
       />
 
-      <div role="group" aria-label="Lọc theo trạng thái" className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5">
+      <div role="group" aria-label="Lọc theo trạng thái" className="flex flex-wrap gap-1.5">
         {FILTERS.map((f) => (
           <button
             key={f.key}

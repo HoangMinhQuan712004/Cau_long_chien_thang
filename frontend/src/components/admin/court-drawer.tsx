@@ -39,6 +39,8 @@ type Props = {
   onSaved: (code: string) => void;
 };
 
+const COURT_DRAWER_W = 680;
+
 export function CourtDrawer({ code, startEditing = false, onDelete, canPrices = true, t, resources, types, onClose, onSaved }: Props) {
   const [state, setState] = useState<State>({ status: "loading" });
   const [isEditing, setIsEditing] = useState(startEditing);
@@ -98,6 +100,8 @@ export function CourtDrawer({ code, startEditing = false, onDelete, canPrices = 
       onClose={onClose}
       resizeLabel={t.drawer.resize}
       storageKey="san.chi-tiet.rong"
+      // Rộng cố định (người dùng 15/12): đủ chỗ cho ô tìm, chip lọc, Từ ngày – Đến ngày; không kéo dãn
+      width={COURT_DRAWER_W}
       status={isGone ? "loading" : state.status}
       loadingLabel={t.drawer.loading}
       errorText={t.drawer.error}
@@ -156,6 +160,7 @@ function EditPanel({ title, resource, resources, types, t, onCancel, onReload, o
       confirmClose={confirmClose}
       resizeLabel={t.drawer.resize}
       storageKey="san.chi-tiet.rong"
+      width={COURT_DRAWER_W}
       footer={
         <div className="grid w-full grid-cols-2 gap-2">
           <Button variant="secondary" block onClick={onCancel} disabled={state.busy}>{t.cancel}</Button>

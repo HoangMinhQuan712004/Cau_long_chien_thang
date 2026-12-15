@@ -20,6 +20,8 @@ type Props = {
   side?: "left" | "right";
   /** Ngăn kéo phải kéo dãn được từ lg (thanh kéo cạnh trái); cần `resizeLabel`. `storageKey` ⇒ nhớ bề rộng. */
   resizable?: boolean;
+  /** Bề rộng cố định (px) từ sm, không kéo dãn (bỏ qua `resizable`); không vượt bề rộng màn hình. */
+  width?: number;
   resizeLabel?: string;
   storageKey?: string;
   /** Hỏi trước khi đóng bằng ✕ / bấm nền / Esc (vd đang sửa chưa lưu); trả false ⇒ giữ ngăn mở. */
@@ -37,13 +39,15 @@ export function Drawer({
   footer,
   side = "right",
   resizable = false,
+  width,
   resizeLabel = "",
   storageKey,
   confirmClose,
 }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
-  const isResizable = resizable && side === "right";
+  const fixed = width !== undefined && side === "right";
+  const isResizable = resizable && side === "right" && !fixed;
   const size = useDrawerWidth(isResizable ? storageKey : undefined);
   const requestClose = () => {
     if (confirmClose && !confirmClose()) return;
@@ -82,8 +86,9 @@ export function Drawer({
           : "right-auto left-0 mr-auto w-72 starting:open:-translate-x-full",
         // Từ lg: rộng theo biến (kéo dãn); dưới lg giữ như cũ
         isResizable && "overflow-visible lg:w-(--drawer-w) lg:max-w-[90vw]",
+        fixed && "sm:w-[min(var(--drawer-w),100vw)]",
       )}
-      style={isResizable ? ({ "--drawer-w": `${size.width}px` } as React.CSSProperties) : undefined}
+      style={isResizable || fixed ? ({ "--drawer-w": `${fixed ? width : size.width}px` } as React.CSSProperties) : undefined}
     >
       {open && isResizable ? (
         <DrawerResizeHandle width={size.width} onChange={size.set} onReset={size.reset} label={resizeLabel} />
