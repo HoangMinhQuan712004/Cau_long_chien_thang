@@ -99,14 +99,14 @@ export function ActionMenu({ label, items, outline = false, className }: ActionM
           aria-label={label}
           popover="manual"
           onKeyDown={onMenuKey}
-          style={place ? { position: "fixed", inset: "auto", ...place } : { visibility: "hidden" }}
+          style={place ? { position: "fixed", left: place.left, right: place.right, top: place.top, bottom: place.bottom, minWidth: place.minWidth } : { visibility: "hidden" }}
           className={cn(
             `
               z-50 m-0 flex max-w-[calc(100vw-1rem)] min-w-40 animate-scale-in flex-col rounded-lg
               border bg-surface p-1 shadow-card
               sm:min-w-48
             `,
-            place?.bottom !== undefined ? "origin-bottom-right" : "origin-top-right",
+            place?.isUp ? "origin-bottom-right" : "origin-top-right",
           )}
         >
           {items.map((item, i) => (

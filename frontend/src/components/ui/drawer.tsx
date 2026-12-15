@@ -29,6 +29,9 @@ type Props = {
 };
 
 /** Ngăn kéo cạnh màn hình dùng <dialog> như Modal: khóa nền, bẫy Tab, đóng bằng Esc / bấm nền / ✕. */
+// Rộng cố định từ sm (`width`); không đặt cùng sm:w-lg vì lớp đó đứng sau trong CSS nên sẽ thắng
+const FIXED_W = "sm:w-[min(var(--drawer-w),100vw)]";
+
 export function Drawer({
   open,
   onClose,
@@ -82,11 +85,12 @@ export function Drawer({
           motion-reduce:transition-none
         `,
         side === "right"
-          ? "right-0 left-auto ml-auto w-full sm:w-lg starting:open:translate-x-full"
+          ? cn("right-0 left-auto ml-auto w-full starting:open:translate-x-full", fixed ? FIXED_W : `
+            sm:w-lg
+          `)
           : "right-auto left-0 mr-auto w-72 starting:open:-translate-x-full",
         // Từ lg: rộng theo biến (kéo dãn); dưới lg giữ như cũ
         isResizable && "overflow-visible lg:w-(--drawer-w) lg:max-w-[90vw]",
-        fixed && "sm:w-[min(var(--drawer-w),100vw)]",
       )}
       style={isResizable || fixed ? ({ "--drawer-w": `${fixed ? width : size.width}px` } as React.CSSProperties) : undefined}
     >
