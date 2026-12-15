@@ -1375,6 +1375,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/booking/resources/{code}/slots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Resource Slots
+         * @description Lịch của sân có tìm / lọc / phân trang cho ngăn chi tiết sân: sắp tới (sớm nhất trước) hoặc
+         *     đã qua (mới nhất trước). Không trả SĐT. 404 sân không có.
+         */
+        get: operations["resource_slots_api_v1_booking_resources__code__slots_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/members/search": {
         parameters: {
             query?: never;
@@ -7741,6 +7762,16 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** ResourceSlotsOut */
+        ResourceSlotsOut: {
+            /** Items */
+            items: components["schemas"]["UpcomingOut"][];
+            /**
+             * Total
+             * @description Số dòng khớp bộ lọc (mọi trang)
+             */
+            total: number;
+        };
         /** ResourceStatsOut */
         ResourceStatsOut: {
             /** Booked Hours */
@@ -11746,6 +11777,49 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResourceStatsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resource_slots_api_v1_booking_resources__code__slots_get: {
+        parameters: {
+            query?: {
+                when?: "upcoming" | "past";
+                /** @description Mã booking / sự kiện, tên khách / sự kiện, SĐT (chữ số) */
+                q?: string | null;
+                /** @description Trạng thái tiền của booking; session = chỉ sự kiện */
+                status?: ("unpaid" | "paid" | "uncollectible" | "session") | null;
+                /** @description Ngày chơi từ (giờ VN) */
+                date_from?: string | null;
+                /** @description Ngày chơi đến, tính cả ngày này */
+                date_to?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResourceSlotsOut"];
                 };
             };
             /** @description Validation Error */
