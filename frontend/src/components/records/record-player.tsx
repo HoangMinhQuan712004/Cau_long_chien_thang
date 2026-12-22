@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { type RecordVideo, videoYoutubeId, youtubeEmbed, youtubeThumb } from "@/lib/video";
 
@@ -11,10 +11,12 @@ import { type RecordVideo, videoYoutubeId, youtubeEmbed, youtubeThumb } from "@/
 // Nơi gọi đặt `key` theo dòng đang chọn: đổi dòng thì trình phát cũ gỡ ra và dừng.
 // Toàn màn hình (mp4 / webm): chỉ khung này được phóng to nên nhãn / thẻ bên ngoài mất ⇒
 // - có `panel` (thẻ kỷ lục đầy đủ): chia đôi màn hình, video ~70% bên trái (giữ nguyên khung hình, không cắt), thông tin kín
-//   chiều cao bên phải (điện thoại dọc: video trên, thông tin dưới); nút "Ẩn thông tin" trả lại video kín màn hình
-//   (người dùng 14/12). Màn hẹp hơn 1024px mặc định ẩn, bấm "Hiện thông tin" để mở;
+//   chiều cao bên phải (điện thoại dọc: video giữ khung 16:9 trên, thông tin dưới) (người dùng 14/12);
+//   nút "Ẩn thông tin" trả lại video kín màn hình. Mọi bề rộng màn đều hiện thông tin khi vào toàn màn hình (điện thoại 21/12);
 // - không có: nhãn km/h + tên ở góc trên trái, có nút ẩn / hiện.
-// iPhone phóng to bằng trình phát gốc của thẻ video nên không chèn được gì lên trên.
+// Trình duyệt không có Element Fullscreen API (iPhone Safari): phóng to ngay trong trang bằng lớp Popover API (top layer,
+// phần tử không rời DOM nên video không nạp lại), vẫn là thẻ video playsInline cạnh cột thông tin — KHÔNG gọi
+// video.webkitEnterFullscreen (trình phát gốc của iOS toàn màn hình, không chèn được điều khiển riêng / thông tin).
 
 const Icon = ({ d, className = "size-5" }: { d: string; className?: string }) => (
   <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden>
@@ -121,11 +123,11 @@ function SpeedBadge({ speed, name }: { speed: number; name: string }) {
   );
 }
 
-type WebkitVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void };
+type Overlay = "" | "popover" | "fixed";
 
 function FilePlayer({ url, title, panel, badge }: { url: string; title: string; panel?: ReactNode; badge: ReactNode }) {
   const wrap = useRef<HTMLDivElement>(null);
-  const vid = useRef<WebkitVideo>(null);
+  const vid = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
   const [now, setNow] = useState(0);
   const [total, setTotal] = useState(0);
@@ -133,21 +135,61 @@ function FilePlayer({ url, title, panel, badge }: { url: string; title: string; 
   const [failed, setFailed] = useState(false);
   // Bấm "Thử lại" ⇒ đổi key để dựng lại thẻ video, nạp lại từ đầu
   const [attempt, setAttempt] = useState(0);
-  // Đang toàn màn hình (chính khung này) ⇒ hiện thông tin; người xem có thể ẩn đi
-  const [full, setFull] = useState(false);
+  // Đang toàn màn hình (Element Fullscreen API trên chính khung này) ⇒ hiện thông tin; người xem có thể ẩn đi
+  const [nativeFull, setNativeFull] = useState(false);
+  // Không có Element Fullscreen API (iPhone Safari): phóng to trong trang — "popover" = lớp Popover API (top layer),
+  // "fixed" = trình duyệt cũ không có cả Popover API
+  const [overlay, setOverlay] = useState<Overlay>("");
+  const full = nativeFull || overlay !== "";
   const [showInfo, setShowInfo] = useState(true);
   const split = full && panel != null && showInfo;
 
   useEffect(() => {
     const onChange = () => {
       const on = document.fullscreenElement !== null && document.fullscreenElement === wrap.current;
-      setFull(on);
-      // Màn hẹp (điện thoại xoay ngang): cột thông tin quá chật ⇒ mặc định ẩn, video kín màn hình
-      if (on) setShowInfo(window.innerWidth >= 1024);
+      setNativeFull(on);
+      if (on) setShowInfo(true); // vào toàn màn hình: hiện cột thông tin trên mọi bề rộng màn (kể cả điện thoại)
     };
     document.addEventListener("fullscreenchange", onChange);
     return () => document.removeEventListener("fullscreenchange", onChange);
   }, []);
+
+  // Phóng to trong trang bằng Popover API: đưa khung lên top layer mà không rời DOM (video không nạp lại, tiếp tục phát)
+  useLayoutEffect(() => {
+    const el = wrap.current;
+    if (!el || overlay !== "popover") return;
+    if (typeof el.showPopover === "function") {
+      try {
+        el.showPopover();
+      } catch {
+        // đã mở
+      }
+    }
+    return () => {
+      if (typeof el.hidePopover === "function") {
+        try {
+          el.hidePopover();
+        } catch {
+          // đã đóng
+        }
+      }
+    };
+  }, [overlay]);
+
+  // Phóng to trong trang: Esc để thoát, nền không cuộn
+  useEffect(() => {
+    if (!overlay) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOverlay("");
+    };
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = overflow;
+    };
+  }, [overlay]);
 
   // Một số trình duyệt đặt lại tốc độ khi nạp lại / kết thúc: áp lại mỗi lần đổi
   useEffect(() => {
@@ -161,12 +203,26 @@ function FilePlayer({ url, title, panel, badge }: { url: string; title: string; 
     else v.pause();
   };
 
+  // iPhone Safari không có Element Fullscreen API: phóng to ngay trong trang, vẫn là thẻ video playsInline
+  // (không gọi video.webkitEnterFullscreen — trình phát gốc của iOS, không có chỗ cho điều khiển riêng / cột thông tin)
+  const enterOverlay = () => {
+    setShowInfo(true);
+    setOverlay(typeof HTMLElement !== "undefined" && "showPopover" in HTMLElement.prototype ? "popover" : "fixed");
+  };
+
   const fullscreen = () => {
+    if (overlay) {
+      setOverlay("");
+      return;
+    }
+    if (document.fullscreenElement) {
+      void document.exitFullscreen();
+      return;
+    }
     const el = wrap.current;
-    const v = vid.current;
-    if (document.fullscreenElement) void document.exitFullscreen();
-    else if (el?.requestFullscreen) void el.requestFullscreen().catch(() => v?.webkitEnterFullscreen?.());
-    else v?.webkitEnterFullscreen?.(); // iPhone chỉ cho phép toàn màn hình qua thẻ video
+    // Máy tính / Android: Element Fullscreen API — khung này phủ kín màn hình; không được thì phóng to trong trang
+    if (el && typeof el.requestFullscreen === "function") void el.requestFullscreen().catch(enterOverlay);
+    else enterOverlay();
   };
 
   if (failed)
@@ -194,8 +250,22 @@ function FilePlayer({ url, title, panel, badge }: { url: string; title: string; 
       </div>
     );
 
+  // Phóng to trong trang: "popover" lên top layer (cần thuộc tính popover="manual" + showPopover); "fixed" cho trình duyệt cũ
+  const rootClass =
+    overlay === "popover"
+      ? "fixed inset-0 z-[100] m-0 size-full max-h-none max-w-none overflow-hidden border-0 bg-black p-0"
+      : overlay === "fixed"
+        ? "fixed inset-0 z-[100] overflow-hidden bg-black"
+        : "absolute inset-0 bg-black";
+
   return (
-    <div ref={wrap} className={cn("absolute inset-0 bg-black", split && "flex flex-col landscape:flex-row")}>
+    <div
+      ref={wrap}
+      popover={overlay === "popover" ? "manual" : undefined}
+      className={cn(rootClass, split && "flex flex-col landscape:flex-row")}
+      // Điện thoại có tai thỏ / thanh cử chỉ: nội dung không lọt vào vùng an toàn khi phóng to trong trang
+      style={overlay ? { padding: "env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)" } : undefined}
+    >
       <div className={cn("relative min-h-0 min-w-0", split ? "flex-1" : "size-full")}>
         <video
           key={attempt}
@@ -273,19 +343,20 @@ function FilePlayer({ url, title, panel, badge }: { url: string; title: string; 
           >
             Chậm 0.25x
           </button>
-          <button type="button" onClick={fullscreen} aria-label="Toàn màn hình" className={ctrl}>
+          <button type="button" onClick={fullscreen} aria-label={full ? "Thoát toàn màn hình" : "Toàn màn hình"} className={ctrl}>
             <Icon d={FULL} />
           </button>
         </div>
       </div>
       {split ? (
-        // Cột thông tin: ngang ⇒ bên phải, rộng ~28% (20–34rem); dọc ⇒ nửa dưới. Viền vàng ngăn với video
-        <aside className="relative min-h-0 shrink-0 overflow-hidden border-cta portrait:h-1/2 portrait:border-t-4 landscape:w-[clamp(20rem,28vw,34rem)] landscape:border-l-4">
+        // Cột thông tin: ngang ⇒ bên phải, rộng ~28% (20–34rem); màn dọc rộng ⇒ nửa dưới;
+        // điện thoại dựng dọc hẹp ⇒ khung gọn theo nội dung dưới video (video chiếm phần lớn màn hình) — bản gọn ở RecordPanel
+        <aside className="relative min-h-0 overflow-hidden border-cta h-auto portrait:border-t-4 sm:portrait:h-1/2 landscape:shrink-0 landscape:w-[clamp(20rem,28vw,34rem)] landscape:border-l-4">
           {panel}
           <button
             type="button"
             onClick={() => setShowInfo(false)}
-            className="absolute top-4 right-4 inline-flex items-center gap-1.5 rounded-full border border-cta/60 bg-surface/80 px-4 py-2 text-sm font-bold text-accent-fg backdrop-blur hover:bg-surface focus-ring"
+            className="absolute top-4 right-4 inline-flex items-center gap-1.5 rounded-full border border-cta/60 bg-surface/80 px-4 py-2 text-sm font-bold text-accent-fg backdrop-blur hover:bg-surface focus-ring max-sm:portrait:top-2 max-sm:portrait:right-auto max-sm:portrait:left-3 max-sm:portrait:px-3 max-sm:portrait:py-1 max-sm:portrait:text-xs"
           >
             Ẩn thông tin <span aria-hidden>›</span>
           </button>
