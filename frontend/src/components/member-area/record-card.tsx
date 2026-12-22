@@ -244,7 +244,7 @@ export function RecordPanel({
     <section aria-label={label} className="flex h-full min-h-0 flex-col bg-surface text-foreground">
       <div className="relative flex shrink-0 flex-col items-center overflow-hidden bg-linear-to-br from-accent-soft to-[color-mix(in_srgb,var(--accent)_40%,white)] px-6 pt-[max(4.5rem,7vh)] pb-[4vh] text-center max-sm:portrait:px-4 max-sm:portrait:pt-3 max-sm:portrait:pb-3 [@media(max-height:31.25rem)]:px-3 [@media(max-height:31.25rem)]:pt-10 [@media(max-height:31.25rem)]:pb-2">
         <span aria-hidden className="pointer-events-none absolute -inset-y-10 right-20 w-20 skew-x-[-20deg] bg-linear-to-b from-surface/60 via-surface/30 to-surface/10" />
-        <p className="relative inline-flex items-center gap-2 rounded-full bg-cta px-5 py-1.5 text-[clamp(0.875rem,1.9vh,1.3rem)] font-extrabold tracking-wide text-cta-fg uppercase shadow-sm max-sm:portrait:gap-1.5 max-sm:portrait:px-3.5 max-sm:portrait:py-0.5 max-sm:portrait:text-xs [@media(max-height:31.25rem)]:gap-1.5 [@media(max-height:31.25rem)]:px-3 [@media(max-height:31.25rem)]:py-0.5 [@media(max-height:31.25rem)]:text-xs">
+        <p className="relative inline-flex items-center gap-2 rounded-full bg-cta px-5 py-1.5 text-[clamp(0.875rem,1.9vh,1.3rem)] font-extrabold tracking-wide text-cta-fg uppercase shadow-sm max-sm:portrait:gap-1.5 max-sm:portrait:px-3.5 max-sm:portrait:py-0.5 max-sm:portrait:text-xs [@media(max-width:359px)_and_(orientation:portrait)]:mt-9 [@media(max-height:31.25rem)]:gap-1.5 [@media(max-height:31.25rem)]:px-3 [@media(max-height:31.25rem)]:py-0.5 [@media(max-height:31.25rem)]:text-xs">
           <CrownIcon className="size-[1.2em]" />
           {label}
         </p>

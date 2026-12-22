@@ -126,7 +126,15 @@ export function LiveRecordTakeover({ record, onClose }: { record: LiveRecord; on
   }, [onClose]);
 
   return (
-    <div role="dialog" aria-modal="true" aria-label={`Kỷ lục mới ${record.speed_kmh} km/h`} className="fixed inset-0 z-[100] overflow-hidden bg-[#06180f] text-surface animate-fade-in">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Kỷ lục mới ${record.speed_kmh} km/h`}
+      className="fixed inset-0 z-[100] flex flex-col overflow-hidden bg-[#06180f] text-surface animate-fade-in"
+      // Điện thoại có tai thỏ / thanh cử chỉ (nhất là khi xoay ngang): nội dung không lọt vào vùng an toàn
+      style={{ padding: "env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)" }}
+    >
+      <div className="relative min-h-0 min-w-0 flex-1">
       {video ? (
         // Video cắt ghép đã có (tắt tiếng để trình duyệt cho tự phát): video bên trái, cột thông tin bên phải
         <div className="absolute inset-0 flex flex-col bg-black landscape:flex-row">
@@ -220,6 +228,7 @@ export function LiveRecordTakeover({ record, onClose }: { record: LiveRecord; on
           <path d="M6 6l12 12M18 6L6 18" />
         </svg>
       </button>
+      </div>
     </div>
   );
 }

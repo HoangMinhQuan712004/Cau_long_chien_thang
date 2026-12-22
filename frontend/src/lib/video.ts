@@ -37,7 +37,8 @@ export function parseVideoUrl(raw: string): RecordVideo | null {
 /** Mã YouTube của một video đã lưu: ưu tiên `url`, rồi `embed_url` của server. FE tự dựng link nhúng, không tin nguyên văn `embed_url`. */
 export const videoYoutubeId = (v: RecordVideo): string | null => youtubeId(v.url) ?? (v.embed_url ? youtubeId(v.embed_url.replace("youtube-nocookie.com", "youtube.com")) : null);
 
-export const youtubeEmbed = (id: string) => `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0`;
+// playsinline=1: iPhone phát iframe ngay trong trang thay vì bung trình phát toàn màn hình của YouTube
+export const youtubeEmbed = (id: string) => `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&playsinline=1`;
 export const youtubeThumb = (id: string) => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
 
 export const VIDEO_LINK_HINT = "Chỉ nhận link YouTube hoặc file .mp4 / .webm (https).";

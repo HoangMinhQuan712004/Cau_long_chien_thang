@@ -1,6 +1,7 @@
 "use client";
 
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { cn } from "@/lib/cn";
 import { type RecordVideo, videoYoutubeId, youtubeEmbed, youtubeThumb } from "@/lib/video";
 
@@ -128,6 +129,7 @@ type Overlay = "" | "popover" | "fixed";
 function FilePlayer({ url, title, panel, badge }: { url: string; title: string; panel?: ReactNode; badge: ReactNode }) {
   const wrap = useRef<HTMLDivElement>(null);
   const vid = useRef<HTMLVideoElement>(null);
+  const fullBtn = useRef<HTMLButtonElement>(null);
   const [playing, setPlaying] = useState(false);
   const [now, setNow] = useState(0);
   const [total, setTotal] = useState(0);
@@ -137,12 +139,39 @@ function FilePlayer({ url, title, panel, badge }: { url: string; title: string; 
   const [attempt, setAttempt] = useState(0);
   // Đang toàn màn hình (Element Fullscreen API trên chính khung này) ⇒ hiện thông tin; người xem có thể ẩn đi
   const [nativeFull, setNativeFull] = useState(false);
-  // Không có Element Fullscreen API (iPhone Safari): phóng to trong trang — "popover" = lớp Popover API (top layer),
-  // "fixed" = trình duyệt cũ không có cả Popover API
+  // Không có Element Fullscreen API (iPhone Safari): phóng to trong trang — "popover" = lớp Popover API (top layer);
+  // "fixed" = đường dự phòng cho trình duyệt không có Popover API (iOS ≤16.7…), đưa ra document.body (hoặc <dialog> đang mở
+  // nếu trình phát nằm trong Modal) bằng portal để thanh đầu trang / thanh dưới không đè lên lớp phủ.
   const [overlay, setOverlay] = useState<Overlay>("");
+  const [portalEl, setPortalEl] = useState<HTMLElement | null>(null);
+  // Chỗ đang phát của thẻ video trước khi nó bị dựng lại (đổi giữa trong hộp và portal): trả lại sau khi dựng
+  const resume = useRef<{ time: number; playing: boolean } | null>(null);
   const full = nativeFull || overlay !== "";
   const [showInfo, setShowInfo] = useState(true);
-  const split = full && panel != null && showInfo;
+  const split = full && !failed && panel != null && showInfo;
+
+  const snapshot = useCallback(() => {
+    const v = vid.current;
+    resume.current = v ? { time: v.currentTime, playing: !v.paused } : null;
+  }, []);
+
+  const exitOverlay = useCallback(() => {
+    if (overlay === "fixed") snapshot(); // portal gỡ ra, thẻ video gắn lại trong hộp ⇒ dựng lại
+    setOverlay("");
+  }, [overlay, snapshot]);
+
+  // Đường dự phòng "fixed": chọn nơi vẽ lớp phủ — trong <dialog> đang mở (Modal, top layer) thì vẽ vào chính dialog đó,
+  // còn lại ra document.body để thoát khỏi stacking context của PageBanner (isolate) — không bị thanh đầu/dưới che
+  const openFixed = useCallback(() => {
+    const el = wrap.current;
+    setPortalEl((el?.closest("dialog") as HTMLElement | null) ?? document.body);
+    setOverlay("fixed");
+  }, []);
+
+  const toFixed = useCallback(() => {
+    if (overlay === "popover") snapshot(); // popover không rời DOM, portal thì có ⇒ giữ chỗ đang phát
+    openFixed();
+  }, [overlay, snapshot, openFixed]);
 
   useEffect(() => {
     const onChange = () => {
@@ -154,19 +183,37 @@ function FilePlayer({ url, title, panel, badge }: { url: string; title: string; 
     return () => document.removeEventListener("fullscreenchange", onChange);
   }, []);
 
-  // Phóng to trong trang bằng Popover API: đưa khung lên top layer mà không rời DOM (video không nạp lại, tiếp tục phát)
+  // Lớp Popover (top layer): mở ngay sau khi gắn thuộc tính popover — phần tử không rời DOM nên video không nạp lại.
+  // Màn báo lỗi / "Thử lại" chỉ đổi nội dung bên trong gốc `wrap`; nếu vì lý do nào đó popover chưa mở / bị đóng thì mở lại,
+  // mở không được ⇒ chuyển sang đường dự phòng "fixed" (portal) thay vì để phần tử ở display:none.
   useLayoutEffect(() => {
     const el = wrap.current;
-    if (!el || overlay !== "popover") return;
-    if (typeof el.showPopover === "function") {
-      try {
-        el.showPopover();
-      } catch {
-        // đã mở
-      }
+    if (!el || overlay !== "popover" || failed) return;
+    let open = false;
+    try {
+      open = el.matches(":popover-open");
+    } catch {
+      open = false;
     }
+    if (open) return;
+    try {
+      el.showPopover();
+    } catch {
+      try {
+        if (el.matches(":popover-open")) return;
+      } catch {
+        // không kiểm được trạng thái ⇒ coi như chưa mở
+      }
+      toFixed();
+    }
+  }, [overlay, failed, attempt, toFixed]);
+
+  // Đóng lớp popover khi rời chế độ phóng to hoặc gỡ trình phát
+  useLayoutEffect(() => {
+    if (overlay !== "popover") return;
+    const el = wrap.current;
     return () => {
-      if (typeof el.hidePopover === "function") {
+      if (el && typeof el.hidePopover === "function") {
         try {
           el.hidePopover();
         } catch {
@@ -176,20 +223,50 @@ function FilePlayer({ url, title, panel, badge }: { url: string; title: string; 
     };
   }, [overlay]);
 
-  // Phóng to trong trang: Esc để thoát, nền không cuộn
+  // Đường dự phòng (portal) dựng lại thẻ video: đặt lại đúng chỗ đang phát và phát tiếp nếu trước đó đang phát
+  useEffect(() => {
+    const r = resume.current;
+    const v = vid.current;
+    if (!r || !v) return;
+    resume.current = null;
+    const apply = () => {
+      try {
+        v.currentTime = r.time;
+      } catch {
+        // thời lượng chưa sẵn: bỏ qua
+      }
+      if (r.playing) void v.play().catch(() => setPlaying(false));
+    };
+    if (v.readyState >= 1) apply();
+    else v.addEventListener("loadedmetadata", apply, { once: true });
+    return () => v.removeEventListener("loadedmetadata", apply);
+  }, [overlay]);
+
+  // Phóng to trong trang: Esc chỉ thoát phóng to (không để Modal / dialog bên ngoài đóng theo), nền không cuộn
   useEffect(() => {
     if (!overlay) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOverlay("");
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      exitOverlay();
     };
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    window.addEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
     return () => {
-      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKey, true);
       document.body.style.overflow = overflow;
     };
-  }, [overlay]);
+  }, [overlay, exitOverlay]);
+
+  // Mở toàn màn hình / lớp phủ: tiêu điểm vào nút thoát; đóng: trả về nút Toàn màn hình
+  const prevFull = useRef(false);
+  useEffect(() => {
+    const was = prevFull.current;
+    prevFull.current = full;
+    if (full || was) fullBtn.current?.focus({ preventScroll: true });
+  }, [full, failed]);
 
   // Một số trình duyệt đặt lại tốc độ khi nạp lại / kết thúc: áp lại mỗi lần đổi
   useEffect(() => {
@@ -207,12 +284,14 @@ function FilePlayer({ url, title, panel, badge }: { url: string; title: string; 
   // (không gọi video.webkitEnterFullscreen — trình phát gốc của iOS, không có chỗ cho điều khiển riêng / cột thông tin)
   const enterOverlay = () => {
     setShowInfo(true);
-    setOverlay(typeof HTMLElement !== "undefined" && "showPopover" in HTMLElement.prototype ? "popover" : "fixed");
+    snapshot();
+    if (typeof HTMLElement !== "undefined" && "showPopover" in HTMLElement.prototype) setOverlay("popover");
+    else openFixed();
   };
 
   const fullscreen = () => {
     if (overlay) {
-      setOverlay("");
+      exitOverlay();
       return;
     }
     if (document.fullscreenElement) {
@@ -225,32 +304,8 @@ function FilePlayer({ url, title, panel, badge }: { url: string; title: string; 
     else enterOverlay();
   };
 
-  if (failed)
-    return (
-      <div role="alert" className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center text-sm text-surface/80">
-        <p>Không phát được video. Vui lòng thử lại.</p>
-        <div className="flex flex-wrap items-center justify-center gap-4">
-          <button
-            type="button"
-            onClick={() => {
-              setFailed(false);
-              setPlaying(false);
-              setNow(0);
-              setTotal(0);
-              setAttempt((a) => a + 1);
-            }}
-            className="rounded-full bg-cta px-4 py-2 font-medium text-cta-fg focus-ring-inverse"
-          >
-            Thử lại
-          </button>
-          <a href={url} target="_blank" rel="noopener noreferrer" className="underline focus-ring-inverse">
-            Mở video
-          </a>
-        </div>
-      </div>
-    );
-
-  // Phóng to trong trang: "popover" lên top layer (cần thuộc tính popover="manual" + showPopover); "fixed" cho trình duyệt cũ
+  // Phóng to trong trang: "popover" lên top layer (cần thuộc tính popover="manual" + showPopover);
+  // "fixed" cho trình duyệt không có Popover API — vẽ ra ngoài cây trang (portal) để không bị thanh đầu/dưới đè
   const rootClass =
     overlay === "popover"
       ? "fixed inset-0 z-[100] m-0 size-full max-h-none max-w-none overflow-hidden border-0 bg-black p-0"
@@ -258,110 +313,147 @@ function FilePlayer({ url, title, panel, badge }: { url: string; title: string; 
         ? "fixed inset-0 z-[100] overflow-hidden bg-black"
         : "absolute inset-0 bg-black";
 
-  return (
+  const root = (
     <div
       ref={wrap}
       popover={overlay === "popover" ? "manual" : undefined}
+      role={full ? "dialog" : undefined}
+      aria-modal={full ? true : undefined}
+      aria-label={full ? `Video toàn màn hình · ${title}` : undefined}
       className={cn(rootClass, split && "flex flex-col landscape:flex-row")}
       // Điện thoại có tai thỏ / thanh cử chỉ: nội dung không lọt vào vùng an toàn khi phóng to trong trang
       style={overlay ? { padding: "env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)" } : undefined}
     >
-      <div className={cn("relative min-h-0 min-w-0", split ? "flex-1" : "size-full")}>
-        <video
-          key={attempt}
-          ref={vid}
-          src={url}
-          preload="metadata"
-          playsInline
-          aria-label={title}
-          onClick={toggle}
-          onPlay={() => setPlaying(true)}
-          onPause={() => setPlaying(false)}
-          onEnded={() => setPlaying(false)}
-          onTimeUpdate={(e) => setNow(e.currentTarget.currentTime)}
-          onLoadedMetadata={(e) => {
-            setTotal(e.currentTarget.duration);
-            e.currentTarget.playbackRate = slow ? 0.25 : 1;
-          }}
-          onError={() => setFailed(true)}
-          className="size-full object-contain"
-        />
-        {playing ? null : (
-          <button type="button" onClick={toggle} aria-label={`Phát video: ${title}`} className="absolute inset-0 m-auto grid size-16 place-items-center rounded-full bg-cta text-cta-fg shadow-card focus-ring-inverse">
-            <Icon d={PLAY} className="size-8 translate-x-px" />
-          </button>
-        )}
-        {full && panel == null ? (
-          <div className="absolute top-4 left-4 flex flex-col items-start gap-2 sm:top-6 sm:left-6">
-            {showInfo ? <div className="pointer-events-none">{badge}</div> : null}
+      {failed ? (
+        // Màn báo lỗi vẽ bên trong gốc `wrap`: giữ nguyên trạng thái phóng to (lớp phủ / popover) và nút thoát
+        <div role="alert" className="flex size-full flex-col items-center justify-center gap-3 p-4 text-center text-sm text-surface/80">
+          <p>Không phát được video. Vui lòng thử lại.</p>
+          <div className="flex flex-wrap items-center justify-center gap-4">
             <button
               type="button"
-              onClick={() => setShowInfo((v) => !v)}
-              aria-pressed={showInfo}
-              className="rounded-full bg-black/55 px-3 py-1.5 text-xs font-semibold text-surface backdrop-blur hover:bg-black/75 focus-ring-inverse"
+              onClick={() => {
+                setFailed(false);
+                setPlaying(false);
+                setNow(0);
+                setTotal(0);
+                setAttempt((a) => a + 1);
+              }}
+              className="rounded-full bg-cta px-4 py-2 font-medium text-cta-fg focus-ring-inverse"
             >
-              {showInfo ? "Ẩn thông tin" : "Hiện thông tin"}
+              Thử lại
             </button>
+            <a href={url} target="_blank" rel="noopener noreferrer" className="underline focus-ring-inverse">
+              Mở video
+            </a>
+            {full ? (
+              <button ref={fullBtn} type="button" onClick={fullscreen} className="rounded-full border border-surface/60 px-4 py-2 font-medium text-surface hover:bg-surface/15 focus-ring-inverse">
+                Thoát toàn màn hình
+              </button>
+            ) : null}
           </div>
-        ) : null}
-        {full && panel != null && !showInfo ? (
-          <button
-            type="button"
-            onClick={() => setShowInfo(true)}
-            className="absolute top-4 right-4 inline-flex items-center gap-1.5 rounded-full bg-black/55 px-4 py-2 text-sm font-semibold text-surface backdrop-blur hover:bg-black/75 focus-ring-inverse sm:top-6 sm:right-6"
-          >
-            <span aria-hidden>‹</span> Hiện thông tin
-          </button>
-        ) : null}
-        <div className="absolute inset-x-0 bottom-0 flex items-center gap-1 bg-gradient-to-t from-black/80 to-transparent px-2 pt-6 pb-1.5 sm:gap-2 sm:px-3">
-          <button type="button" onClick={toggle} aria-label={playing ? "Dừng" : "Phát"} className={ctrl}>
-            <Icon d={playing ? PAUSE : PLAY} />
-          </button>
-          <input
-            type="range"
-            aria-label="Tua video"
-            min={0}
-            max={total > 0 ? total : 0}
-            step={0.1}
-            value={Math.min(now, total || 0)}
-            disabled={!(total > 0)}
-            onChange={(e) => {
-              const t = Number(e.target.value);
-              if (vid.current) vid.current.currentTime = t;
-              setNow(t);
-            }}
-            className="h-11 min-w-0 flex-1 accent-cta sm:h-9"
-          />
-          <span className="shrink-0 text-xs text-surface tabular-nums">
-            {clock(now)} / {clock(total)}
-          </span>
-          <button
-            type="button"
-            aria-pressed={slow}
-            onClick={() => setSlow((s) => !s)}
-            className={cn("h-11 shrink-0 rounded-full border px-3 text-xs font-semibold focus-ring-inverse sm:h-8", slow ? "border-cta bg-cta text-cta-fg" : "border-surface/50 text-surface hover:bg-surface/15")}
-          >
-            Chậm 0.25x
-          </button>
-          <button type="button" onClick={fullscreen} aria-label={full ? "Thoát toàn màn hình" : "Toàn màn hình"} className={ctrl}>
-            <Icon d={FULL} />
-          </button>
         </div>
-      </div>
-      {split ? (
-        // Cột thông tin: ngang ⇒ bên phải, rộng ~28% (20–34rem); màn dọc rộng ⇒ nửa dưới;
-        // điện thoại dựng dọc hẹp ⇒ khung gọn theo nội dung dưới video (video chiếm phần lớn màn hình) — bản gọn ở RecordPanel
-        <aside className="relative min-h-0 overflow-hidden border-cta h-auto portrait:border-t-4 sm:portrait:h-1/2 landscape:shrink-0 landscape:w-[clamp(20rem,28vw,34rem)] landscape:border-l-4">
-          {panel}
-          <button
-            type="button"
-            onClick={() => setShowInfo(false)}
-            className="absolute top-4 right-4 inline-flex items-center gap-1.5 rounded-full border border-cta/60 bg-surface/80 px-4 py-2 text-sm font-bold text-accent-fg backdrop-blur hover:bg-surface focus-ring max-sm:portrait:top-2 max-sm:portrait:right-auto max-sm:portrait:left-3 max-sm:portrait:px-3 max-sm:portrait:py-1 max-sm:portrait:text-xs [@media(max-height:31.25rem)]:top-2 [@media(max-height:31.25rem)]:right-2 [@media(max-height:31.25rem)]:px-2.5 [@media(max-height:31.25rem)]:py-1 [@media(max-height:31.25rem)]:text-xs"
-          >
-            Ẩn thông tin <span aria-hidden>›</span>
-          </button>
-        </aside>
-      ) : null}
+      ) : (
+        <>
+          <div className={cn("relative min-h-0 min-w-0", split ? "flex-1" : "size-full")}>
+            <video
+              key={attempt}
+              ref={vid}
+              src={url}
+              preload="metadata"
+              playsInline
+              aria-label={title}
+              onClick={toggle}
+              onPlay={() => setPlaying(true)}
+              onPause={() => setPlaying(false)}
+              onEnded={() => setPlaying(false)}
+              onTimeUpdate={(e) => setNow(e.currentTarget.currentTime)}
+              onLoadedMetadata={(e) => {
+                setTotal(e.currentTarget.duration);
+                e.currentTarget.playbackRate = slow ? 0.25 : 1;
+              }}
+              onError={() => setFailed(true)}
+              className="size-full object-contain"
+            />
+            {playing ? null : (
+              <button type="button" onClick={toggle} aria-label={`Phát video: ${title}`} className="absolute inset-0 m-auto grid size-16 place-items-center rounded-full bg-cta text-cta-fg shadow-card focus-ring-inverse">
+                <Icon d={PLAY} className="size-8 translate-x-px" />
+              </button>
+            )}
+            {full && panel == null ? (
+              <div className="absolute top-4 left-4 flex flex-col items-start gap-2 sm:top-6 sm:left-6">
+                {showInfo ? <div className="pointer-events-none">{badge}</div> : null}
+                <button
+                  type="button"
+                  onClick={() => setShowInfo((v) => !v)}
+                  aria-pressed={showInfo}
+                  className="rounded-full bg-black/55 px-3 py-1.5 text-xs font-semibold text-surface backdrop-blur hover:bg-black/75 focus-ring-inverse"
+                >
+                  {showInfo ? "Ẩn thông tin" : "Hiện thông tin"}
+                </button>
+              </div>
+            ) : null}
+            {full && panel != null && !showInfo ? (
+              <button
+                type="button"
+                onClick={() => setShowInfo(true)}
+                className="absolute top-4 right-4 inline-flex items-center gap-1.5 rounded-full bg-black/55 px-4 py-2 text-sm font-semibold text-surface backdrop-blur hover:bg-black/75 focus-ring-inverse sm:top-6 sm:right-6"
+              >
+                <span aria-hidden>‹</span> Hiện thông tin
+              </button>
+            ) : null}
+            <div className="absolute inset-x-0 bottom-0 flex items-center gap-1 bg-gradient-to-t from-black/80 to-transparent px-2 pt-6 pb-1.5 sm:gap-2 sm:px-3">
+              <button type="button" onClick={toggle} aria-label={playing ? "Dừng" : "Phát"} className={ctrl}>
+                <Icon d={playing ? PAUSE : PLAY} />
+              </button>
+              <input
+                type="range"
+                aria-label="Tua video"
+                min={0}
+                max={total > 0 ? total : 0}
+                step={0.1}
+                value={Math.min(now, total || 0)}
+                disabled={!(total > 0)}
+                onChange={(e) => {
+                  const t = Number(e.target.value);
+                  if (vid.current) vid.current.currentTime = t;
+                  setNow(t);
+                }}
+                className="h-11 min-w-0 flex-1 accent-cta sm:h-9"
+              />
+              <span className="shrink-0 text-xs text-surface tabular-nums">
+                {clock(now)} / {clock(total)}
+              </span>
+              <button
+                type="button"
+                aria-pressed={slow}
+                onClick={() => setSlow((s) => !s)}
+                className={cn("h-11 shrink-0 rounded-full border px-3 text-xs font-semibold focus-ring-inverse sm:h-8", slow ? "border-cta bg-cta text-cta-fg" : "border-surface/50 text-surface hover:bg-surface/15")}
+              >
+                Chậm 0.25x
+              </button>
+              <button ref={fullBtn} type="button" onClick={fullscreen} aria-label={full ? "Thoát toàn màn hình" : "Toàn màn hình"} className={ctrl}>
+                <Icon d={FULL} />
+              </button>
+            </div>
+          </div>
+          {split ? (
+            // Cột thông tin: ngang ⇒ bên phải, rộng ~28% (20–34rem); màn dọc rộng ⇒ nửa dưới;
+            // điện thoại dựng dọc hẹp ⇒ khung gọn theo nội dung dưới video (video chiếm phần lớn màn hình) — bản gọn ở RecordPanel
+            <aside className="relative min-h-0 overflow-hidden border-cta h-auto portrait:border-t-4 sm:portrait:h-1/2 landscape:shrink-0 landscape:w-[clamp(20rem,28vw,34rem)] landscape:border-l-4">
+              {panel}
+              <button
+                type="button"
+                onClick={() => setShowInfo(false)}
+                className="absolute top-4 right-4 inline-flex items-center gap-1.5 rounded-full border border-cta/60 bg-surface/80 px-4 py-2 text-sm font-bold text-accent-fg backdrop-blur hover:bg-surface focus-ring max-sm:portrait:top-2 max-sm:portrait:right-auto max-sm:portrait:left-3 max-sm:portrait:px-3 max-sm:portrait:py-1 max-sm:portrait:text-xs [@media(max-height:31.25rem)]:top-2 [@media(max-height:31.25rem)]:right-2 [@media(max-height:31.25rem)]:px-2.5 [@media(max-height:31.25rem)]:py-1 [@media(max-height:31.25rem)]:text-xs"
+              >
+                Ẩn thông tin <span aria-hidden>›</span>
+              </button>
+            </aside>
+          ) : null}
+        </>
+      )}
     </div>
   );
+
+  return overlay === "fixed" && portalEl ? createPortal(root, portalEl) : root;
 }
