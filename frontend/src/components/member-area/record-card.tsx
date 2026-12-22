@@ -222,7 +222,7 @@ export function RecordCard({ item }: { item: RecordBreakItem }) {
  * Cỡ chữ theo bề cao màn hình (vh) để vừa cả màn 768px lẫn 1080px. Cùng dữ liệu và quy tắc ẩn như RecordCard.
  * Điện thoại dựng dọc hẹp (`max-sm:portrait`, người dùng 21/12): bản gọn — khung vàng và chữ nhỏ lại (số km/h, tên người),
  * cột nằm dưới video, đủ nội dung (nhãn, tốc độ, mức phá kỷ lục, tên, tỷ lệ thắng, Vợt / Sân / Thời điểm); bản máy tính giữ nguyên.
- * Màn thấp dưới 500px (`[@media(max-height:31.25rem)]`, điện thoại xoay ngang 22/12): bản gọn hơn nữa, cùng nội dung,
+ * Màn thấp dưới 500px (`[@media(max-height:31.25rem)_and_(orientation:landscape)]`, điện thoại xoay ngang 22/12): bản gọn hơn nữa, cùng nội dung,
  * vừa chiều cao 390px không phải cuộn ở 844x390, không rộng hơn cột hiện tại (video không nhỏ đi). */
 export function RecordPanel({
   item,
@@ -242,73 +242,73 @@ export function RecordPanel({
   const speed = useCountUp(item.speed_kmh);
   return (
     <section aria-label={label} className="flex h-full min-h-0 flex-col bg-surface text-foreground">
-      <div className="relative flex shrink-0 flex-col items-center overflow-hidden bg-linear-to-br from-accent-soft to-[color-mix(in_srgb,var(--accent)_40%,white)] px-6 pt-[max(4.5rem,7vh)] pb-[4vh] text-center max-sm:portrait:px-4 max-sm:portrait:pt-3 max-sm:portrait:pb-3 [@media(max-height:31.25rem)]:px-3 [@media(max-height:31.25rem)]:pt-10 [@media(max-height:31.25rem)]:pb-2">
+      <div className="relative flex shrink-0 flex-col items-center overflow-hidden bg-linear-to-br from-accent-soft to-[color-mix(in_srgb,var(--accent)_40%,white)] px-6 pt-[max(4.5rem,7vh)] pb-[4vh] text-center max-sm:portrait:px-4 max-sm:portrait:pt-3 max-sm:portrait:pb-3 [@media(max-height:31.25rem)_and_(orientation:landscape)]:px-3 [@media(max-height:31.25rem)_and_(orientation:landscape)]:pt-10 [@media(max-height:31.25rem)_and_(orientation:landscape)]:pb-2">
         <span aria-hidden className="pointer-events-none absolute -inset-y-10 right-20 w-20 skew-x-[-20deg] bg-linear-to-b from-surface/60 via-surface/30 to-surface/10" />
-        <p className="relative inline-flex items-center gap-2 rounded-full bg-cta px-5 py-1.5 text-[clamp(0.875rem,1.9vh,1.3rem)] font-extrabold tracking-wide text-cta-fg uppercase shadow-sm max-sm:portrait:gap-1.5 max-sm:portrait:px-3.5 max-sm:portrait:py-0.5 max-sm:portrait:text-xs [@media(max-width:359px)_and_(orientation:portrait)]:mt-9 [@media(max-height:31.25rem)]:gap-1.5 [@media(max-height:31.25rem)]:px-3 [@media(max-height:31.25rem)]:py-0.5 [@media(max-height:31.25rem)]:text-xs">
+        <p className="relative inline-flex items-center gap-2 rounded-full bg-cta px-5 py-1.5 text-[clamp(0.875rem,1.9vh,1.3rem)] font-extrabold tracking-wide text-cta-fg uppercase shadow-sm max-sm:portrait:gap-1.5 max-sm:portrait:px-3.5 max-sm:portrait:py-0.5 max-sm:portrait:text-xs [@media(max-width:378px)_and_(orientation:portrait)]:mt-9 [@media(max-height:31.25rem)_and_(orientation:landscape)]:gap-1.5 [@media(max-height:31.25rem)_and_(orientation:landscape)]:px-3 [@media(max-height:31.25rem)_and_(orientation:landscape)]:py-0.5 [@media(max-height:31.25rem)_and_(orientation:landscape)]:text-xs">
           <CrownIcon className="size-[1.2em]" />
           {label}
         </p>
-        <p className="relative mt-[2vh] flex items-baseline justify-center gap-3 max-sm:portrait:mt-1.5 max-sm:portrait:gap-1.5 [@media(max-height:31.25rem)]:mt-1 [@media(max-height:31.25rem)]:gap-1.5">
+        <p className="relative mt-[2vh] flex items-baseline justify-center gap-3 max-sm:portrait:mt-1.5 max-sm:portrait:gap-1.5 [@media(max-height:31.25rem)_and_(orientation:landscape)]:mt-1 [@media(max-height:31.25rem)_and_(orientation:landscape)]:gap-1.5">
           <span className="relative">
-            <GlintStar tone="gold" className="bottom-[0.15em] -left-8 size-7 max-sm:portrait:hidden [@media(max-height:31.25rem)]:hidden" delay={0} />
-            <GlintStar tone="dark" className="-top-3 left-1/3 size-3 max-sm:portrait:hidden [@media(max-height:31.25rem)]:hidden" delay={0.6} />
-            <GlintStar tone="gold" className="-top-2 -right-14 size-9 max-sm:portrait:hidden [@media(max-height:31.25rem)]:hidden" delay={0.9} />
-            <span aria-hidden className="bg-linear-to-b from-cta to-[color-mix(in_srgb,var(--accent)_55%,black)] bg-clip-text pb-1 font-serif text-[clamp(4.5rem,16vh,11rem)] leading-none font-black text-transparent tabular-nums drop-shadow-sm max-sm:portrait:pb-0.5 max-sm:portrait:text-[3rem] [@media(max-height:31.25rem)]:pb-0.5 [@media(max-height:31.25rem)]:text-[2.5rem]">
+            <GlintStar tone="gold" className="bottom-[0.15em] -left-8 size-7 max-sm:portrait:hidden [@media(max-height:31.25rem)_and_(orientation:landscape)]:hidden" delay={0} />
+            <GlintStar tone="dark" className="-top-3 left-1/3 size-3 max-sm:portrait:hidden [@media(max-height:31.25rem)_and_(orientation:landscape)]:hidden" delay={0.6} />
+            <GlintStar tone="gold" className="-top-2 -right-14 size-9 max-sm:portrait:hidden [@media(max-height:31.25rem)_and_(orientation:landscape)]:hidden" delay={0.9} />
+            <span aria-hidden className="bg-linear-to-b from-cta to-[color-mix(in_srgb,var(--accent)_55%,black)] bg-clip-text pb-1 font-serif text-[clamp(4.5rem,16vh,11rem)] leading-none font-black text-transparent tabular-nums drop-shadow-sm max-sm:portrait:pb-0.5 max-sm:portrait:text-[3rem] [@media(max-height:31.25rem)_and_(orientation:landscape)]:pb-0.5 [@media(max-height:31.25rem)_and_(orientation:landscape)]:text-[2.5rem]">
               {speed}
             </span>
             <span
               aria-hidden
-              className="absolute inset-0 animate-shine-text bg-[linear-gradient(110deg,transparent_36%,var(--surface)_50%,transparent_64%)] bg-size-[250%_100%] bg-clip-text pb-1 font-serif text-[clamp(4.5rem,16vh,11rem)] leading-none font-black text-transparent tabular-nums motion-reduce:hidden max-sm:portrait:pb-0.5 max-sm:portrait:text-[3rem] [@media(max-height:31.25rem)]:pb-0.5 [@media(max-height:31.25rem)]:text-[2.5rem]"
+              className="absolute inset-0 animate-shine-text bg-[linear-gradient(110deg,transparent_36%,var(--surface)_50%,transparent_64%)] bg-size-[250%_100%] bg-clip-text pb-1 font-serif text-[clamp(4.5rem,16vh,11rem)] leading-none font-black text-transparent tabular-nums motion-reduce:hidden max-sm:portrait:pb-0.5 max-sm:portrait:text-[3rem] [@media(max-height:31.25rem)_and_(orientation:landscape)]:pb-0.5 [@media(max-height:31.25rem)_and_(orientation:landscape)]:text-[2.5rem]"
             >
               {speed}
             </span>
             <span className="sr-only">{item.speed_kmh}</span>
           </span>
-          <span className="text-[clamp(1.5rem,3.7vh,2.5rem)] font-semibold text-muted max-sm:portrait:text-lg [@media(max-height:31.25rem)]:text-sm">km/h</span>
+          <span className="text-[clamp(1.5rem,3.7vh,2.5rem)] font-semibold text-muted max-sm:portrait:text-lg [@media(max-height:31.25rem)_and_(orientation:landscape)]:text-sm">km/h</span>
         </p>
         {showDelta ? (
-          <p className="relative mt-[2vh] inline-flex max-w-full items-center gap-2 rounded-full border-[1.5px] border-cta bg-surface px-5 py-2 text-[clamp(0.875rem,1.85vh,1.25rem)] font-semibold text-accent-fg max-sm:portrait:mt-1.5 max-sm:portrait:gap-1.5 max-sm:portrait:px-3 max-sm:portrait:py-0.5 max-sm:portrait:text-xs [@media(max-height:31.25rem)]:mt-1 [@media(max-height:31.25rem)]:gap-1.5 [@media(max-height:31.25rem)]:px-3 [@media(max-height:31.25rem)]:py-0.5 [@media(max-height:31.25rem)]:text-xs">
+          <p className="relative mt-[2vh] inline-flex max-w-full items-center gap-2 rounded-full border-[1.5px] border-cta bg-surface px-5 py-2 text-[clamp(0.875rem,1.85vh,1.25rem)] font-semibold text-accent-fg max-sm:portrait:mt-1.5 max-sm:portrait:gap-1.5 max-sm:portrait:px-3 max-sm:portrait:py-0.5 max-sm:portrait:text-xs [@media(max-height:31.25rem)_and_(orientation:landscape)]:mt-1 [@media(max-height:31.25rem)_and_(orientation:landscape)]:gap-1.5 [@media(max-height:31.25rem)_and_(orientation:landscape)]:px-3 [@media(max-height:31.25rem)_and_(orientation:landscape)]:py-0.5 [@media(max-height:31.25rem)_and_(orientation:landscape)]:text-xs">
             <TrendIcon />
             <span className="truncate">{deltaOf(item)}</span>
           </p>
         ) : null}
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-[2vh] overflow-y-auto px-[clamp(1.25rem,1.7vw,2rem)] pt-[2.5vh] pb-[2vh] max-sm:portrait:gap-2 max-sm:portrait:px-4 max-sm:portrait:pt-2.5 max-sm:portrait:pb-3 [@media(max-height:31.25rem)]:gap-1.5 [@media(max-height:31.25rem)]:px-3 [@media(max-height:31.25rem)]:pt-2 [@media(max-height:31.25rem)]:pb-2">
+      <div className="flex min-h-0 flex-1 flex-col gap-[2vh] overflow-y-auto px-[clamp(1.25rem,1.7vw,2rem)] pt-[2.5vh] pb-[2vh] max-sm:portrait:gap-2 max-sm:portrait:px-4 max-sm:portrait:pt-2.5 max-sm:portrait:pb-3 [@media(max-height:31.25rem)_and_(orientation:landscape)]:gap-1.5 [@media(max-height:31.25rem)_and_(orientation:landscape)]:px-3 [@media(max-height:31.25rem)_and_(orientation:landscape)]:pt-2 [@media(max-height:31.25rem)_and_(orientation:landscape)]:pb-2">
         {/* Ba khối chia đều khoảng trống còn lại (không dồn hết xuống đáy), dòng nhắc Esc nằm cuối */}
-        <div className="flex flex-1 flex-col justify-evenly gap-[2.5vh] max-sm:portrait:flex-none max-sm:portrait:justify-start max-sm:portrait:gap-2 [@media(max-height:31.25rem)]:flex-none [@media(max-height:31.25rem)]:justify-start [@media(max-height:31.25rem)]:gap-1.5">
-          <div className="flex items-center gap-5 max-sm:portrait:gap-3 [@media(max-height:31.25rem)]:gap-2.5">
-            <div className="relative shrink-0 pt-3 max-sm:portrait:pt-2 [@media(max-height:31.25rem)]:pt-1.5">
-              {item.is_current ? <CrownIcon className="absolute top-0 left-6 z-10 size-9 -rotate-12 fill-cta text-cta-fg/60 max-sm:portrait:left-4 max-sm:portrait:size-6 [@media(max-height:31.25rem)]:left-3 [@media(max-height:31.25rem)]:size-5" /> : null}
-              <div className="rounded-full bg-cta p-1.5 shadow-card [@media(max-height:31.25rem)]:p-1">
-                <Avatar url={item.avatar_url} name={item.display_name} size={88} className="max-sm:portrait:size-12! max-sm:portrait:text-xl! [@media(max-height:31.25rem)]:size-9! [@media(max-height:31.25rem)]:text-sm!" />
+        <div className="flex flex-1 flex-col justify-evenly gap-[2.5vh] max-sm:portrait:flex-none max-sm:portrait:justify-start max-sm:portrait:gap-2 [@media(max-height:31.25rem)_and_(orientation:landscape)]:flex-none [@media(max-height:31.25rem)_and_(orientation:landscape)]:justify-start [@media(max-height:31.25rem)_and_(orientation:landscape)]:gap-1.5">
+          <div className="flex items-center gap-5 max-sm:portrait:gap-3 [@media(max-height:31.25rem)_and_(orientation:landscape)]:gap-2.5">
+            <div className="relative shrink-0 pt-3 max-sm:portrait:pt-2 [@media(max-height:31.25rem)_and_(orientation:landscape)]:pt-1.5">
+              {item.is_current ? <CrownIcon className="absolute top-0 left-6 z-10 size-9 -rotate-12 fill-cta text-cta-fg/60 max-sm:portrait:left-4 max-sm:portrait:size-6 [@media(max-height:31.25rem)_and_(orientation:landscape)]:left-3 [@media(max-height:31.25rem)_and_(orientation:landscape)]:size-5" /> : null}
+              <div className="rounded-full bg-cta p-1.5 shadow-card [@media(max-height:31.25rem)_and_(orientation:landscape)]:p-1">
+                <Avatar url={item.avatar_url} name={item.display_name} size={88} className="max-sm:portrait:size-12! max-sm:portrait:text-xl! [@media(max-height:31.25rem)_and_(orientation:landscape)]:size-9! [@media(max-height:31.25rem)_and_(orientation:landscape)]:text-sm!" />
               </div>
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-[clamp(1.375rem,3.1vh,2.125rem)] leading-tight font-bold break-words max-sm:portrait:text-lg [@media(max-height:31.25rem)]:text-base">{item.display_name}</p>
+              <p className="text-[clamp(1.375rem,3.1vh,2.125rem)] leading-tight font-bold break-words max-sm:portrait:text-lg [@media(max-height:31.25rem)_and_(orientation:landscape)]:text-base">{item.display_name}</p>
               {item.nickname || item.is_me ? (
-                <p className="mt-1 flex items-center gap-2 text-base max-sm:portrait:mt-0.5 max-sm:portrait:gap-1.5 max-sm:portrait:text-sm [@media(max-height:31.25rem)]:mt-0 [@media(max-height:31.25rem)]:gap-1 [@media(max-height:31.25rem)]:text-xs">
+                <p className="mt-1 flex items-center gap-2 text-base max-sm:portrait:mt-0.5 max-sm:portrait:gap-1.5 max-sm:portrait:text-sm [@media(max-height:31.25rem)_and_(orientation:landscape)]:mt-0 [@media(max-height:31.25rem)_and_(orientation:landscape)]:gap-1 [@media(max-height:31.25rem)_and_(orientation:landscape)]:text-xs">
                   {item.nickname ? <span className="truncate font-semibold text-accent-fg">“{item.nickname}”</span> : null}
-                  {item.is_me ? <span className="shrink-0 rounded-full bg-primary-softer px-3 py-0.5 text-sm font-semibold text-primary max-sm:portrait:px-2 max-sm:portrait:text-xs [@media(max-height:31.25rem)]:px-1.5 [@media(max-height:31.25rem)]:py-0 [@media(max-height:31.25rem)]:text-[0.625rem]">Bạn</span> : null}
+                  {item.is_me ? <span className="shrink-0 rounded-full bg-primary-softer px-3 py-0.5 text-sm font-semibold text-primary max-sm:portrait:px-2 max-sm:portrait:text-xs [@media(max-height:31.25rem)_and_(orientation:landscape)]:px-1.5 [@media(max-height:31.25rem)_and_(orientation:landscape)]:py-0 [@media(max-height:31.25rem)_and_(orientation:landscape)]:text-[0.625rem]">Bạn</span> : null}
                 </p>
               ) : null}
-              <p className="mt-0.5 text-lg text-muted max-sm:portrait:text-xs [@media(max-height:31.25rem)]:text-xs">{item.tier ? `Hội viên · Trình độ ${item.tier}` : "Hội viên"}</p>
+              <p className="mt-0.5 text-lg text-muted max-sm:portrait:text-xs [@media(max-height:31.25rem)_and_(orientation:landscape)]:text-xs">{item.tier ? `Hội viên · Trình độ ${item.tier}` : "Hội viên"}</p>
             </div>
           </div>
 
           {stats ? (
-            <div className="flex items-center gap-5 rounded-2xl bg-primary-softer px-5 py-[1.6vh] max-sm:portrait:gap-3 max-sm:portrait:rounded-xl max-sm:portrait:px-3 max-sm:portrait:py-1.5 [@media(max-height:31.25rem)]:gap-2 [@media(max-height:31.25rem)]:rounded-lg [@media(max-height:31.25rem)]:px-2.5 [@media(max-height:31.25rem)]:py-1">
-              <WinRing rate={Math.round((stats.wins / stats.matches) * 100)} className="size-[clamp(3.5rem,7vh,4.75rem)] max-sm:portrait:size-9 [@media(max-height:31.25rem)]:size-7" textClass="text-base max-sm:portrait:text-[0.5625rem] [@media(max-height:31.25rem)]:text-[0.5rem]" />
+            <div className="flex items-center gap-5 rounded-2xl bg-primary-softer px-5 py-[1.6vh] max-sm:portrait:gap-3 max-sm:portrait:rounded-xl max-sm:portrait:px-3 max-sm:portrait:py-1.5 [@media(max-height:31.25rem)_and_(orientation:landscape)]:gap-2 [@media(max-height:31.25rem)_and_(orientation:landscape)]:rounded-lg [@media(max-height:31.25rem)_and_(orientation:landscape)]:px-2.5 [@media(max-height:31.25rem)_and_(orientation:landscape)]:py-1">
+              <WinRing rate={Math.round((stats.wins / stats.matches) * 100)} className="size-[clamp(3.5rem,7vh,4.75rem)] max-sm:portrait:size-9 [@media(max-height:31.25rem)_and_(orientation:landscape)]:size-7" textClass="text-base max-sm:portrait:text-[0.5625rem] [@media(max-height:31.25rem)_and_(orientation:landscape)]:text-[0.5rem]" />
               <div className="min-w-0">
-                <p className="text-base text-muted max-sm:portrait:text-xs [@media(max-height:31.25rem)]:text-[0.6875rem]">Tỷ lệ thắng trong Lịch sử chơi</p>
-                <p className="text-[clamp(1.25rem,2.4vh,1.6rem)] font-bold tabular-nums max-sm:portrait:text-base [@media(max-height:31.25rem)]:text-sm">
+                <p className="text-base text-muted max-sm:portrait:text-xs [@media(max-height:31.25rem)_and_(orientation:landscape)]:text-[0.6875rem]">Tỷ lệ thắng trong Lịch sử chơi</p>
+                <p className="text-[clamp(1.25rem,2.4vh,1.6rem)] font-bold tabular-nums max-sm:portrait:text-base [@media(max-height:31.25rem)_and_(orientation:landscape)]:text-sm">
                   <span className="text-primary">{stats.wins} thắng</span> / {stats.matches} trận
                 </p>
               </div>
             </div>
           ) : null}
 
-          <div className="grid grid-cols-2 gap-3 max-sm:portrait:gap-2 [@media(max-height:31.25rem)]:gap-1.5">
+          <div className="grid grid-cols-2 gap-3 max-sm:portrait:gap-2 [@media(max-height:31.25rem)_and_(orientation:landscape)]:gap-1.5">
             {item.racket ? (
               <div className="col-span-2">
                 <PanelTile icon={<RacketIcon size={18} />} label="Vợt phá kỷ lục" gold>
@@ -330,7 +330,7 @@ export function RecordPanel({
             </div>
           </div>
         </div>
-        <p className="text-center text-sm text-muted max-sm:portrait:hidden [@media(max-height:31.25rem)]:hidden">{hint}</p>
+        <p className="text-center text-sm text-muted max-sm:portrait:hidden [@media(max-height:31.25rem)_and_(orientation:landscape)]:hidden">{hint}</p>
       </div>
     </section>
   );
@@ -339,12 +339,12 @@ export function RecordPanel({
 /** Ô Vợt / Sân / Thời điểm cỡ lớn cho RecordPanel. */
 function PanelTile({ icon, label, gold = false, children }: { icon: React.ReactNode; label: string; gold?: boolean; children: React.ReactNode }) {
   return (
-    <div className={cn("min-w-0 rounded-2xl px-5 py-[1.4vh] max-sm:portrait:rounded-xl max-sm:portrait:px-3 max-sm:portrait:py-1 [@media(max-height:31.25rem)]:rounded-lg [@media(max-height:31.25rem)]:px-2.5 [@media(max-height:31.25rem)]:py-1", gold ? "bg-accent-soft" : "bg-primary-softer")}>
-      <p className={cn("flex items-center gap-2 text-base max-sm:portrait:gap-1.5 max-sm:portrait:text-xs [@media(max-height:31.25rem)]:gap-1 [@media(max-height:31.25rem)]:text-xs", gold ? "font-semibold text-accent-fg" : "text-muted")}>
+    <div className={cn("min-w-0 rounded-2xl px-5 py-[1.4vh] max-sm:portrait:rounded-xl max-sm:portrait:px-3 max-sm:portrait:py-1 [@media(max-height:31.25rem)_and_(orientation:landscape)]:rounded-lg [@media(max-height:31.25rem)_and_(orientation:landscape)]:px-2.5 [@media(max-height:31.25rem)_and_(orientation:landscape)]:py-1", gold ? "bg-accent-soft" : "bg-primary-softer")}>
+      <p className={cn("flex items-center gap-2 text-base max-sm:portrait:gap-1.5 max-sm:portrait:text-xs [@media(max-height:31.25rem)_and_(orientation:landscape)]:gap-1 [@media(max-height:31.25rem)_and_(orientation:landscape)]:text-xs", gold ? "font-semibold text-accent-fg" : "text-muted")}>
         {icon}
         {label}
       </p>
-      <p className="mt-1 text-[clamp(1.125rem,2.3vh,1.6rem)] font-bold break-words max-sm:portrait:mt-0.5 max-sm:portrait:text-sm [@media(max-height:31.25rem)]:mt-0 [@media(max-height:31.25rem)]:text-sm">{children}</p>
+      <p className="mt-1 text-[clamp(1.125rem,2.3vh,1.6rem)] font-bold break-words max-sm:portrait:mt-0.5 max-sm:portrait:text-sm [@media(max-height:31.25rem)_and_(orientation:landscape)]:mt-0 [@media(max-height:31.25rem)_and_(orientation:landscape)]:text-sm">{children}</p>
     </div>
   );
 }

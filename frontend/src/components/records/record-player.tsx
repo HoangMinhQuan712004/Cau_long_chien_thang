@@ -223,7 +223,9 @@ function FilePlayer({ url, title, panel, badge }: { url: string; title: string; 
     };
   }, [overlay]);
 
-  // Đường dự phòng (portal) dựng lại thẻ video: đặt lại đúng chỗ đang phát và phát tiếp nếu trước đó đang phát
+  // Đường dự phòng (portal) dựng lại thẻ video: đặt lại đúng chỗ đang phát và phát tiếp nếu trước đó đang phát.
+  // `resume` chỉ được chụp ở đường "fixed" (vào/ra portal, hoặc popover hỏng phải chuyển sang portal), nên đường popover
+  // không có gì để làm ở đây — không gán currentTime, không gọi play() thêm.
   useEffect(() => {
     const r = resume.current;
     const v = vid.current;
@@ -282,11 +284,15 @@ function FilePlayer({ url, title, panel, badge }: { url: string; title: string; 
 
   // iPhone Safari không có Element Fullscreen API: phóng to ngay trong trang, vẫn là thẻ video playsInline
   // (không gọi video.webkitEnterFullscreen — trình phát gốc của iOS, không có chỗ cho điều khiển riêng / cột thông tin)
+  // Đường "popover" không rời DOM nên không đụng tới thẻ video đang phát; chỉ đường "fixed" (portal, dựng lại thẻ video)
+  // mới chụp chỗ đang phát để trả lại sau khi dựng.
   const enterOverlay = () => {
     setShowInfo(true);
-    snapshot();
     if (typeof HTMLElement !== "undefined" && "showPopover" in HTMLElement.prototype) setOverlay("popover");
-    else openFixed();
+    else {
+      snapshot();
+      openFixed();
+    }
   };
 
   const fullscreen = () => {
@@ -444,7 +450,7 @@ function FilePlayer({ url, title, panel, badge }: { url: string; title: string; 
               <button
                 type="button"
                 onClick={() => setShowInfo(false)}
-                className="absolute top-4 right-4 inline-flex items-center gap-1.5 rounded-full border border-cta/60 bg-surface/80 px-4 py-2 text-sm font-bold text-accent-fg backdrop-blur hover:bg-surface focus-ring max-sm:portrait:top-2 max-sm:portrait:right-auto max-sm:portrait:left-3 max-sm:portrait:px-3 max-sm:portrait:py-1 max-sm:portrait:text-xs [@media(max-height:31.25rem)]:top-2 [@media(max-height:31.25rem)]:right-2 [@media(max-height:31.25rem)]:px-2.5 [@media(max-height:31.25rem)]:py-1 [@media(max-height:31.25rem)]:text-xs"
+                className="absolute top-4 right-4 inline-flex items-center gap-1.5 rounded-full border border-cta/60 bg-surface/80 px-4 py-2 text-sm font-bold text-accent-fg backdrop-blur hover:bg-surface focus-ring max-sm:portrait:top-2 max-sm:portrait:right-auto max-sm:portrait:left-3 max-sm:portrait:px-3 max-sm:portrait:py-1 max-sm:portrait:text-xs [@media(max-height:31.25rem)_and_(orientation:landscape)]:top-2 [@media(max-height:31.25rem)_and_(orientation:landscape)]:right-2 [@media(max-height:31.25rem)_and_(orientation:landscape)]:px-2.5 [@media(max-height:31.25rem)_and_(orientation:landscape)]:py-1 [@media(max-height:31.25rem)_and_(orientation:landscape)]:text-xs"
               >
                 Ẩn thông tin <span aria-hidden>›</span>
               </button>
