@@ -356,7 +356,7 @@ function FilePlayer({ url, title, panel, badge }: { url: string; title: string; 
           <button
             type="button"
             onClick={() => setShowInfo(false)}
-            className="absolute top-4 right-4 inline-flex items-center gap-1.5 rounded-full border border-cta/60 bg-surface/80 px-4 py-2 text-sm font-bold text-accent-fg backdrop-blur hover:bg-surface focus-ring max-sm:portrait:top-2 max-sm:portrait:right-auto max-sm:portrait:left-3 max-sm:portrait:px-3 max-sm:portrait:py-1 max-sm:portrait:text-xs"
+            className="absolute top-4 right-4 inline-flex items-center gap-1.5 rounded-full border border-cta/60 bg-surface/80 px-4 py-2 text-sm font-bold text-accent-fg backdrop-blur hover:bg-surface focus-ring max-sm:portrait:top-2 max-sm:portrait:right-auto max-sm:portrait:left-3 max-sm:portrait:px-3 max-sm:portrait:py-1 max-sm:portrait:text-xs [@media(max-height:31.25rem)]:top-2 [@media(max-height:31.25rem)]:right-2 [@media(max-height:31.25rem)]:px-2.5 [@media(max-height:31.25rem)]:py-1 [@media(max-height:31.25rem)]:text-xs"
           >
             Ẩn thông tin <span aria-hidden>›</span>
           </button>
