@@ -251,3 +251,13 @@ class RecordBreakList(BaseModel):
     start: dt.date | None = Field(description="null khi period = all")
     end: dt.date | None = Field(description="Ngày cuối kỳ, tính cả ngày này; null khi period = all")
     items: list[RecordBreakItem] = Field(description="Mới nhất trước, không phân trang")
+
+
+class TvLink(BaseModel):
+    path: str = Field(description="Đường dẫn kèm mã, FE ghép tên miền đang mở: /tv?ma=…")
+
+
+class TvRecordList(BaseModel):
+    items: list[RecordBreakItem] = Field(
+        description="Lần phá kỷ lục có video, mới nhất trước, tối đa 20; `is_me` luôn false"
+    )

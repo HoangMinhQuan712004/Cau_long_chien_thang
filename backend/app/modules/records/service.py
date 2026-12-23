@@ -15,7 +15,7 @@ from app.modules.auth import api as auth
 from app.modules.booking_engine import api as engine
 from app.modules.members import api as members
 from app.modules.play_rooms import api as rooms
-from app.modules.records import video
+from app.modules.records import tv_link, video
 from app.modules.records.models import SpeedRecord
 from app.modules.records.schemas import (
     LiveRecord,
@@ -28,10 +28,13 @@ from app.modules.records.schemas import (
     SpeedMe,
     SpeedRanking,
     SpeedRankingRow,
+    TvRecordList,
     VideoPeriod,
 )
 
 TOP = 10
+TV_LIMIT = 20
+TV_RECENT = timedelta(hours=24)  # cú vừa đo chưa có video: màn chúc mừng trên TV vẫn cần ảnh
 BAR_FLOOR_KMH = 200
 # T-047: chỉ số đo đã duyệt mới tính. Người dùng 25/11: chỉ số đo từ camera AI (máy đo) – số đo
 # Admin nhập / hội viên gửi (link YouTube) cũ vẫn giữ trong DB nhưng không tính hạng, kỷ lục, video
@@ -67,6 +70,18 @@ async def eligible(session: AsyncSession, ids: set[int]) -> dict[int, members.Ro
 
 def _avatar_url(person: members.RoomPerson) -> str | None:
     return members.avatar_url(person.customer_id, person.avatar_etag)
+
+
+def _viewer_avatar_url(
+    person: members.RoomPerson, viewer_id: int | None, record_id: int
+) -> str | None:
+    """Khách lạ (``viewer_id`` None): link ảnh theo id số đo – link thường mang ``customer_id``."""
+    if viewer_id is not None:
+        return _avatar_url(person)
+    if person.avatar_etag is None:
+        return None
+    path = f"{settings.API_PREFIX}/tv/records/{record_id}/avatar"
+    return f"{path}?v={person.avatar_etag}&ma={tv_link.code()}"
 
 
 # Thứ tự xếp hạng (T-053): mỗi cú một hạng, không đồng hạng
@@ -223,9 +238,10 @@ class RecordBreak:
 
 
 async def club_record_breaks(
-    session: AsyncSession, viewer_id: int, limit: int | None
+    session: AsyncSession, viewer_id: int | None, limit: int | None
 ) -> list[RecordBreak]:
     """``limit`` lần phá kỷ lục cụm gần nhất, mới nhất trước (``None`` = cả chuỗi – T-048).
+    ``viewer_id`` None = khách lạ (màn hình TV): không ai là "mình".
 
     Đi theo thời gian, mỗi số đo vượt mức cao nhất trước đó của cả cụm là một lần phá. Chỉ tính số
     đo của hội viên đủ điều kiện như Bảng xếp hạng (Hoạt động, có liên kết). Ẩn danh như T-030.
@@ -268,7 +284,7 @@ async def club_record_breaks(
                 customer_id=r.customer_id,
                 shown=shown,
                 display_name=p.display_name if shown else ANONYMOUS,
-                avatar_url=_avatar_url(p) if shown else None,
+                avatar_url=_viewer_avatar_url(p, viewer_id, r.id) if shown else None,
                 speed_kmh=r.speed_kmh,
                 delta_kmh=None if r.previous is None else r.speed_kmh - r.previous,
                 measured_at=r.measured_at,
@@ -301,17 +317,61 @@ async def record_breaks(
 ) -> RecordBreakList:
     """Dòng thời gian phá kỷ lục. ``delta``, kỷ lục trước và số ngày giữ tính trên **toàn chuỗi**,
     kỳ chỉ lọc các dòng hiện ra (theo ngày đo); mốc đầu chỉ có ở "Mọi thời gian"."""
-    chain = await club_record_breaks(session, viewer_id, None)
     first = last = None
     if period != "all":
         first, last = period_bounds(period, today)
+    shown = [
+        (b, held_days)
+        for b, held_days in await _held_chain(session, viewer_id, today)
+        if first is None
+        or (b.previous_kmh is not None and first <= _local_date(b.measured_at) <= last)
+    ]
+    items = await _break_items(session, viewer_id, shown)
+    return RecordBreakList(period=period, start=first, end=last, items=items)
+
+
+async def tv_records(session: AsyncSession, today: date) -> TvRecordList:
+    """Màn hình TV: các lần phá kỷ lục **có video** của ``record_breaks``, người xem là khách lạ."""
+    return TvRecordList(items=await _break_items(session, None, await _tv_chain(session, today)))
+
+
+async def _tv_chain(session: AsyncSession, today: date) -> list[tuple[RecordBreak, int]]:
+    chain = await _held_chain(session, None, today)
+    return [(b, held_days) for b, held_days in chain if video.parse(b.video_url)][:TV_LIMIT]
+
+
+async def tv_avatar_owner(session: AsyncSession, record_id: int, now: datetime) -> int | None:
+    """Người của số đo **đang lên TV** (trong danh sách, hoặc vừa đo trong ``TV_RECENT``) và đang
+    cho khách lạ thấy tên; còn lại None – dò id không lấy được ảnh của mọi hội viên."""
+    r = await session.scalar(select(SpeedRecord).where(SpeedRecord.id == record_id, APPROVED))
+    if r is None:
+        return None
+    p = (await eligible(session, {r.customer_id})).get(r.customer_id)
+    if p is None or not p.show_on_records:
+        return None
+    if r.measured_at < now - TV_RECENT:
+        listed = await _tv_chain(session, _local_date(now))
+        if all(b.id != record_id for b, _ in listed):
+            return None
+    return r.customer_id
+
+
+async def _held_chain(
+    session: AsyncSession, viewer_id: int | None, today: date
+) -> list[tuple[RecordBreak, int]]:
+    """Toàn chuỗi phá kỷ lục, mới nhất trước, kèm số ngày giữ của từng lần."""
+    chain = await club_record_breaks(session, viewer_id, None)
     days = [_local_date(b.measured_at) for b in chain]
-    shown: list[tuple[RecordBreak, int]] = []
-    for i, (b, day) in enumerate(zip(chain, days, strict=True)):
-        if first is not None and (b.previous_kmh is None or not first <= day <= last):
-            continue
-        # Mới nhất trước: lần sau của dòng i là dòng i - 1. Số đo được lệch 1 phút nên chặn âm
-        shown.append((b, max(0, ((days[i - 1] if i else today) - day).days)))
+    # Mới nhất trước: lần sau của dòng i là dòng i - 1. Số đo được lệch 1 phút nên chặn âm
+    return [
+        (b, max(0, ((days[i - 1] if i else today) - days[i]).days)) for i, b in enumerate(chain)
+    ]
+
+
+async def _break_items(
+    session: AsyncSession, viewer_id: int | None, shown: list[tuple[RecordBreak, int]]
+) -> list[RecordBreakItem]:
+    """Dòng trả ra API của các lần phá kỷ lục (kèm số ngày giữ)."""
     cards = await members.record_cards(session, {b.customer_id for b, _ in shown if b.shown})
     courts = await engine.resource_names(session) if any(b.court_code for b, _ in shown) else {}
     # Tổng thắng / thua mọi thời gian; ẩn danh: không lộ thành tích (cùng quy tắc tên / avatar)
@@ -345,13 +405,16 @@ async def record_breaks(
                 play_stats=_play_stats(played.get(b.customer_id)) if b.shown else None,
             )
         )
-    return RecordBreakList(period=period, start=first, end=last, items=items)
+    return items
 
 
 # ------------------------------------------------------------------ tin trực tiếp (máy đo)
 
 
-async def live_card(session: AsyncSession, record_id: int, viewer_id: int) -> LiveRecord | None:
+async def live_card(
+    session: AsyncSession, record_id: int, viewer_id: int | None
+) -> LiveRecord | None:
+    """``viewer_id`` None = khách lạ (màn hình TV)."""
     r = await session.scalar(select(SpeedRecord).where(SpeedRecord.id == record_id, APPROVED))
     if r is None:
         return None
@@ -366,7 +429,7 @@ async def live_card(session: AsyncSession, record_id: int, viewer_id: int) -> Li
         speed_kmh=r.speed_kmh,
         measured_at=r.measured_at,
         display_name=p.display_name if shown else ANONYMOUS,
-        avatar_url=_avatar_url(p) if shown else None,
+        avatar_url=_viewer_avatar_url(p, viewer_id, r.id) if shown else None,
         resource_name=courts.get(r.court_code) if r.court_code else None,
         is_me=is_me,
         video=video.parse(r.video_url),

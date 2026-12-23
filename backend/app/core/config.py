@@ -65,6 +65,11 @@ class Settings(BaseSettings):
     WEB_CALENDAR_IP_PER_MINUTE: int = 300
     WEB_CHECKOUT_IP_PER_10_MINUTES: int = 100
     WEB_CHECKOUT_STATUS_IP_PER_MINUTE: int = 600
+    # Màn hình TV (/tv): số websocket công khai mở cùng lúc của MỖI tiến trình API
+    TV_LIVE_MAX_CONNECTIONS: int = 20
+    TV_LIVE_MAX_PER_IP: int = 5  # trong đó của một IP (mọi TV ở sân thường chung một IP)
+    # Mã trong link màn hình TV suy ra từ SECRET_KEY + số này: tăng lên thì link cũ hết dùng
+    TV_LINK_VERSION: int = 1
     MAX_BODY_BYTES: int = 64 * 1024
     # Ảnh đại diện hội viên (T-016): tệp ≤ 5 MB; body multipart được thêm 64 KB cho phần đầu
     AVATAR_MAX_BYTES: int = 5 * 1024 * 1024

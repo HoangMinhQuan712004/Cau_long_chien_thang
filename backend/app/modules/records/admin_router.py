@@ -18,7 +18,8 @@ from app.core.middleware import require_origin
 from app.core.params import not_found, path_id
 from app.core.permissions import Perm, Principal, require
 from app.modules.member_inbox import api as inbox
-from app.modules.records import admin, manual
+from app.modules.records import admin, manual, tv_link
+from app.modules.records.router import no_store
 from app.modules.records.schemas import (
     AdminSpeedRecordList,
     AdminSpeedRecordRow,
@@ -27,6 +28,7 @@ from app.modules.records.schemas import (
     SpeedRecordCreateIn,
     SpeedRecordPatchIn,
     Status,
+    TvLink,
     VideoIn,
 )
 
@@ -85,6 +87,12 @@ async def list_speed_records(
     return await admin.list_records(
         session, has_video, page, status=status, source=source, date_from=date_from, date_to=date_to
     )
+
+
+@router.get("/tv-link", response_model=TvLink, dependencies=[Depends(no_store)])
+async def tv_screen_link(_: VideoManager):
+    """Link màn hình TV ở sân (kèm mã). Chỉ trả ở đây."""
+    return TvLink(path=tv_link.path())
 
 
 @router.post("", response_model=AdminSpeedRecordRow, status_code=201, dependencies=WRITE)

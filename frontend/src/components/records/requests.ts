@@ -38,6 +38,17 @@ export type MemberRecordVideo = components["schemas"]["RecordVideoCard"];
 export type RecordBreakItem = components["schemas"]["RecordBreakItem"];
 export type RecordBreakList = components["schemas"]["RecordBreakList"];
 export const getRecordBreaks = (period: VideoPeriod) => read<RecordBreakList>(() => looseApi.GET(`${P}/member-area/record-breaks`, { params: { query: { period } } }));
+/** Màn hình TV (/tv?ma=…): lần phá kỷ lục có video. Không gửi cookie: TV luôn là khách lạ, chỉ cần `code` trong link. */
+export const getTvRecords = (code: string) =>
+  read<components["schemas"]["TvRecordList"]>(async () => {
+    const response = await fetch(`${P}/tv/records?ma=${encodeURIComponent(code)}`, { cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(15_000) });
+    const body = await response.json().catch(() => undefined);
+    return response.ok ? { response, data: body } : { response, error: body };
+  });
+/** Mã trong link sai hoặc đã đổi. */
+export const TV_BAD_CODE = "E-TV-1";
+/** Link màn hình TV cho Admin (kèm mã); chỉ API này trả mã. */
+export const getTvLink = () => read<components["schemas"]["TvLink"]>(() => api.GET("/api/v1/admin/speed-records/tv-link"));
 export type VideoPeriod = "week" | "month" | "year" | "all";
 export const getMemberVideos = (period: VideoPeriod) => read<components["schemas"]["RecordVideoList"]>(() => looseApi.GET(`${P}/member-area/record-videos`, { params: { query: { period } } }));
 

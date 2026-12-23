@@ -10,6 +10,7 @@ from fastapi.routing import APIRoute
 
 from app.core.params import BIGINT_MAX
 from app.main import app
+from app.modules.records import tv_link
 from tests import conftest
 from tests import test_play_rooms as base
 from tests.conftest import idem
@@ -57,10 +58,12 @@ def test_routes_with_numeric_ids_are_found():
 @pytest.mark.parametrize(("method", "path", "names"), ID_ROUTES)
 async def test_out_of_range_id_is_404(method, path, names, admin, people):
     client = (await people("Quét Id")).client if "/member-area/" in path else admin
+    # Đường của màn hình TV không đăng nhập mà cần mã trong link: thiếu mã thì 403 trước khi xét id
+    params = {"ma": tv_link.code()} if "/tv/" in path else None
     for value in OUT_OF_RANGE:
         url = path
         for name in re.findall(r"\{(\w+)\}", path):
             url = url.replace("{" + name + "}", value if name in names else "x")
         conftest._rate_limit_backend.clear()  # nhiều lần gọi liên tiếp: không vướng 429
-        r = await client.request(method, url, json={}, headers=idem())
+        r = await client.request(method, url, params=params, json={}, headers=idem())
         assert r.status_code == 404, (method, url, r.status_code, r.text[:200])

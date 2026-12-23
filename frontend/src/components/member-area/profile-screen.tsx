@@ -394,7 +394,7 @@ function ProfileForm({ base, onReload }: { base: MemberMe; onReload: () => Promi
                       Hiện trên Video &amp; kỷ lục
                     </label>
                     <p id={`${ids.show}-hint`} className="mt-0.5 text-xs text-subtle">
-                      Hiện tên và kỷ lục tốc độ của bạn cho hội viên khác
+                      Hiện tên và kỷ lục tốc độ của bạn cho hội viên khác và trên màn hình TV tại sân
                     </p>
                   </div>
                   <Switch id={ids.show} describedBy={`${ids.show}-hint`} checked={v.show_on_records} onChange={(c) => set("show_on_records", c)} />
@@ -404,7 +404,7 @@ function ProfileForm({ base, onReload }: { base: MemberMe; onReload: () => Promi
               <dl className="space-y-4">
                 <View label="Trình độ (Hạng)">{base.tier ?? "Chưa xếp hạng"}</View>
                 <View label="Vợt đang dùng">{base.racket || none}</View>
-                <View label="Hiện trên Video & kỷ lục" hint="Hiện tên và kỷ lục tốc độ của bạn cho hội viên khác">
+                <View label="Hiện trên Video & kỷ lục" hint="Hiện tên và kỷ lục tốc độ của bạn cho hội viên khác và trên màn hình TV tại sân">
                   <span className={cn("font-semibold", base.show_on_records ? "text-primary" : "text-muted")}>{base.show_on_records ? "Bật" : "Tắt"}</span>
                 </View>
               </dl>

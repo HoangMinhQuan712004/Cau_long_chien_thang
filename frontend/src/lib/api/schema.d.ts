@@ -2432,6 +2432,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tv/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tv Records
+         * @description Các lần phá kỷ lục **có video**, mới nhất trước, tối đa 20 (màn hình TV, không đăng nhập).
+         *
+         *     ``delta_kmh``, ``previous_kmh``, ``held_days`` tính trên toàn chuỗi như
+         *     ``/member-area/record-breaks``. Người tắt "Hiện trên kỷ lục" luôn ẩn danh.
+         */
+        get: operations["tv_records_api_v1_tv_records_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tv/records/{record_id}/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tv Avatar
+         * @description Ảnh đại diện của người có số đo đang lên TV (trong danh sách, hoặc vừa đo trong 24 giờ);
+         *     số đo khác, người đang ẩn danh, chưa có ảnh -> 404. ``v`` = etag để phá cache.
+         */
+        get: operations["tv_avatar_api_v1_tv_records__record_id__avatar_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/speed-records": {
         parameters: {
             query?: never;
@@ -2455,6 +2499,26 @@ export interface paths {
          *     ở tương lai / quá 365 ngày), E-REC-6 (sân), E-REC-1 (link video).
          */
         post: operations["create_speed_record_api_v1_admin_speed_records_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/speed-records/tv-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tv Screen Link
+         * @description Link màn hình TV ở sân (kèm mã). Chỉ trả ở đây.
+         */
+        get: operations["tv_screen_link_api_v1_admin_speed_records_tv_link_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -9112,6 +9176,22 @@ export interface components {
             /** Size */
             size: number;
         };
+        /** TvLink */
+        TvLink: {
+            /**
+             * Path
+             * @description Đường dẫn kèm mã, FE ghép tên miền đang mở: /tv?ma=…
+             */
+            path: string;
+        };
+        /** TvRecordList */
+        TvRecordList: {
+            /**
+             * Items
+             * @description Lần phá kỷ lục có video, mới nhất trước, tối đa 20; `is_me` luôn false
+             */
+            items: components["schemas"]["RecordBreakItem"][];
+        };
         /** UncollectibleIn */
         UncollectibleIn: {
             /**
@@ -13641,6 +13721,89 @@ export interface operations {
             };
         };
     };
+    tv_records_api_v1_tv_records_get: {
+        parameters: {
+            query?: {
+                /** @description Mã trong link màn hình TV */
+                ma?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TvRecordList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    tv_avatar_api_v1_tv_records__record_id__avatar_get: {
+        parameters: {
+            query?: {
+                v?: string | null;
+                /** @description Mã trong link màn hình TV */
+                ma?: string | null;
+            };
+            header?: {
+                "if-none-match"?: string | null;
+            };
+            path: {
+                record_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/webp": unknown;
+                };
+            };
+            /** @description Not Modified */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_speed_records_api_v1_admin_speed_records_get: {
         parameters: {
             query?: {
@@ -13714,6 +13877,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    tv_screen_link_api_v1_admin_speed_records_tv_link_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TvLink"];
                 };
             };
         };

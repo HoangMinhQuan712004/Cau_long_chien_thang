@@ -2,6 +2,7 @@
 
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { RecordPanel } from "@/components/member-area/record-card";
+import { LoopPlayer } from "@/components/records/loop-player";
 import { getRecordBreaks, type RecordBreakItem } from "@/components/records/requests";
 import { cn } from "@/lib/cn";
 import { vnDate } from "@/lib/format";
@@ -17,11 +18,14 @@ import { videoYoutubeId, youtubeEmbed } from "@/lib/video";
 // Lúc phát video: chia đôi như toàn màn hình ở Video & kỷ lục (người dùng 14/12) – video trái, cột thông tin kín chiều cao
 // bên phải (màn dọc: dưới). Tin trực tiếp chỉ có km/h / tên / sân ⇒ khi mở, tải "Các lần phá kỷ lục" lấy dòng của cú này
 // (chênh lệch, kỷ lục trước, tỷ lệ thắng, vợt…); không phải lần phá kỷ lục chung / chưa tải được ⇒ cột chỉ có phần tin trực tiếp.
-// Màn ngang hẹp hơn 1024px: bỏ cột, giữ nhãn km/h nhỏ ở góc như cũ.
+// Màn hình TV (`unattended`, 23/12): không ai bấm ⇒ không có nút ✕ / dòng nhắc phím / thanh điều khiển video, tự đóng khi video
+// không về sau CLIP_TIMEOUT_MS; dòng thông tin do màn TV đưa vào (API công khai) thay vì tải từ API hội viên.
+// Điện thoại (21/12): màn ngang cũng có cột bên phải như máy tính; màn dọc hẹp thì video chiếm phần lớn màn hình, khung thông tin gọn bên dưới.
 
 const COUNT_MS = 1200;
 const HOLD_MS = 10_000; // ảnh kỷ lục hiện ít nhất chừng này trước khi video thay thế, kể cả khi video đã về
 const PLAYS = 4; // số lần phát video cú đập trước khi tự đóng
+const CLIP_TIMEOUT_MS = 60_000; // chỉ `unattended`: video không về thì tự đóng
 const PANEL_W = "clamp(20rem,28vw,34rem)";
 
 /** Dòng cho cột thông tin khi cú đập không có trong "Các lần phá kỷ lục": chỉ phần tin trực tiếp có. */
@@ -87,7 +91,16 @@ function useCountUp(to: number) {
   return calm ? to : value;
 }
 
-export function LiveRecordTakeover({ record, onClose }: { record: LiveRecord; onClose: () => void }) {
+export function LiveRecordTakeover({
+  record,
+  onClose,
+  unattended,
+}: {
+  record: LiveRecord;
+  onClose: () => void;
+  /** Màn hình TV: `item` = dòng "phá kỷ lục" của cú này, null khi không có / chưa tải được */
+  unattended?: { item: RecordBreakItem | null };
+}) {
   const closeBtn = useRef<HTMLButtonElement>(null);
   const plays = useRef(0);
   const speed = useCountUp(record.speed_kmh);
@@ -96,9 +109,12 @@ export function LiveRecordTakeover({ record, onClose }: { record: LiveRecord; on
   const video = held ? null : record.video;
   const ytId = video?.kind === "youtube" ? videoYoutubeId(video) : null;
   // Dòng "phá kỷ lục" của cú này (tải một lần lúc mở, trong lúc ảnh kỷ lục còn hiện); null = không có / lỗi
-  const [found, setFound] = useState<RecordBreakItem | null>(null);
+  const [loaded, setFound] = useState<RecordBreakItem | null>(null);
+  const found = unattended ? unattended.item : loaded;
   const recordId = record.record_id;
+  const isUnattended = unattended !== undefined;
   useEffect(() => {
+    if (isUnattended) return;
     let off = false;
     void getRecordBreaks("all")
       .then((res) => {
@@ -108,8 +124,15 @@ export function LiveRecordTakeover({ record, onClose }: { record: LiveRecord; on
     return () => {
       off = true;
     };
-  }, [recordId]);
+  }, [recordId, isUnattended]);
   const panelItem = found ? { ...found, video: record.video } : fromLive(record);
+
+  const waiting = isUnattended && record.video === null;
+  useEffect(() => {
+    if (!waiting) return;
+    const t = window.setTimeout(onClose, CLIP_TIMEOUT_MS);
+    return () => window.clearTimeout(t);
+  }, [waiting, onClose]);
 
   useEffect(() => {
     closeBtn.current?.focus();
@@ -126,12 +149,22 @@ export function LiveRecordTakeover({ record, onClose }: { record: LiveRecord; on
   }, [onClose]);
 
   return (
-    <div role="dialog" aria-modal="true" aria-label={`Kỷ lục mới ${record.speed_kmh} km/h`} className="fixed inset-0 z-[100] overflow-hidden bg-[#06180f] text-surface animate-fade-in">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Kỷ lục mới ${record.speed_kmh} km/h`}
+      className="fixed inset-0 z-[100] flex flex-col overflow-hidden bg-[#06180f] text-surface animate-fade-in"
+      // Điện thoại có tai thỏ / thanh cử chỉ (nhất là khi xoay ngang): nội dung không lọt vào vùng an toàn
+      style={{ padding: "env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)" }}
+    >
+      <div className="relative min-h-0 min-w-0 flex-1">
       {video ? (
         // Video cắt ghép đã có (tắt tiếng để trình duyệt cho tự phát): video bên trái, cột thông tin bên phải
         <div className="absolute inset-0 flex flex-col bg-black landscape:flex-row">
           <div className="relative min-h-0 min-w-0 flex-1">
-            {ytId ? (
+            {unattended ? (
+              <LoopPlayer video={video} title={`${record.speed_kmh} km/h · ${who}`} plays={PLAYS} onDone={onClose} onFail={onClose} />
+            ) : ytId ? (
               <iframe title={`${record.speed_kmh} km/h · ${who}`} src={`${youtubeEmbed(ytId)}&mute=1`} allow="autoplay; encrypted-media; fullscreen" allowFullScreen className="absolute inset-0 size-full" />
             ) : (
               <video
@@ -154,18 +187,10 @@ export function LiveRecordTakeover({ record, onClose }: { record: LiveRecord; on
                 onError={onClose}
               />
             )}
-            {/* Nhãn nhỏ ở góc: chỉ khi không có cột thông tin (màn ngang hẹp) */}
-            <div className="pointer-events-none absolute top-4 left-4 rounded-2xl bg-black/55 px-4 py-2 backdrop-blur portrait:hidden sm:top-6 sm:left-6 landscape:lg:hidden">
-              <p className="text-xs font-bold tracking-widest text-cta uppercase">Kỷ lục mới</p>
-              <p className="text-2xl font-extrabold tabular-nums sm:text-3xl">
-                {record.speed_kmh}
-                <span className="ml-1 text-base font-bold">km/h</span>
-              </p>
-              <p className="text-sm text-surface/85">{who}</p>
-            </div>
           </div>
-          <aside aria-label="Thông tin cú đập" className="relative min-h-0 shrink-0 overflow-hidden border-cta portrait:h-1/2 portrait:border-t-4 landscape:w-(--panel-w) landscape:border-l-4 landscape:max-lg:hidden" style={{ "--panel-w": PANEL_W } as CSSProperties}>
-            <RecordPanel item={panelItem} label={found ? "Kỷ lục mới" : "Cú đập mới"} showDelta={found !== null} hint="Esc hoặc nút ✕ để đóng" />
+          {/* Điện thoại dựng dọc hẹp: khung thông tin gọn theo nội dung dưới video (video chiếm phần lớn màn hình) */}
+          <aside aria-label="Thông tin cú đập" className="relative min-h-0 overflow-hidden border-cta h-auto portrait:border-t-4 sm:portrait:h-1/2 landscape:shrink-0 landscape:w-(--panel-w) landscape:border-l-4" style={{ "--panel-w": PANEL_W } as CSSProperties}>
+            <RecordPanel item={panelItem} label={found ? "Kỷ lục mới" : "Cú đập mới"} showDelta={found !== null} hint={unattended ? null : "Esc hoặc nút ✕ để đóng"} />
           </aside>
         </div>
       ) : (
@@ -217,17 +242,18 @@ export function LiveRecordTakeover({ record, onClose }: { record: LiveRecord; on
         </>
       )}
 
-      <button ref={closeBtn} type="button" onClick={onClose} aria-label="Đóng" style={video ? ({ "--panel-w": PANEL_W } as CSSProperties) : undefined}
+      {unattended ? null : <button ref={closeBtn} type="button" onClick={onClose} aria-label="Đóng" style={video ? ({ "--panel-w": PANEL_W } as CSSProperties) : undefined}
         className={cn(
           "absolute top-4 right-4 grid size-12 place-items-center rounded-full bg-black/45 text-surface backdrop-blur hover:bg-black/65 focus-ring-inverse sm:top-6 sm:right-6",
-          // Có cột thông tin (ngang, từ lg): nút nằm ở góc trên phải của phần video, không đè lên cột
-          video && "landscape:lg:right-[calc(var(--panel-w)+1.5rem)]",
+          // Có cột thông tin (mọi màn ngang): nút nằm ở góc trên phải của phần video, không đè lên cột
+          video && "landscape:right-[calc(var(--panel-w)+1.5rem)]",
         )}
       >
         <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
           <path d="M6 6l12 12M18 6L6 18" />
         </svg>
-      </button>
+      </button>}
+      </div>
     </div>
   );
 }

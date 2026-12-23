@@ -92,7 +92,8 @@ class RequestIdLogFilter(logging.Filter):
 
 
 # Token truy cập lượt thanh toán nằm trong đường dẫn – không được ghi ra log (T-008 SEC3)
-_SECRET_PATH = re.compile(r"(/web/booking/checkouts/)[^/?\s]+")
+# Mã trong link màn hình TV nằm ở query ``ma`` (uvicorn ghi nguyên đường dẫn websocket)
+_SECRET_PATH = re.compile(r"(/web/booking/checkouts/|[?&]ma=)[^/?&\s\"]+")
 
 
 class StripQueryLogFilter(logging.Filter):
@@ -107,7 +108,7 @@ class StripQueryLogFilter(logging.Filter):
 
 
 class SecretPathLogFilter(logging.Filter):
-    """Che token checkout trong mọi thông điệp log (đã ghép tham số)."""
+    """Che token checkout, mã màn hình TV trong mọi thông điệp log (đã ghép tham số)."""
 
     def filter(self, record: logging.LogRecord) -> bool:
         message = record.getMessage()
@@ -130,7 +131,8 @@ def setup_logging() -> None:
     access = logging.getLogger("uvicorn.access")
     if not any(isinstance(f, StripQueryLogFilter) for f in access.filters):
         access.addFilter(StripQueryLogFilter())
-    # Client HTTP (httpx) ghi cả URL – che token checkout nếu có
-    client = logging.getLogger("httpx")
-    if not any(isinstance(f, SecretPathLogFilter) for f in client.filters):
-        client.addFilter(SecretPathLogFilter())
+    # Client HTTP (httpx) và dòng "WebSocket …" của uvicorn ghi cả URL – che phần bí mật nếu có
+    for name in ("httpx", "uvicorn.error"):
+        logger = logging.getLogger(name)
+        if not any(isinstance(f, SecretPathLogFilter) for f in logger.filters):
+            logger.addFilter(SecretPathLogFilter())

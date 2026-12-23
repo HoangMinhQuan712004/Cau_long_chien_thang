@@ -216,6 +216,7 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Khu cần đăng nhập + mọi trang public (header hiện tài khoản sau 30 phút). Bỏ qua API, tệp tĩnh và icon app.
-  matcher: ["/tai-khoan/:path*", "/doi-mat-khau", "/admin/:path*", "/hoi-vien/:path*", "/((?!api/|_next/|pwa-icon/|.*\\..*).*)"],
+  // Khu cần đăng nhập + mọi trang public (header hiện tài khoản sau 30 phút). Bỏ qua API, tệp tĩnh, icon app
+  // và màn hình TV (không dùng phiên đăng nhập).
+  matcher: ["/tai-khoan/:path*", "/doi-mat-khau", "/admin/:path*", "/hoi-vien/:path*", "/((?!api/|_next/|pwa-icon/|tv$|.*\\..*).*)"],
 };

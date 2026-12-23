@@ -409,6 +409,12 @@ html:has([data-fluid-text]) {
   scrollbar-gutter: stable;
 }
 
+/* Màn hình TV (/tv): cỡ chữ như khu hội viên tới 1080p; lớn hơn (4K) thì chữ gốc to theo khổ màn để cột thông tin giữ đúng
+   tỷ lệ như ở 1080p (18px ở 1920x1080). */
+html:has([data-tv]) {
+  font-size: max(clamp(87.5%, min(86.6% + 0.32vw, 2svh), 112.5%), min(0.9375vw, 1.6667svh));
+}
+
 /* Ô tìm: ẩn ✕ gốc của trình duyệt (màu không đổi được), dùng ClearButton chung qua Input `onClear` */
 @layer base {
   input[type="search"]::-webkit-search-cancel-button,

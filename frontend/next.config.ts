@@ -68,6 +68,14 @@ const nextConfig: NextConfig = {
           { key: "X-Robots-Tag", value: "noindex, nofollow" },
         ],
       },
+      // Màn hình TV ở sân: không index; link có mã nên không gửi Referer đi đâu.
+      {
+        source: "/tv",
+        headers: [
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+          { key: "Referrer-Policy", value: "no-referrer" },
+        ],
+      },
     ];
   },
   // Người dùng 04/11: bỏ trang chủ giới thiệu, /dat-san là trang chính (mang JSON-LD + mô tả của trang chủ cũ).
