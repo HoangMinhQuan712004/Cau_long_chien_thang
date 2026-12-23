@@ -176,6 +176,7 @@ function YoutubeLoop({ id, title, paused = false, ...rest }: Inner & { id: strin
   }, [paused]);
 
   const src = `${youtubeEmbed(id)}&mute=1&controls=0&disablekb=1&fs=0&iv_load_policy=3&enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}`;
+  // referrerPolicy: YouTube từ chối phát khi không có Referer; chỉ gửi tên miền, không kèm đường dẫn (link /tv có mã)
   // pointer-events-none: rê chuột không làm hiện nút của YouTube, và con trỏ vẫn ẩn được
-  return <iframe ref={frame} src={src} title={title} allow="autoplay; encrypted-media" referrerPolicy="strict-origin-when-cross-origin" className="pointer-events-none absolute inset-0 size-full border-0" />;
+  return <iframe ref={frame} src={src} title={title} allow="autoplay; encrypted-media" referrerPolicy="strict-origin" className="pointer-events-none absolute inset-0 size-full border-0" />;
 }

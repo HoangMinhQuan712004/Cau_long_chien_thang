@@ -253,6 +253,10 @@ class RecordBreakList(BaseModel):
     items: list[RecordBreakItem] = Field(description="Mới nhất trước, không phân trang")
 
 
+class TvLink(BaseModel):
+    path: str = Field(description="Đường dẫn kèm mã, FE ghép tên miền đang mở: /tv?ma=…")
+
+
 class TvRecordList(BaseModel):
     items: list[RecordBreakItem] = Field(
         description="Lần phá kỷ lục có video, mới nhất trước, tối đa 20; `is_me` luôn false"

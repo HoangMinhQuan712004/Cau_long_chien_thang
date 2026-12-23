@@ -10,6 +10,7 @@ import { DateRange } from "@/components/ui/date-range";
 import { addDaysIso, formatDate, formatTime, todayVn } from "@/lib/format";
 import { formatPhone } from "@/lib/phone";
 import { RecordPlayer } from "./record-player";
+import { TvLinkDialog } from "./tv-link-dialog";
 import { type AdminRecordRow as AdminSpeedRecord, type AdminSpeedRecordList, getAdminSpeedRecords, SOURCE_LABEL, sendAdminDeleteRecord, sendApproveRecord, sendRejectRecord, sendRemoveRecordVideo } from "./requests";
 
 // /admin/ky-luc (T-046 + T-047, chỉ Admin): số đo mới nhất trước, lọc Có video / Chưa có, gỡ video; xóa số đo nhập tay cũ;
@@ -60,6 +61,7 @@ export function AdminRecordsScreen() {
   const [remove, setRemove] = useState<AdminSpeedRecord | null>(null);
   // Bấm số đo có video ⇒ popup phát video (người dùng 26/11)
   const [watch, setWatch] = useState<AdminSpeedRecord | null>(null);
+  const [tvLink, setTvLink] = useState(false);
   const [period, setPeriod] = useState<Period>("all");
   const [custom, setCustom] = useState<{ from: string; to: string }>({ from: "", to: "" });
   const [rangeError, setRangeError] = useState("");
@@ -90,7 +92,12 @@ export function AdminRecordsScreen() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-bold sm:text-2xl">Kỷ lục &amp; video</h1>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-xl font-bold sm:text-2xl">Kỷ lục &amp; video</h1>
+        <button type="button" onClick={() => setTvLink(true)} className={btnCls}>
+          Màn hình TV
+        </button>
+      </div>
       <p className="text-sm text-muted">Số đo và video đến tự động từ camera AI (máy đo). Bảng xếp hạng và Video &amp; kỷ lục của hội viên chỉ tính số đo máy đo; số đo nhập tay cũ vẫn xem được ở đây.</p>
 
       <div className="flex flex-wrap gap-2" role="tablist" aria-label="Danh sách số đo">
@@ -275,6 +282,7 @@ export function AdminRecordsScreen() {
         </nav>
       ) : null}
 
+      {tvLink ? <TvLinkDialog onClose={() => setTvLink(false)} /> : null}
       {watch?.video ? (
         <Modal open onClose={() => setWatch(null)} size="wide" title={`${watch.speed_kmh} km/h · ${watch.full_name ?? watch.member_name}`} subtitle={`${formatDate(watch.measured_at)} · ${formatTime(watch.measured_at)}${watch.resource_name ? ` · ${watch.resource_name}` : ""}`}>
           <RecordPlayer video={watch.video} speed={watch.speed_kmh} name={watch.full_name ?? watch.member_name} />

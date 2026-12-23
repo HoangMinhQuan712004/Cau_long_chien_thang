@@ -382,7 +382,7 @@ Khu `/hoi-vien` dành cho khách đã đăng nhập **và là hội viên**. T�
 - **Ai vào được:** tài khoản khách có SĐT trùng SĐT của một **hội viên** (hồ sơ tạm không tính), và SĐT đó là tài khoản do sân tạo **hoặc** đã xác minh bằng OTP. Hệ thống không lưu liên kết riêng mà so SĐT; vì SĐT hồ sơ không đổi được nên liên kết ổn định.
 - Khách đăng ký không OTP (tài khoản đời cũ) bằng SĐT của hội viên mà chưa xác minh OTP → chưa vào được (báo "Bạn chưa là hội viên."). Xác minh SĐT trong `/tai-khoan` rồi vào lại. Từ T-021, ai xác minh SĐT cũng tự là hội viên (bên dưới).
 - Khách thường (không phải hội viên) giữ `/tai-khoan`. Admin / nhân viên không vào khu này.
-- **Hồ sơ của tôi:** hội viên tự sửa Họ tên, Biệt danh (≤ 20 ký tự), Email (không bắt buộc, không trùng người khác, chỉ để liên hệ), Trình độ (= Hạng), Vợt, công tắc "Hiện trên Video & kỷ lục" (mặc định Tắt), và đổi / xóa **ảnh đại diện** (JPG, PNG, WebP, tối đa 5 MB, cắt vuông).
+- **Hồ sơ của tôi:** hội viên tự sửa Họ tên, Biệt danh (≤ 20 ký tự), Email (không bắt buộc, không trùng người khác, chỉ để liên hệ), Trình độ (= Hạng), Vợt, công tắc "Hiện trên Video & kỷ lục" (mặc định Tắt; bật thì hội viên khác và màn hình TV tại sân thấy tên), và đổi / xóa **ảnh đại diện** (JPG, PNG, WebP, tối đa 5 MB, cắt vuông).
 - SĐT hiển thị đầy đủ và **khóa**: muốn đổi SĐT, liên hệ quầy. (Hiện quầy cũng chưa đổi được SĐT hồ sơ.)
 - Hai nơi sửa cùng lúc (hai tab, hoặc hội viên và quầy): nơi lưu sau nhận lỗi "vừa được cập nhật ở nơi khác" và không ghi đè. Quầy và hội viên dùng chung số phiên bản (từ T-020).
 - Đổi Họ tên thì tên khách trên booking, vé và lượt thanh toán của hồ sơ đổi theo.
@@ -494,12 +494,14 @@ Phía ShuttleTrack: mỗi luồng camera đặt **Mã sân** = mã sân ở đâ
 
 ## Màn hình TV (`/tv`)
 
-Mở `https://<domain web>/tv` bằng trình duyệt trên tivi ở sân, bật toàn màn hình (F11) rồi để đó. Không đăng nhập, không cần bấm gì.
+Lấy link ở **Quản trị → Kỷ lục → Màn hình TV** (dạng `https://<domain web>/tv?ma=<mã>`), mở bằng trình duyệt trên tivi ở sân, bật toàn màn hình (F11) rồi để đó. Không đăng nhập, không cần bấm gì. Thiếu hoặc sai mã thì màn hình báo link không đúng.
+
+- **Đổi mã** (link lọt ra ngoài): tăng `TV_LINK_VERSION` trong `backend/.env` (mặc định `1`) rồi khởi động lại API, lấy link mới cho tivi. Mã suy ra từ `SECRET_KEY` nên đổi `SECRET_KEY` cũng đổi mã.
 
 - **Phát gì:** các lần phá kỷ lục có video, mới nhất trước, tối đa 20; tắt tiếng, mỗi video 2 lượt rồi sang video kế. Video lỗi hoặc đứng hình 15 giây thì bỏ qua. Chưa có video nào thì hiện logo và tên sân.
 - **Cập nhật:** hỏi lại danh sách mỗi 30 giây, không cắt video đang chạy; video kỷ lục mới được phát kế tiếp. Mất mạng thì giữ danh sách đang có.
 - **Kỷ lục mới từ máy đo:** màn chúc mừng như khu hội viên; video của cú đó không về sau 60 giây thì tự đóng.
-- **Riêng tư:** API công khai `/api/v1/tv/*` luôn coi người xem là khách lạ (chi tiết: `docs/booking-engine-api.md` mục 13.8). Hội viên đã bật "Hiện trên Video & kỷ lục" thì tên, ảnh, vợt, tỷ lệ thắng của họ ai mở `/tv` cũng thấy.
+- **Riêng tư:** API `/api/v1/tv/*` luôn coi người xem là khách lạ (chi tiết: `docs/booking-engine-api.md` mục 13.8). Hội viên đã bật "Hiện trên Video & kỷ lục" thì họ tên, ảnh, vợt, tỷ lệ thắng của họ ai có link cũng thấy.
 - **Chạy nhiều ngày:** giữ màn hình sáng nếu trình duyệt cho phép, tự tải lại lúc 04:00 giờ Việt Nam để nhận bản mới.
 - **Trình duyệt:** như các trang khác của web, cần Chrome / Edge 111 trở lên hoặc tương đương. Trình duyệt có sẵn trong tivi đời cũ thường cũ hơn; khi đó dùng đầu phát Android TV hoặc máy tính nhỏ cắm HDMI.
 - **`TV_LIVE_MAX_CONNECTIONS`** (`backend/.env`, mặc định `20`): số màn hình TV nghe tin trực tiếp cùng lúc của mỗi tiến trình API; `TV_LIVE_MAX_PER_IP` (mặc định `5`): trong đó của một IP (các TV chung mạng của sân là một IP). Quá trần thì TV vẫn chạy danh sách, chỉ không có màn chúc mừng.

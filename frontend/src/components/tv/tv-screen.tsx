@@ -1,18 +1,20 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { LiveRecordTakeover } from "@/components/member-area/live-record-takeover";
 import { RecordPanel } from "@/components/member-area/record-card";
 import { LoopPlayer } from "@/components/records/loop-player";
-import { getTvRecords, type RecordBreakItem } from "@/components/records/requests";
+import { getTvRecords, type RecordBreakItem, TV_BAD_CODE } from "@/components/records/requests";
 import { SiteLogo } from "@/components/site-logo";
 import { cn } from "@/lib/cn";
-import { type LiveEvent, type LiveRecord, TV_LIVE, useLiveRecords } from "@/lib/live-records";
+import { type LiveEvent, type LiveRecord, tvLive, useLiveRecords } from "@/lib/live-records";
 import { initialPlaylist, loopsForever, type Playlist, type PlaylistAction, playlistReducer } from "@/lib/tv-playlist";
 import { useDailyReload, useIdleCursor, useKeepAwake } from "./use-kiosk";
 
 // /tv (người dùng 23/12): màn hình tivi ở sân, chiếu nối tiếp video các lần phá kỷ lục, cột thông tin như Video & kỷ lục.
-// Không đăng nhập, không nút: mọi thứ tự chạy, lỗi mạng không hiện lên màn. Thứ tự phát ở lib/tv-playlist.ts.
+// Không đăng nhập nhưng cần mã trong link (`?ma=`, Admin lấy ở Quản trị → Kỷ lục): thiếu / sai mã ⇒ màn báo, không gọi lại.
+// Không nút: mọi thứ tự chạy, lỗi mạng không hiện lên màn. Thứ tự phát ở lib/tv-playlist.ts.
 // Kỷ lục mới ⇒ màn chúc mừng như khu hội viên (LiveRecordTakeover), video nền dừng rồi chạy tiếp sau đó.
 
 const PLAYS = 2;
@@ -23,21 +25,35 @@ const CLIP_WAIT_MS = 3000;
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-export function TvScreen({ name, logoUrl }: { name: string; logoUrl: string | null }) {
+type Brand = { name: string; logoUrl: string | null };
+
+export function TvScreen(brand: Brand) {
+  const code = useSearchParams().get("ma")?.trim() ?? "";
+  const [denied, setDenied] = useState(false);
+  const deny = useCallback(() => setDenied(true), []);
+  const cursorIdle = useIdleCursor();
+  useKeepAwake();
+  useDailyReload();
+  return (
+    <main data-tv className={cn("fixed inset-0 overflow-hidden bg-black", cursorIdle && "cursor-none")}>
+      {code && !denied ? <TvPlaylist {...brand} code={code} onDenied={deny} /> : <TvIdle {...brand} notice="Link màn hình TV không đúng. Lấy link ở Quản trị → Kỷ lục." />}
+    </main>
+  );
+}
+
+function TvPlaylist({ name, logoUrl, code, onDenied }: Brand & { code: string; onDenied: () => void }) {
   const [list, dispatch] = useReducer<Playlist<RecordBreakItem>, [PlaylistAction<RecordBreakItem>]>(playlistReducer, initialPlaylist);
   const [cheer, setCheer] = useState<LiveRecord | null>(null);
   const closeCheer = useCallback(() => setCheer(null), []);
   const seq = useRef(0);
-  const cursorIdle = useIdleCursor();
-  useKeepAwake();
-  useDailyReload();
 
   const load = useCallback(async () => {
     const n = ++seq.current;
-    const res = await getTvRecords();
+    const res = await getTvRecords(code);
+    if (!res.ok && res.error.code === TV_BAD_CODE) onDenied(); // đổi mã lúc TV đang chạy: ngừng luôn
     if (res.ok && n === seq.current) dispatch({ type: "loaded", items: res.data.items }); // lỗi: giữ danh sách đang có
     return res.ok;
-  }, []);
+  }, [code, onDenied]);
 
   useEffect(() => {
     let off = false;
@@ -71,14 +87,14 @@ export function TvScreen({ name, logoUrl }: { name: string; logoUrl: string | nu
     await Promise.race([load(), wait(CLIP_WAIT_MS)]);
     setCheer((c) => (c?.record_id === record.record_id ? record : c));
   };
-  useLiveRecords((e) => void onLive(e), TV_LIVE);
+  useLiveRecords((e) => void onLive(e), tvLive(code));
 
   const { items, track } = list;
   // Thông tin lấy bản mới nhất (vd. vừa tắt hiện tên); video giữ bản của lượt đang chạy
   const item = track && (items?.find((i) => i.id === track.item.id) ?? track.item);
 
   return (
-    <main data-tv className={cn("fixed inset-0 overflow-hidden bg-black", cursorIdle && "cursor-none")}>
+    <>
       {track?.item.video && item ? (
         <div className="absolute inset-0 flex flex-col landscape:flex-row">
           <div className="relative min-h-0 min-w-0 flex-1">
@@ -101,16 +117,17 @@ export function TvScreen({ name, logoUrl }: { name: string; logoUrl: string | nu
       )}
 
       {cheer ? <LiveRecordTakeover key={cheer.record_id} record={cheer} onClose={closeCheer} unattended={{ item: items?.find((i) => i.id === cheer.record_id) ?? null }} /> : null}
-    </main>
+    </>
   );
 }
 
-/** Màn chờ: chưa có video nào, chưa tải được, hoặc đang nghỉ vì mọi video đều lỗi. */
-export function TvIdle({ name, logoUrl }: { name: string; logoUrl: string | null }) {
+/** Màn chờ: chưa có video nào, chưa tải được, hoặc đang nghỉ vì mọi video đều lỗi. `notice`: link sai. */
+export function TvIdle({ name, logoUrl, notice }: Brand & { notice?: string }) {
   return (
     <div className="absolute inset-0 flex flex-col items-center justify-center gap-[4vh] bg-[#06180f] px-8 text-center text-surface">
       <SiteLogo url={logoUrl} className="size-[22vh] rounded-[3vh] [&_svg]:size-3/5" />
       <p className="text-[clamp(1.75rem,6vh,6rem)] leading-tight font-extrabold text-balance">{name}</p>
+      {notice ? <p className="text-[clamp(1rem,3vh,2.5rem)] text-balance text-surface/80">{notice}</p> : null}
     </div>
   );
 }

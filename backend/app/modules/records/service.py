@@ -15,7 +15,7 @@ from app.modules.auth import api as auth
 from app.modules.booking_engine import api as engine
 from app.modules.members import api as members
 from app.modules.play_rooms import api as rooms
-from app.modules.records import video
+from app.modules.records import tv_link, video
 from app.modules.records.models import SpeedRecord
 from app.modules.records.schemas import (
     LiveRecord,
@@ -80,7 +80,8 @@ def _viewer_avatar_url(
         return _avatar_url(person)
     if person.avatar_etag is None:
         return None
-    return f"{settings.API_PREFIX}/tv/records/{record_id}/avatar?v={person.avatar_etag}"
+    path = f"{settings.API_PREFIX}/tv/records/{record_id}/avatar"
+    return f"{path}?v={person.avatar_etag}&ma={tv_link.code()}"
 
 
 # Thứ tự xếp hạng (T-053): mỗi cú một hạng, không đồng hạng

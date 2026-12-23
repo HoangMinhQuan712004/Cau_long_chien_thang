@@ -1,30 +1,32 @@
-"""Màn hình TV ``/tv`` ở sân: chiếu video phá kỷ lục, **công khai, không đăng nhập**.
+"""Màn hình TV ``/tv`` ở sân: chiếu video phá kỷ lục, **không đăng nhập**, khóa bằng mã trong link
+(``?ma=``, xem ``tv_link``) ở cả ba cửa: danh sách, ảnh, websocket. Sai mã -> 403 ``E-TV-1``.
 
 Người xem luôn là khách lạ (``viewer_id`` None): ẩn danh như T-030, ``is_me`` luôn false kể cả khi
 trình duyệt có cookie hội viên; không trả SĐT, mã hội viên hay ``customer_id`` (ảnh đại diện gọi
 theo id số đo).
 
 Websocket ``/tv/records/live``: cùng tin với bản hội viên (``records.live``), kiểm Origin, không
-đọc cookie. Vì công khai nên mỗi tiến trình chỉ nhận ``TV_LIVE_MAX_CONNECTIONS`` kết nối cùng lúc,
-``TV_LIVE_MAX_PER_IP`` của mỗi IP, và đóng kết nối nào gửi tin lên; quá trần thì từ chối, TV vẫn
-chạy bằng lần hỏi danh sách định kỳ.
+đọc cookie. Vì không đăng nhập nên mỗi tiến trình chỉ nhận ``TV_LIVE_MAX_CONNECTIONS`` kết nối cùng
+lúc, ``TV_LIVE_MAX_PER_IP`` của mỗi IP, và đóng kết nối nào gửi tin lên; quá trần thì từ chối, TV
+vẫn chạy bằng lần hỏi danh sách định kỳ.
 """
 
 import datetime as dt
 from collections import Counter
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, WebSocket
+from fastapi import APIRouter, Depends, Header, Query, WebSocket
 from fastapi.responses import Response
 
 from app.core import images
 from app.core.config import settings
-from app.core.context import resolve_client_ip
+from app.core.context import client_ip, resolve_client_ip
 from app.core.db import SessionDep
+from app.core.errors import AppError
 from app.core.params import not_found, path_id
-from app.core.ratelimit import rate_limit
+from app.core.ratelimit import failures_exceeded, rate_limit, record_failure
 from app.modules.members import api as members
-from app.modules.records import live, service
+from app.modules.records import live, service, tv_link
 from app.modules.records.router import no_store
 from app.modules.records.schemas import TvRecordList
 
@@ -33,19 +35,51 @@ LIST_PER_MINUTE = 60
 # Một TV tải tới 20 ảnh một lần rồi giữ 1 giờ
 AVATAR_PER_MINUTE = 120
 AVATAR_CACHE = "private, max-age=3600"
+GUESS_LIMIT = 20  # số lần sai mã của một IP trong GUESS_WINDOW_S
+GUESS_WINDOW_S = 600
+CLOSE_BAD_CODE = 4403
 CLOSE_FULL = 1013  # quá trần: thử lại sau
 CLOSE_TALKING = 1008  # TV chỉ nghe; client gửi tin là không phải TV
 
 router = APIRouter(prefix="/tv", tags=["tv"])
 
+BAD_CODE_MESSAGE = "Link màn hình TV không đúng. Lấy link ở Quản trị → Kỷ lục."
+
+
+async def _code_error(code: str | None, ip: str | None) -> AppError | None:
+    """Mã đúng luôn qua, kể cả khi IP đang bị chặn vì đoán sai: TV và khách chung Wi-Fi của sân,
+    người lạ đoán bừa không được làm TV tắt. Sai quá ``GUESS_LIMIT`` lần -> 429."""
+    if tv_link.matches(code):
+        return None
+    key = ip or "unknown"
+    retry_after = await failures_exceeded("tv.code", key, GUESS_LIMIT, GUESS_WINDOW_S)
+    if retry_after is not None:
+        headers = {"Retry-After": str(retry_after)}
+        return AppError("E-TV-1", BAD_CODE_MESSAGE, 429, headers=headers)
+    if code:  # mở link thiếu mã không phải đoán
+        await record_failure("tv.code", key, GUESS_WINDOW_S)
+    return AppError("E-TV-1", BAD_CODE_MESSAGE, 403)
+
+
+async def require_code(
+    ma: Annotated[str | None, Query(description="Mã trong link màn hình TV")] = None,
+) -> None:
+    if error := await _code_error(ma, client_ip()):
+        raise error
+
+
+def guarded(scope: str, limit: int) -> list:
+    """Kiểm mã **trước** khi tính lượt: đoán sai không ăn vào lượt của TV cùng IP."""
+    return [Depends(require_code), Depends(rate_limit(scope, limit))]
+
 
 @router.get(
     "/records",
     response_model=TvRecordList,
-    dependencies=[Depends(no_store), Depends(rate_limit("tv.records", LIST_PER_MINUTE))],
+    dependencies=[Depends(no_store), *guarded("tv.records", LIST_PER_MINUTE)],
 )
 async def tv_records(session: SessionDep):
-    """Các lần phá kỷ lục **có video**, mới nhất trước, tối đa 20 (công khai, cho màn hình TV).
+    """Các lần phá kỷ lục **có video**, mới nhất trước, tối đa 20 (màn hình TV, không đăng nhập).
 
     ``delta_kmh``, ``previous_kmh``, ``held_days`` tính trên toàn chuỗi như
     ``/member-area/record-breaks``. Người tắt "Hiện trên kỷ lục" luôn ẩn danh.
@@ -58,7 +92,7 @@ async def tv_records(session: SessionDep):
     "/records/{record_id}/avatar",
     response_class=Response,
     responses={200: {"content": {"image/webp": {}}}, 304: {}, 404: {}},
-    dependencies=[Depends(rate_limit("tv.avatar", AVATAR_PER_MINUTE))],
+    dependencies=guarded("tv.avatar", AVATAR_PER_MINUTE),
 )
 async def tv_avatar(
     record_id: path_id("record_id", not_found("Không tìm thấy ảnh.")),  # T-070
@@ -96,6 +130,9 @@ async def tv_records_live(ws: WebSocket) -> None:
     if await live.refuse_foreign_origin(ws):
         return
     ip = resolve_client_ip(ws.scope)  # ``client_ip()`` chỉ có trong request http
+    if await _code_error(ws.query_params.get("ma"), ip):
+        await ws.close(code=CLOSE_BAD_CODE)
+        return
     if _full(ip):
         await ws.close(code=CLOSE_FULL)  # trước accept: bắt tay bị từ chối (403)
         return

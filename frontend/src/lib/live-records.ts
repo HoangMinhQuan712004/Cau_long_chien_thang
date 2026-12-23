@@ -20,9 +20,9 @@ export type LiveEvent = { event: "record.new" | "record.video"; record: LiveReco
 
 const PATH = "/api/v1/member-area/records/live";
 type Channel = { path: string; silentMs?: number };
-/** Kênh công khai cho màn hình TV (/tv). TV mở nhiều ngày: server gửi "ping" khi yên 25 s, im quá `silentMs` là đường truyền
+/** Kênh cho màn hình TV (/tv), `code` = mã trong link. TV mở nhiều ngày: server gửi "ping" khi yên 25 s, im quá `silentMs` là đường truyền
  * đã đứt mà trình duyệt chưa biết (mất Wi-Fi, server tắt ngang) ⇒ bỏ và nối lại. */
-export const TV_LIVE: Channel = { path: "/api/v1/tv/records/live", silentMs: 70_000 };
+export const tvLive = (code: string): Channel => ({ path: `/api/v1/tv/records/live?ma=${encodeURIComponent(code)}`, silentMs: 70_000 });
 const MEMBER_LIVE: Channel = { path: PATH };
 const UNAUTHORIZED = 4401; // phiên hết hạn / chưa đăng nhập: làm mới phiên rồi nối lại
 const FORBIDDEN_ORIGIN = 4403;
