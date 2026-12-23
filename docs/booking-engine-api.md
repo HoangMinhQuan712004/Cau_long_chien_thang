@@ -1721,6 +1721,16 @@ Tổng quan, Bảng xếp hạng (mục 13.6) và `GET /record-videos` vẫn tr�
 
 **Migration `a4c91e7d2f58`** (nối sau `d5cf1587486a`, **production phải chạy**): thêm `speed_record.video_set_at timestamptz NULL`. Dòng cũ có `video_url` được điền bằng thời điểm audit `record.video_set` mới nhất của số đo đó, không có thì `created_at`; sau đó mới thêm check ở trên. Downgrade bỏ check và cột, giữ nguyên các dòng. RELEASE kiểm lại chỉ còn **một head** Alembic trước khi gộp (nhánh khác có thể thêm migration).
 
+#### Màn hình TV `/tv` (nhánh `feat/man-hinh-tv`, chưa vào `dev`)
+
+Ba đường **công khai, không đăng nhập** cho màn hình chiếu ở sân. Người xem luôn là khách lạ: ẩn danh như bảng trên, `is_me` luôn `false` kể cả khi trình duyệt có cookie hội viên. Không trả SĐT, mã hội viên hay `customer_id`.
+
+| Đường | Ghi chú |
+|---|---|
+| `GET /tv/records` | `{items: RecordBreakItem[]}`: các lần phá kỷ lục **có video**, mới nhất trước, tối đa 20 (gồm mốc đầu nếu có video). `delta_kmh`, `previous_kmh`, `held_days`, `is_current` vẫn tính trên toàn chuỗi. `no-store`; 60 lượt/phút/IP → 429 `E-SEC-5` |
+| `GET /tv/records/{id}/avatar?v={etag}` | Ảnh đại diện theo **id số đo** (link ảnh của khu hội viên mang `customer_id` nên không dùng ở đây). Người đang ẩn danh, chưa có ảnh, id sai → 404 |
+| Websocket `/tv/records/live` | Cùng tin `record.new` / `record.video` như `/member-area/records/live`, vẫn kiểm Origin, không đọc cookie. Mỗi tiến trình API nhận tối đa `TV_LIVE_MAX_CONNECTIONS` (mặc định 20) kết nối cùng lúc; quá trần thì từ chối bắt tay |
+
 ### 13.9 Theo dõi sân: Admin xem mọi phòng chơi theo ngày (T-069, chưa vào `dev`)
 
 > Đối chiếu với code backend `be/T-069-court-monitor` @ `cf0da86` (cục bộ, tạo từ `dev` `951d0e6`). Không migration, không cấu hình mới. BACKEND chạy 5 test mới (`tests/test_play_room_monitor.py`) cùng các test phòng chơi, phân quyền, menu liên quan (416 + 226 passed, không test QA nào đỏ); chưa chạy cả bộ test. Giao diện (`fe/T-069-theo-doi-san`) chưa kiểm. Spec: `board/tasks/T-069-theo-doi-san.md`.

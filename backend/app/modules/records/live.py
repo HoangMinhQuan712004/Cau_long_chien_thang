@@ -8,6 +8,7 @@ mang tên / id hội viên: mỗi kết nối websocket tự đọc số đo và
 ``GET /api/v1/member-area/records/live`` (websocket): chỉ hội viên đã đăng nhập (cookie
 ``access_token``), Origin thuộc ``ALLOWED_ORIGINS``. Server -> trình duyệt:
 ``{"event": "record.new" | "record.video", "record": LiveRecord}``; trình duyệt không gửi gì.
+Bản công khai cho màn hình TV (``records.tv``) dùng chung ``relay``.
 """
 
 import asyncio
@@ -65,17 +66,29 @@ async def _viewer(ws: WebSocket) -> int | None:
     return member.customer_id if member is not None else None
 
 
+async def refuse_foreign_origin(ws: WebSocket) -> bool:
+    headers = {k.lower(): v for k, v in ws.scope.get("headers", [])}
+    if origin_allowed(headers):
+        return False
+    await ws.close(code=CLOSE_ORIGIN)  # trước accept: bắt tay bị từ chối (403)
+    return True
+
+
 @router.websocket("/records/live")
 async def records_live(ws: WebSocket) -> None:
-    headers = {k.lower(): v for k, v in ws.scope.get("headers", [])}
-    if not origin_allowed(headers):
-        await ws.close(code=CLOSE_ORIGIN)  # trước accept: bắt tay bị từ chối (403)
+    if await refuse_foreign_origin(ws):
         return
     viewer = await _viewer(ws)
     await ws.accept()
     if viewer is None:  # sau accept để trình duyệt nhận mã 4401 (làm mới phiên rồi nối lại)
         await ws.close(code=CLOSE_UNAUTHORIZED)
         return
+    await relay(ws, viewer)
+
+
+async def relay(ws: WebSocket, viewer: int | None) -> None:
+    """Chuyển tin từ Redis xuống một kết nối đã accept cho tới khi nó đóng. ``viewer`` None =
+    khách lạ (màn hình TV)."""
     client = aioredis.from_url(settings.REDIS_URL)
     pubsub = client.pubsub()
     try:

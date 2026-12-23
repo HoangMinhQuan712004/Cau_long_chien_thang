@@ -1,0 +1,299 @@
+"""Màn hình TV ``/tv`` (công khai, không đăng nhập): danh sách lần phá kỷ lục có video, ảnh đại diện
+theo số đo và tin trực tiếp – người xem luôn là khách lạ, kể cả khi có cookie hội viên."""
+
+import asyncio
+import json
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from app.core.config import settings
+from app.core.db import SessionLocal
+from app.main import app
+from app.modules.auth import api as auth
+from app.modules.play_rooms import api as rooms
+from app.modules.records import live, tv
+from app.modules.records import service as records_service
+from tests import test_play_rooms as base
+from tests import test_record_breaks as breaks
+from tests.conftest import API, ORIGIN
+from tests.test_member_area import image_bytes, upload
+
+people = base.people
+clean_chain = breaks.clean_chain
+record, profile, vn = breaks.record, breaks.profile, breaks.vn
+
+TV = f"{API}/tv/records"
+TV_LIVE = f"{TV}/live"
+MEMBER_LIVE = f"{API}/member-area/records/live"
+MP4 = breaks.MP4
+
+
+async def upload_avatar(client) -> None:
+    r = await upload(client, image_bytes(size=(64, 64)), crop=(0, 0, 64))
+    assert r.status_code == 200, r.text
+
+
+# ------------------------------------------------------------------ GET /tv/records
+
+
+async def test_open_without_login_and_never_cached(anon):
+    r = await anon.get(TV)
+    assert r.status_code == 200, r.text
+    assert r.json() == {"items": []}
+    assert r.headers["cache-control"] == "no-store"
+
+
+async def test_only_breaks_with_a_playable_video_newest_first(anon, people):
+    a = await people("Người A")
+    first = await record(a.customer_id, 200, vn(2026, 3, 1, 10), url=MP4)
+    await record(a.customer_id, 210, vn(2026, 3, 2, 10))  # phá kỷ lục nhưng chưa có video
+    await record(a.customer_id, 190, vn(2026, 3, 3, 10), url=MP4)  # có video, không phá kỷ lục
+    await record(a.customer_id, 220, vn(2026, 3, 4, 10), url="http://cu.example/a.mp4")  # link hỏng
+    last = await record(a.customer_id, 230, vn(2026, 3, 5, 10), url=breaks.YT)
+    items = (await anon.get(TV)).json()["items"]
+    assert [i["id"] for i in items] == [last, first]
+    assert [i["video"]["kind"] for i in items] == ["youtube", "file"]
+
+
+async def test_figures_count_the_whole_chain_even_when_a_middle_break_has_no_video(people):
+    a = await people("Người A")
+    await record(a.customer_id, 200, vn(2026, 3, 1, 10), url=MP4)
+    await record(a.customer_id, 215, vn(2026, 3, 4, 10))
+    await record(a.customer_id, 230, vn(2026, 3, 9, 10), url=MP4)
+    async with SessionLocal() as s:
+        top, base_item = (await records_service.tv_records(s, vn(2026, 3, 12).date())).items
+    # So với 215 (không có video), không phải với 200 là dòng có video ngay trước
+    assert (top.delta_kmh, top.previous_kmh, top.held_days) == (15, 215, 3)
+    assert (base_item.delta_kmh, base_item.held_days, base_item.is_baseline) == (None, 3, True)
+    assert (top.is_current, base_item.is_current) == (True, False)
+
+
+async def test_a_newer_break_without_video_keeps_the_current_record_flag(anon, people):
+    a = await people("Người A")
+    await record(a.customer_id, 200, vn(2026, 3, 1, 10), url=MP4)
+    await record(a.customer_id, 215, vn(2026, 3, 4, 10))
+    (item,) = (await anon.get(TV)).json()["items"]
+    assert item["is_current"] is False
+
+
+async def test_at_most_twenty(anon, people):
+    a = await people("Người A")
+    ids = [
+        await record(a.customer_id, 200 + i, vn(2026, 3, 1, 10) + timedelta(hours=i), url=MP4)
+        for i in range(22)
+    ]
+    items = (await anon.get(TV)).json()["items"]
+    assert [i["id"] for i in items] == ids[:1:-1]  # 20 lần mới nhất
+
+
+async def test_hidden_player_stays_hidden_even_in_their_own_browser(anon, people, monkeypatch):
+    hidden = await people("Tên Bị Ẩn")
+    await upload_avatar(hidden.client)
+    await profile(
+        hidden.customer_id, show_on_records=False, nickname="Bí Mật", tier="Yếu", racket="Lining"
+    )
+    await record(hidden.customer_id, 250, datetime.now(UTC) - timedelta(days=1), url=MP4)
+
+    async def played(session, ids):  # có trận đã chơi: chỉ lộ khi service hỏi tới người này
+        return {i: rooms.CareerStats(matches=9, wins=7) for i in ids}
+
+    monkeypatch.setattr(records_service.rooms, "career_stats", played)
+    assert hidden.client.cookies.get(auth.ACCESS_COOKIE)
+    for client in (anon, hidden.client):
+        r = await client.get(TV)
+        assert r.status_code == 200, r.text
+        (item,) = r.json()["items"]
+        assert item["display_name"] == "Hội viên ẩn danh" and item["is_me"] is False
+        for key in ("nickname", "tier", "avatar_url", "racket", "play_stats"):
+            assert item[key] is None, key
+        for secret in ("Tên Bị Ẩn", "Bí Mật", "Yếu", "Lining", hidden.phone, hidden.code):
+            assert secret not in r.text
+
+
+async def test_shown_player_has_the_member_card_without_internal_ids(people):
+    shown = await people("Hiện Tên")
+    await upload_avatar(shown.client)
+    await profile(
+        shown.customer_id, show_on_records=True, nickname="Sấm Sét", tier="Khá", racket="Yonex 99"
+    )
+    rid = await record(shown.customer_id, 250, datetime.now(UTC) - timedelta(days=1), url=MP4)
+    r = await shown.client.get(TV)
+    (item,) = r.json()["items"]
+    assert (item["display_name"], item["nickname"]) == ("Hiện Tên", "Sấm Sét")
+    assert (item["tier"], item["racket"], item["is_me"]) == ("Khá", "Yonex 99", False)
+    # Ảnh gọi theo id số đo: đường dẫn ảnh của khu hội viên mang customer_id
+    assert item["avatar_url"].startswith(f"{TV}/{rid}/avatar?v=")
+    assert f"avatars/{shown.customer_id}" not in r.text
+    assert "customer_id" not in r.text and "member_code" not in r.text
+    assert shown.phone not in r.text and shown.code not in r.text
+
+
+async def test_rate_limit_is_per_ip(anon):
+    for _ in range(tv.LIST_PER_MINUTE):
+        assert (await anon.get(TV)).status_code == 200
+    r = await anon.get(TV)
+    assert r.status_code == 429 and r.json()["detail"]["code"] == "E-SEC-5"
+
+
+# ------------------------------------------------------------------ GET /tv/records/{id}/avatar
+
+
+async def test_avatar_is_served_only_while_the_player_shows_their_name(anon, people):
+    hv = await people("Có Ảnh")
+    await upload_avatar(hv.client)
+    await profile(hv.customer_id, show_on_records=True)
+    rid = await record(hv.customer_id, 250, datetime.now(UTC) - timedelta(days=1), url=MP4)
+    url = (await anon.get(TV)).json()["items"][0]["avatar_url"]
+    r = await anon.get(url)
+    assert r.status_code == 200 and r.headers["content-type"] == "image/webp"
+
+    await profile(hv.customer_id, show_on_records=False)
+    assert (await anon.get(url)).status_code == 404
+    assert (await hv.client.get(url)).status_code == 404  # cookie của chính mình cũng không
+    assert (await anon.get(f"{TV}/{rid + 1_000_000}/avatar")).status_code == 404
+    assert (await anon.get(f"{TV}/0/avatar")).status_code == 404
+
+
+# ------------------------------------------------------------------ websocket
+
+
+class FakePubSub:
+    """Kênh Redis trong bộ nhớ: ``feed`` là các tin worker phát."""
+
+    def __init__(self, feed: asyncio.Queue) -> None:
+        self.feed = feed
+
+    async def subscribe(self, channel: str) -> None:
+        assert channel == live.CHANNEL
+
+    async def get_message(self, ignore_subscribe_messages: bool, timeout: float):
+        try:
+            return {"data": await asyncio.wait_for(self.feed.get(), 0.05)}
+        except TimeoutError:
+            return None
+
+    async def aclose(self) -> None: ...
+
+
+@pytest.fixture
+def feed(monkeypatch) -> asyncio.Queue:
+    queue: asyncio.Queue = asyncio.Queue()
+
+    class Client:
+        def pubsub(self) -> FakePubSub:
+            return FakePubSub(queue)
+
+        async def aclose(self) -> None: ...
+
+    monkeypatch.setattr(live.aioredis, "from_url", lambda url: Client())
+    return queue
+
+
+class Socket:
+    def __init__(self) -> None:
+        self.inbox: asyncio.Queue = asyncio.Queue()
+        self.outbox: asyncio.Queue = asyncio.Queue()
+
+    async def next(self) -> dict:
+        return await asyncio.wait_for(self.outbox.get(), 5)
+
+
+@asynccontextmanager
+async def connect(path: str, origin: str = ORIGIN, cookie: str = ""):
+    """Trình duyệt giả nói thẳng ASGI: chạy cùng event loop với DB của test (``TestClient`` thì
+    không). Tự đóng khi ra khỏi khối."""
+    ws = Socket()
+    headers = [(b"origin", origin.encode())]
+    if cookie:
+        headers.append((b"cookie", cookie.encode()))
+    scope = {
+        "type": "websocket",
+        "asgi": {"version": "3.0"},
+        "scheme": "ws",
+        "path": path,
+        "raw_path": path.encode(),
+        "root_path": "",
+        "query_string": b"",
+        "headers": headers,
+        "client": ("127.0.0.1", 1),
+        "server": ("testserver", 80),
+        "subprotocols": [],
+        "extensions": {},
+    }
+    await ws.inbox.put({"type": "websocket.connect"})
+    task = asyncio.create_task(app(scope, ws.inbox.get, ws.outbox.put))
+    try:
+        yield ws
+    finally:
+        await ws.inbox.put({"type": "websocket.disconnect", "code": 1000})
+        await asyncio.wait_for(task, 5)
+
+
+def token_cookie(hv) -> str:
+    return f"{auth.ACCESS_COOKIE}={hv.client.cookies.get(auth.ACCESS_COOKIE)}"
+
+
+async def test_live_news_reach_a_tv_without_login_and_stay_anonymous(people, feed):
+    hidden = await people("Tên Bị Ẩn")
+    await upload_avatar(hidden.client)
+    await profile(hidden.customer_id, show_on_records=False)
+    rid = await record(hidden.customer_id, 250, datetime.now(UTC), url=MP4)
+    # Lần đầu không cookie; lần sau kèm cookie của chính người ẩn danh
+    for cookie in ("", token_cookie(hidden)):
+        async with connect(TV_LIVE, cookie=cookie) as ws:
+            assert (await ws.next())["type"] == "websocket.accept"
+            for event in live.EVENTS:
+                await feed.put(json.dumps({"event": event, "record_id": rid}))
+                got = json.loads((await ws.next())["text"])
+                assert got["event"] == event
+                card = got["record"]
+                assert (card["record_id"], card["speed_kmh"]) == (rid, 250)
+                assert card["display_name"] == "Hội viên ẩn danh"
+                assert card["is_me"] is False and card["avatar_url"] is None
+
+
+async def test_live_avatar_of_a_shown_player_has_no_customer_id(people, feed):
+    hv = await people("Hiện Tên")
+    await upload_avatar(hv.client)
+    await profile(hv.customer_id, show_on_records=True)
+    rid = await record(hv.customer_id, 250, datetime.now(UTC))
+    async with connect(TV_LIVE) as ws:
+        await ws.next()
+        await feed.put(json.dumps({"event": "record.new", "record_id": rid}))
+        card = json.loads((await ws.next())["text"])["record"]
+    assert card["display_name"] == "Hiện Tên"
+    assert card["avatar_url"].startswith(f"{TV}/{rid}/avatar?v=")
+
+
+async def test_live_refuses_a_foreign_origin(feed):
+    async with connect(TV_LIVE, origin="https://evil.example") as ws:
+        got = await ws.next()
+    assert (got["type"], got["code"]) == ("websocket.close", live.CLOSE_ORIGIN)
+
+
+async def test_live_refuses_connections_over_the_cap_and_frees_the_slot(feed, monkeypatch):
+    monkeypatch.setattr(settings, "TV_LIVE_MAX_CONNECTIONS", 1)
+    async with connect(TV_LIVE) as first:
+        assert (await first.next())["type"] == "websocket.accept"
+        async with connect(TV_LIVE) as second:
+            got = await second.next()
+        assert (got["type"], got["code"]) == ("websocket.close", tv.CLOSE_FULL)
+    async with connect(TV_LIVE) as third:
+        assert (await third.next())["type"] == "websocket.accept"
+
+
+async def test_member_socket_still_needs_a_session_and_knows_the_viewer(people, feed, monkeypatch):
+    monkeypatch.setattr(settings, "TV_LIVE_MAX_CONNECTIONS", 0)  # trần của TV không áp cho hội viên
+    hv = await people("Người Đập")
+    await profile(hv.customer_id, show_on_records=False)
+    rid = await record(hv.customer_id, 250, datetime.now(UTC))
+    async with connect(MEMBER_LIVE) as ws:
+        assert (await ws.next())["type"] == "websocket.accept"
+        assert (await ws.next())["code"] == live.CLOSE_UNAUTHORIZED
+    async with connect(MEMBER_LIVE, cookie=token_cookie(hv)) as ws:
+        await ws.next()
+        await feed.put(json.dumps({"event": "record.new", "record_id": rid}))
+        card = json.loads((await ws.next())["text"])["record"]
+    assert (card["display_name"], card["is_me"]) == ("Người Đập", True)
