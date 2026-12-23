@@ -1731,8 +1731,8 @@ Người xem luôn là khách lạ: ẩn danh như bảng trên, `is_me` luôn `
 
 | Đường | Ghi chú |
 |---|---|
-| `GET /tv/records` | `{items: RecordBreakItem[]}`: các lần phá kỷ lục **có video**, mới nhất trước, tối đa 20 (gồm mốc đầu nếu có video). `delta_kmh`, `previous_kmh`, `held_days`, `is_current` vẫn tính trên toàn chuỗi. `no-store`; 60 lượt/phút/IP → 429 `E-SEC-5` |
-| `GET /tv/records/{id}/avatar?v={etag}` | Ảnh đại diện theo **id số đo** (link ảnh của khu hội viên mang `customer_id` nên không dùng ở đây); `avatar_url` trong danh sách và trong tin trực tiếp đã kèm `ma`. Chỉ số đo **đang lên TV**: có trong danh sách trên, hoặc đo trong 24 giờ gần đây (màn chúc mừng). Số đo khác, người đang ẩn danh, chưa có ảnh, id sai → cùng một 404. `Cache-Control: private, max-age=3600`; 120 lượt/phút/IP |
+| `GET /tv/records` | `{items: RecordBreakItem[], board: RecordBreakItem[]}`. `board` (bảng trên màn chờ): 8 lần phá kỷ lục mới nhất, **có hay chưa có video**. `items`: các lần phá kỷ lục **có video**, mới nhất trước, tối đa 20 (gồm mốc đầu nếu có video). `delta_kmh`, `previous_kmh`, `held_days`, `is_current` vẫn tính trên toàn chuỗi. `no-store`; 60 lượt/phút/IP → 429 `E-SEC-5` |
+| `GET /tv/records/{id}/avatar?v={etag}` | Ảnh đại diện theo **id số đo** (link ảnh của khu hội viên mang `customer_id` nên không dùng ở đây); `avatar_url` trong danh sách và trong tin trực tiếp đã kèm `ma`. Chỉ số đo **đang lên TV**: có trong `items` hoặc `board`, hoặc đo trong 24 giờ gần đây (màn chúc mừng). Số đo khác, người đang ẩn danh, chưa có ảnh, id sai → cùng một 404. `Cache-Control: private, max-age=3600`; 120 lượt/phút/IP |
 | Websocket `/tv/records/live` | Cùng tin `record.new` / `record.video` như `/member-area/records/live`, vẫn kiểm Origin, không đọc cookie. Mỗi tiến trình API nhận tối đa `TV_LIVE_MAX_CONNECTIONS` (mặc định 20) kết nối cùng lúc, trong đó mỗi IP tối đa `TV_LIVE_MAX_PER_IP` (mặc định 5); quá trần thì từ chối bắt tay (trình duyệt thấy mã 1006). Client gửi bất cứ tin gì → đóng, mã 1008 |
 
 ### 13.9 Theo dõi sân: Admin xem mọi phòng chơi theo ngày (T-069, chưa vào `dev`)

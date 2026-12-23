@@ -10,6 +10,7 @@ import { SiteLogo } from "@/components/site-logo";
 import { cn } from "@/lib/cn";
 import { type LiveEvent, type LiveRecord, tvLive, useLiveRecords } from "@/lib/live-records";
 import { initialPlaylist, loopsForever, type Playlist, type PlaylistAction, playlistReducer } from "@/lib/tv-playlist";
+import { TvBoard } from "./tv-board";
 import { useDailyReload, useIdleCursor, useKeepAwake } from "./use-kiosk";
 
 // /tv (người dùng 23/12): màn hình tivi ở sân, chiếu nối tiếp video các lần phá kỷ lục, cột thông tin như Video & kỷ lục.
@@ -43,6 +44,7 @@ export function TvScreen(brand: Brand) {
 
 function TvPlaylist({ name, logoUrl, code, onDenied }: Brand & { code: string; onDenied: () => void }) {
   const [list, dispatch] = useReducer<Playlist<RecordBreakItem>, [PlaylistAction<RecordBreakItem>]>(playlistReducer, initialPlaylist);
+  const [board, setBoard] = useState<RecordBreakItem[]>(); // undefined: chưa tải được lần nào
   const [cheer, setCheer] = useState<LiveRecord | null>(null);
   const closeCheer = useCallback(() => setCheer(null), []);
   const seq = useRef(0);
@@ -51,7 +53,10 @@ function TvPlaylist({ name, logoUrl, code, onDenied }: Brand & { code: string; o
     const n = ++seq.current;
     const res = await getTvRecords(code);
     if (!res.ok && res.error.code === TV_BAD_CODE) onDenied(); // đổi mã lúc TV đang chạy: ngừng luôn
-    if (res.ok && n === seq.current) dispatch({ type: "loaded", items: res.data.items }); // lỗi: giữ danh sách đang có
+    if (res.ok && n === seq.current) {
+      dispatch({ type: "loaded", items: res.data.items }); // lỗi: giữ danh sách đang có
+      setBoard(res.data.board);
+    }
     return res.ok;
   }, [code, onDenied]);
 
@@ -113,7 +118,7 @@ function TvPlaylist({ name, logoUrl, code, onDenied }: Brand & { code: string; o
           </aside>
         </div>
       ) : (
-        <TvIdle name={name} logoUrl={logoUrl} />
+        <TvIdle name={name} logoUrl={logoUrl} board={board} notice={board?.length === 0 ? "Chưa có kỷ lục nào" : undefined} />
       )}
 
       {cheer ? <LiveRecordTakeover key={cheer.record_id} record={cheer} onClose={closeCheer} unattended={{ item: items?.find((i) => i.id === cheer.record_id) ?? null }} /> : null}
@@ -121,13 +126,18 @@ function TvPlaylist({ name, logoUrl, code, onDenied }: Brand & { code: string; o
   );
 }
 
-/** Màn chờ: chưa có video nào, chưa tải được, hoặc đang nghỉ vì mọi video đều lỗi. `notice`: link sai. */
-export function TvIdle({ name, logoUrl, notice }: Brand & { notice?: string }) {
+/** Màn chờ: chưa có video nào, chưa tải được, hoặc đang nghỉ vì mọi video đều lỗi.
+ * Có kỷ lục (`board`) ⇒ logo + tên sân bên trái, bảng kỷ lục bên phải (người dùng 23/12); màn dọc: trên / dưới. */
+export function TvIdle({ name, logoUrl, board = [], notice }: Brand & { board?: RecordBreakItem[]; /** Dòng dưới tên sân: link sai, chưa có kỷ lục */ notice?: string }) {
+  const split = board.length > 0;
   return (
-    <div className="absolute inset-0 flex flex-col items-center justify-center gap-[4vh] bg-[#06180f] px-8 text-center text-surface">
-      <SiteLogo url={logoUrl} className="size-[22vh] rounded-[3vh]! [&_svg]:size-3/5" />
-      <p className="text-[clamp(1.75rem,6vh,6rem)] leading-tight font-extrabold text-balance">{name}</p>
-      {notice ? <p className="text-[clamp(1rem,3vh,2.5rem)] text-balance text-surface/80">{notice}</p> : null}
+    <div className={cn("absolute inset-0 flex flex-col items-center justify-center gap-[4vh] bg-[#06180f] text-surface", split ? "px-[3vw] py-[3vh] landscape:flex-row landscape:gap-[3vw]" : "px-8")}>
+      <div className={cn("flex flex-col items-center gap-[4vh] text-center", split && "landscape:w-[30vw] landscape:shrink-0")}>
+        <SiteLogo url={logoUrl} className={cn("rounded-[3vh]! [&_svg]:size-3/5", split ? "size-[22vh] portrait:size-[12vh]" : "size-[22vh]")} />
+        <p className={cn("leading-tight font-extrabold text-balance", split ? "text-[min(5.5vh,3.4vw)] portrait:text-[4vh]" : "text-[clamp(1.75rem,6vh,6rem)]")}>{name}</p>
+        {notice ? <p className="text-[clamp(1rem,3vh,2.5rem)] text-balance text-surface/80">{notice}</p> : null}
+      </div>
+      {split ? <TvBoard items={board} /> : null}
     </div>
   );
 }

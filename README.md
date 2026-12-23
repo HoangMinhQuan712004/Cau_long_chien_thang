@@ -498,7 +498,7 @@ Lấy link ở **Quản trị → Kỷ lục → Màn hình TV** (dạng `https:
 
 - **Đổi mã** (link lọt ra ngoài): tăng `TV_LINK_VERSION` (mặc định `1`), rồi lấy link mới cho tivi. Trên server sửa ở `$DEPLOY_PATH/.env` và chạy `docker compose up -d api` (`restart` không đọc lại `.env`); máy dev sửa ở `backend/.env` và chạy lại API. Mã suy ra từ `SECRET_KEY` nên đổi `SECRET_KEY` cũng đổi mã.
 
-- **Phát gì:** các lần phá kỷ lục có video, mới nhất trước, tối đa 20; tắt tiếng, mỗi video 2 lượt rồi sang video kế. Video lỗi hoặc đứng hình 15 giây thì bỏ qua. Chưa có video nào thì hiện logo và tên sân.
+- **Phát gì:** các lần phá kỷ lục có video, mới nhất trước, tối đa 20; tắt tiếng, mỗi video 2 lượt rồi sang video kế. Video lỗi hoặc đứng hình 15 giây thì bỏ qua. Chưa có video nào (hoặc mọi video đang lỗi) thì hiện màn chờ: logo, tên sân và bảng 8 lần phá kỷ lục gần nhất.
 - **Cập nhật:** hỏi lại danh sách mỗi 30 giây, không cắt video đang chạy; video kỷ lục mới được phát kế tiếp. Mất mạng thì giữ danh sách đang có.
 - **Kỷ lục mới từ máy đo:** màn chúc mừng như khu hội viên; video của cú đó không về sau 60 giây thì tự đóng.
 - **Riêng tư:** API `/api/v1/tv/*` luôn coi người xem là khách lạ (chi tiết: `docs/booking-engine-api.md` mục 13.8). Hội viên đã bật "Hiện trên Video & kỷ lục" thì họ tên, ảnh, vợt, tỷ lệ thắng của họ ai có link cũng thấy.

@@ -34,6 +34,7 @@ from app.modules.records.schemas import (
 
 TOP = 10
 TV_LIMIT = 20
+TV_BOARD_LIMIT = 8  # bảng kỷ lục trên màn chờ, đủ một màn hình không cuộn
 TV_RECENT = timedelta(hours=24)  # cú vừa đo chưa có video: màn chúc mừng trên TV vẫn cần ảnh
 BAR_FLOOR_KMH = 200
 # T-047: chỉ số đo đã duyệt mới tính. Người dùng 25/11: chỉ số đo từ camera AI (máy đo) – số đo
@@ -331,17 +332,28 @@ async def record_breaks(
 
 
 async def tv_records(session: AsyncSession, today: date) -> TvRecordList:
-    """Màn hình TV: các lần phá kỷ lục **có video** của ``record_breaks``, người xem là khách lạ."""
-    return TvRecordList(items=await _break_items(session, None, await _tv_chain(session, today)))
+    """Màn hình TV, người xem là khách lạ: ``items`` = các lần phá kỷ lục **có video**, ``board`` =
+    các lần phá mới nhất dù có video hay chưa (bảng trên màn chờ)."""
+    playable, latest = await _tv_chains(session, today)
+    shown = {b.id: (b, held_days) for b, held_days in [*playable, *latest]}
+    rows = {i.id: i for i in await _break_items(session, None, list(shown.values()))}
+    return TvRecordList(
+        items=[rows[b.id] for b, _ in playable], board=[rows[b.id] for b, _ in latest]
+    )
 
 
-async def _tv_chain(session: AsyncSession, today: date) -> list[tuple[RecordBreak, int]]:
+Chain = list[tuple[RecordBreak, int]]
+
+
+async def _tv_chains(session: AsyncSession, today: date) -> tuple[Chain, Chain]:
+    """(dòng có video để chiếu, dòng của bảng màn chờ), cùng lấy từ một lần đọc chuỗi."""
     chain = await _held_chain(session, None, today)
-    return [(b, held_days) for b, held_days in chain if video.parse(b.video_url)][:TV_LIMIT]
+    playable = [(b, held_days) for b, held_days in chain if video.parse(b.video_url)]
+    return playable[:TV_LIMIT], chain[:TV_BOARD_LIMIT]
 
 
 async def tv_avatar_owner(session: AsyncSession, record_id: int, now: datetime) -> int | None:
-    """Người của số đo **đang lên TV** (trong danh sách, hoặc vừa đo trong ``TV_RECENT``) và đang
+    """Người của số đo **đang lên TV** (danh sách, bảng, hoặc vừa đo trong ``TV_RECENT``) và đang
     cho khách lạ thấy tên; còn lại None – dò id không lấy được ảnh của mọi hội viên."""
     r = await session.scalar(select(SpeedRecord).where(SpeedRecord.id == record_id, APPROVED))
     if r is None:
@@ -350,8 +362,8 @@ async def tv_avatar_owner(session: AsyncSession, record_id: int, now: datetime) 
     if p is None or not p.show_on_records:
         return None
     if r.measured_at < now - TV_RECENT:
-        listed = await _tv_chain(session, _local_date(now))
-        if all(b.id != record_id for b, _ in listed):
+        playable, latest = await _tv_chains(session, _local_date(now))
+        if all(b.id != record_id for b, _ in [*playable, *latest]):
             return None
     return r.customer_id
 

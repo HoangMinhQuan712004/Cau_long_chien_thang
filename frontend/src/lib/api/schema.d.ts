@@ -2441,7 +2441,8 @@ export interface paths {
         };
         /**
          * Tv Records
-         * @description Các lần phá kỷ lục **có video**, mới nhất trước, tối đa 20 (màn hình TV, không đăng nhập).
+         * @description Các lần phá kỷ lục **có video**, mới nhất trước, tối đa 20 (màn hình TV, không đăng nhập);
+         *     ``board``: 8 lần phá mới nhất, có hay chưa có video, cho màn chờ.
          *
          *     ``delta_kmh``, ``previous_kmh``, ``held_days`` tính trên toàn chuỗi như
          *     ``/member-area/record-breaks``. Người tắt "Hiện trên kỷ lục" luôn ẩn danh.
@@ -2464,8 +2465,8 @@ export interface paths {
         };
         /**
          * Tv Avatar
-         * @description Ảnh đại diện của người có số đo đang lên TV (trong danh sách, hoặc vừa đo trong 24 giờ);
-         *     số đo khác, người đang ẩn danh, chưa có ảnh -> 404. ``v`` = etag để phá cache.
+         * @description Ảnh đại diện của người có số đo đang lên TV (trong danh sách, trong bảng, hoặc vừa đo
+         *     trong 24 giờ); số đo khác, người đang ẩn danh, chưa có ảnh -> 404. ``v`` = etag để phá cache.
          */
         get: operations["tv_avatar_api_v1_tv_records__record_id__avatar_get"];
         put?: never;
@@ -9191,6 +9192,11 @@ export interface components {
              * @description Lần phá kỷ lục có video, mới nhất trước, tối đa 20; `is_me` luôn false
              */
             items: components["schemas"]["RecordBreakItem"][];
+            /**
+             * Board
+             * @description Bảng kỷ lục trên màn chờ: lần phá kỷ lục mới nhất trước, có hay chưa có video, tối đa 8
+             */
+            board: components["schemas"]["RecordBreakItem"][];
         };
         /** UncollectibleIn */
         UncollectibleIn: {
