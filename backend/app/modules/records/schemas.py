@@ -261,3 +261,7 @@ class TvRecordList(BaseModel):
     items: list[RecordBreakItem] = Field(
         description="Lần phá kỷ lục có video, mới nhất trước, tối đa 20; `is_me` luôn false"
     )
+    board: list[RecordBreakItem] = Field(
+        description="Bảng kỷ lục trên màn chờ: lần phá kỷ lục mới nhất trước, có hay chưa có "
+        "video, tối đa 8"
+    )

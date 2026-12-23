@@ -55,7 +55,7 @@ async def upload_avatar(client) -> None:
 async def test_open_without_login_and_never_cached(anon):
     r = await anon.get(LIST)
     assert r.status_code == 200, r.text
-    assert r.json() == {"items": []}
+    assert r.json() == {"items": [], "board": []}
     assert r.headers["cache-control"] == "no-store"
 
 
@@ -171,7 +171,7 @@ async def test_only_approved_device_records_reach_the_tv(anon, people, values):
     async with SessionLocal() as s:
         await s.execute(update(SpeedRecord).where(SpeedRecord.id == rid).values(**values))
         await s.commit()
-    assert (await anon.get(LIST)).json() == {"items": []}
+    assert (await anon.get(LIST)).json() == {"items": [], "board": []}
     assert (await anon.get(avatar_path(rid))).status_code == 404
 
 
@@ -203,15 +203,67 @@ async def test_avatar_only_for_records_on_the_list_or_measured_within_a_day(anon
     now = datetime.now(UTC)
     listed = await record(hv.customer_id, 200, now - timedelta(days=9), url=MP4)
     old = await record(hv.customer_id, 100, now - timedelta(days=8), url=MP4)  # không phá kỷ lục
-    no_clip = await record(hv.customer_id, 210, now - timedelta(hours=25))  # chưa có video
+    no_clip = await record(hv.customer_id, 210, now - timedelta(hours=25))  # chỉ có trong bảng
     fresh = await record(hv.customer_id, 90, now - timedelta(hours=23))  # màn chúc mừng
     assert (await anon.get(avatar_path(listed))).status_code == 200
     assert (await anon.get(avatar_path(fresh))).status_code == 200
+    assert (await anon.get(avatar_path(no_clip))).status_code == 200
     missing = await anon.get(avatar_path(fresh + 1_000_000))
-    for rid in (old, no_clip):
-        r = await anon.get(avatar_path(rid))
-        assert (r.status_code, r.content) == (404, missing.content)
-        assert r.headers["cache-control"] == missing.headers["cache-control"]
+    r = await anon.get(avatar_path(old))
+    assert (r.status_code, r.content) == (404, missing.content)
+    assert r.headers["cache-control"] == missing.headers["cache-control"]
+
+
+# Bảng kỷ lục trên màn chờ
+
+
+async def test_board_lists_the_latest_breaks_with_or_without_video(anon, people):
+    a = await people("Người A")
+    at = datetime.now(UTC) - timedelta(days=60)
+    ids = [
+        await record(
+            a.customer_id, 200 + i, at + timedelta(days=i), url=MP4 if i % 3 == 0 else None
+        )
+        for i in range(10)
+    ]
+    await record(a.customer_id, 150, at + timedelta(days=20), url=MP4)  # không phá kỷ lục
+    body = (await anon.get(LIST)).json()
+    assert [i["id"] for i in body["board"]] == ids[:1:-1]  # 8 lần mới nhất
+    assert [i["id"] for i in body["items"]] == [ids[9], ids[6], ids[3], ids[0]]
+    assert [i["is_current"] for i in body["board"]] == [True] + [False] * 7
+    assert body["board"][1]["video"] is None and body["board"][1]["delta_kmh"] == 1
+    # Cùng một lần phá thì hai danh sách trả cùng một dòng
+    assert body["board"][0] == body["items"][0]
+
+
+async def test_board_hides_the_same_people_as_the_list(people):
+    hidden, shown = await people("Tên Bị Ẩn"), await people("Hiện Tên")
+    await upload_avatar(hidden.client)
+    await profile(hidden.customer_id, show_on_records=False, nickname="Bí Mật", racket="Lining")
+    await profile(shown.customer_id, show_on_records=True)
+    at = datetime.now(UTC) - timedelta(days=5)
+    await record(shown.customer_id, 200, at)
+    rid = await record(hidden.customer_id, 250, at + timedelta(days=1))
+    r = await hidden.client.get(LIST)
+    top, second = r.json()["board"]
+    assert (top["display_name"], top["is_me"]) == ("Hội viên ẩn danh", False)
+    for key in ("nickname", "tier", "avatar_url", "racket", "play_stats"):
+        assert top[key] is None, key
+    assert "Tên Bị Ẩn" not in r.text and "Bí Mật" not in r.text and "Lining" not in r.text
+    assert second["display_name"] == "Hiện Tên"
+    assert (await hidden.client.get(avatar_path(rid))).status_code == 404
+
+
+async def test_board_avatars_stop_at_the_eighth_row(anon, people):
+    hv = await people("Có Ảnh")
+    await upload_avatar(hv.client)
+    await profile(hv.customer_id, show_on_records=True)
+    at = datetime.now(UTC) - timedelta(days=60)
+    ids = [await record(hv.customer_id, 200 + i, at + timedelta(days=i)) for i in range(9)]
+    board = (await anon.get(LIST)).json()["board"]
+    assert [i["id"] for i in board] == ids[:0:-1]
+    assert (await anon.get(board[-1]["avatar_url"])).status_code == 200
+    assert (await anon.get(avatar_path(ids[0]))).status_code == 404
 
 
 async def test_avatar_of_a_break_pushed_off_the_list_is_gone(anon, people):

@@ -32,7 +32,7 @@ from app.modules.records.schemas import TvRecordList
 
 # Mỗi TV hỏi 2 lần / phút + mỗi tin trực tiếp một lần; mọi TV ở sân ra chung một IP
 LIST_PER_MINUTE = 60
-# Một TV tải tới 20 ảnh một lần rồi giữ 1 giờ
+# Một TV tải tới 28 ảnh một lần (20 video + 8 dòng bảng) rồi giữ 1 giờ
 AVATAR_PER_MINUTE = 120
 AVATAR_CACHE = "private, max-age=3600"
 GUESS_LIMIT = 20  # số lần sai mã của một IP trong GUESS_WINDOW_S
@@ -79,7 +79,8 @@ def guarded(scope: str, limit: int) -> list:
     dependencies=[Depends(no_store), *guarded("tv.records", LIST_PER_MINUTE)],
 )
 async def tv_records(session: SessionDep):
-    """Các lần phá kỷ lục **có video**, mới nhất trước, tối đa 20 (màn hình TV, không đăng nhập).
+    """Các lần phá kỷ lục **có video**, mới nhất trước, tối đa 20 (màn hình TV, không đăng nhập);
+    ``board``: 8 lần phá mới nhất, có hay chưa có video, cho màn chờ.
 
     ``delta_kmh``, ``previous_kmh``, ``held_days`` tính trên toàn chuỗi như
     ``/member-area/record-breaks``. Người tắt "Hiện trên kỷ lục" luôn ẩn danh.
@@ -100,8 +101,8 @@ async def tv_avatar(
     if_none_match: Annotated[str | None, Header()] = None,
     v: str | None = None,
 ):
-    """Ảnh đại diện của người có số đo đang lên TV (trong danh sách, hoặc vừa đo trong 24 giờ);
-    số đo khác, người đang ẩn danh, chưa có ảnh -> 404. ``v`` = etag để phá cache."""
+    """Ảnh đại diện của người có số đo đang lên TV (trong danh sách, trong bảng, hoặc vừa đo
+    trong 24 giờ); số đo khác, người đang ẩn danh, chưa có ảnh -> 404. ``v`` = etag để phá cache."""
     owner = await service.tv_avatar_owner(session, record_id, dt.datetime.now(dt.UTC))
     stored = await members.load_avatar(session, owner) if owner is not None else None
     return images.image_response(stored, if_none_match, AVATAR_CACHE)
