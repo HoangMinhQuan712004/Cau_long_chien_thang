@@ -7,6 +7,8 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import update
 
 from app.core.config import settings
 from app.core.db import SessionLocal
@@ -15,6 +17,7 @@ from app.modules.auth import api as auth
 from app.modules.play_rooms import api as rooms
 from app.modules.records import live, tv
 from app.modules.records import service as records_service
+from app.modules.records.models import SpeedRecord
 from tests import test_play_rooms as base
 from tests import test_record_breaks as breaks
 from tests.conftest import API, ORIGIN
@@ -28,6 +31,14 @@ TV = f"{API}/tv/records"
 TV_LIVE = f"{TV}/live"
 MEMBER_LIVE = f"{API}/member-area/records/live"
 MP4 = breaks.MP4
+
+
+def from_ip(ip: str) -> AsyncClient:
+    return AsyncClient(transport=ASGITransport(app=app, client=(ip, 1)), base_url=ORIGIN)
+
+
+def avatar_path(record_id: int) -> str:
+    return f"{TV}/{record_id}/avatar"
 
 
 async def upload_avatar(client) -> None:
@@ -135,6 +146,30 @@ async def test_rate_limit_is_per_ip(anon):
         assert (await anon.get(TV)).status_code == 200
     r = await anon.get(TV)
     assert r.status_code == 429 and r.json()["detail"]["code"] == "E-SEC-5"
+    async with from_ip("203.0.113.9") as other:
+        assert (await other.get(TV)).status_code == 200
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"status": "pending"},
+        {"status": "rejected", "reject_reason": "Sai"},
+        {"source": "admin"},
+        {"source": "member"},
+    ],
+)
+async def test_only_approved_device_records_reach_the_tv(anon, people, values):
+    hv = await people("Có Ảnh")
+    await upload_avatar(hv.client)
+    await profile(hv.customer_id, show_on_records=True)
+    rid = await record(hv.customer_id, 250, datetime.now(UTC), url=MP4)
+    assert (await anon.get(avatar_path(rid))).status_code == 200
+    async with SessionLocal() as s:
+        await s.execute(update(SpeedRecord).where(SpeedRecord.id == rid).values(**values))
+        await s.commit()
+    assert (await anon.get(TV)).json() == {"items": []}
+    assert (await anon.get(avatar_path(rid))).status_code == 404
 
 
 # ------------------------------------------------------------------ GET /tv/records/{id}/avatar
@@ -148,12 +183,54 @@ async def test_avatar_is_served_only_while_the_player_shows_their_name(anon, peo
     url = (await anon.get(TV)).json()["items"][0]["avatar_url"]
     r = await anon.get(url)
     assert r.status_code == 200 and r.headers["content-type"] == "image/webp"
+    # Người vừa tắt hiện tên: bộ đệm chung không được giữ, máy đã xem chỉ giữ tới 1 giờ
+    assert r.headers["cache-control"] == "private, max-age=3600"
 
     await profile(hv.customer_id, show_on_records=False)
     assert (await anon.get(url)).status_code == 404
     assert (await hv.client.get(url)).status_code == 404  # cookie của chính mình cũng không
     assert (await anon.get(f"{TV}/{rid + 1_000_000}/avatar")).status_code == 404
     assert (await anon.get(f"{TV}/0/avatar")).status_code == 404
+
+
+async def test_avatar_only_for_records_on_the_list_or_measured_within_a_day(anon, people):
+    hv = await people("Có Ảnh")
+    await upload_avatar(hv.client)
+    await profile(hv.customer_id, show_on_records=True)
+    now = datetime.now(UTC)
+    listed = await record(hv.customer_id, 200, now - timedelta(days=9), url=MP4)
+    old = await record(hv.customer_id, 100, now - timedelta(days=8), url=MP4)  # không phá kỷ lục
+    no_clip = await record(hv.customer_id, 210, now - timedelta(hours=25))  # chưa có video
+    fresh = await record(hv.customer_id, 90, now - timedelta(hours=23))  # màn chúc mừng
+    assert (await anon.get(avatar_path(listed))).status_code == 200
+    assert (await anon.get(avatar_path(fresh))).status_code == 200
+    missing = await anon.get(avatar_path(fresh + 1_000_000))
+    for rid in (old, no_clip):
+        r = await anon.get(avatar_path(rid))
+        assert (r.status_code, r.content) == (404, missing.content)
+        assert r.headers["cache-control"] == missing.headers["cache-control"]
+
+
+async def test_avatar_of_a_break_pushed_off_the_list_is_gone(anon, people):
+    hv = await people("Có Ảnh")
+    await upload_avatar(hv.client)
+    await profile(hv.customer_id, show_on_records=True)
+    at = datetime.now(UTC) - timedelta(days=60)
+    first, second, *_ = [
+        await record(hv.customer_id, 200 + i, at + timedelta(days=i), url=MP4) for i in range(21)
+    ]
+    assert (await anon.get(avatar_path(first))).status_code == 404
+    assert (await anon.get(avatar_path(second))).status_code == 200
+
+
+async def test_avatar_has_its_own_rate_limit_wide_enough_for_a_full_list(anon):
+    assert tv.AVATAR_PER_MINUTE >= 20
+    for _ in range(tv.AVATAR_PER_MINUTE):
+        assert (await anon.get(avatar_path(1))).status_code == 404
+    assert (await anon.get(avatar_path(1))).status_code == 429
+    assert (await anon.get(TV)).status_code == 200  # không ăn vào lượt của danh sách
+    async with from_ip("203.0.113.9") as other:
+        assert (await other.get(avatar_path(1))).status_code == 404
 
 
 # ------------------------------------------------------------------ websocket
@@ -201,13 +278,21 @@ class Socket:
 
 
 @asynccontextmanager
-async def connect(path: str, origin: str = ORIGIN, cookie: str = ""):
+async def connect(
+    path: str,
+    origin: str = ORIGIN,
+    cookie: str = "",
+    ip: str | None = "127.0.0.1",
+    forwarded: str = "",
+):
     """Trình duyệt giả nói thẳng ASGI: chạy cùng event loop với DB của test (``TestClient`` thì
     không). Tự đóng khi ra khỏi khối."""
     ws = Socket()
     headers = [(b"origin", origin.encode())]
     if cookie:
         headers.append((b"cookie", cookie.encode()))
+    if forwarded:
+        headers.append((b"x-forwarded-for", forwarded.encode()))
     scope = {
         "type": "websocket",
         "asgi": {"version": "3.0"},
@@ -217,7 +302,7 @@ async def connect(path: str, origin: str = ORIGIN, cookie: str = ""):
         "root_path": "",
         "query_string": b"",
         "headers": headers,
-        "client": ("127.0.0.1", 1),
+        "client": (ip, 1) if ip else None,
         "server": ("testserver", 80),
         "subprotocols": [],
         "extensions": {},
@@ -282,6 +367,43 @@ async def test_live_refuses_connections_over_the_cap_and_frees_the_slot(feed, mo
         assert (got["type"], got["code"]) == ("websocket.close", tv.CLOSE_FULL)
     async with connect(TV_LIVE) as third:
         assert (await third.next())["type"] == "websocket.accept"
+
+
+async def test_live_cap_per_ip_leaves_room_for_others_and_is_cleaned_up(feed, monkeypatch):
+    monkeypatch.setattr(settings, "TV_LIVE_MAX_PER_IP", 1)
+    async with connect(TV_LIVE, ip="203.0.113.9") as first:
+        assert (await first.next())["type"] == "websocket.accept"
+        async with connect(TV_LIVE, ip="203.0.113.9") as second:
+            got = await second.next()
+        assert (got["type"], got["code"]) == ("websocket.close", tv.CLOSE_FULL)
+        async with connect(TV_LIVE, ip="203.0.113.10") as other:
+            assert (await other.next())["type"] == "websocket.accept"
+        # Không biết IP: chỉ tính trần chung
+        async with connect(TV_LIVE, ip=None) as a, connect(TV_LIVE, ip=None) as b:
+            assert (await a.next())["type"] == (await b.next())["type"] == "websocket.accept"
+    assert not tv._open_by_ip
+    async with connect(TV_LIVE, ip="203.0.113.9") as again:
+        assert (await again.next())["type"] == "websocket.accept"
+
+
+async def test_live_cap_counts_the_visitor_behind_the_proxy(feed, monkeypatch):
+    monkeypatch.setattr(settings, "TRUSTED_PROXY_COUNT", 1)
+    monkeypatch.setattr(settings, "TV_LIVE_MAX_PER_IP", 1)
+    async with connect(TV_LIVE, forwarded="1.1.1.1, 203.0.113.9") as first:
+        assert (await first.next())["type"] == "websocket.accept"
+        async with connect(TV_LIVE, forwarded="2.2.2.2, 203.0.113.9") as same:
+            assert (await same.next())["type"] == "websocket.close"
+        async with connect(TV_LIVE, forwarded="203.0.113.10") as other:
+            assert (await other.next())["type"] == "websocket.accept"
+
+
+@pytest.mark.parametrize("frame", [{"text": "hi"}, {"bytes": b"\x00"}])
+async def test_live_hangs_up_on_a_client_that_talks(feed, frame):
+    async with connect(TV_LIVE) as ws:
+        await ws.next()
+        await ws.inbox.put({"type": "websocket.receive", **frame})
+        got = await ws.next()
+        assert (got["type"], got["code"]) == ("websocket.close", tv.CLOSE_TALKING)
 
 
 async def test_member_socket_still_needs_a_session_and_knows_the_viewer(people, feed, monkeypatch):

@@ -15,6 +15,7 @@ import asyncio
 import json
 import logging
 import time
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 import redis.asyncio as aioredis
@@ -86,14 +87,17 @@ async def records_live(ws: WebSocket) -> None:
     await relay(ws, viewer)
 
 
-async def relay(ws: WebSocket, viewer: int | None) -> None:
+async def relay(
+    ws: WebSocket, viewer: int | None, drain: Callable[[WebSocket], Awaitable[None]] | None = None
+) -> None:
     """Chuyển tin từ Redis xuống một kết nối đã accept cho tới khi nó đóng. ``viewer`` None =
-    khách lạ (màn hình TV)."""
+    khách lạ (màn hình TV). ``drain`` xử lý phía trình duyệt gửi lên, xong thì ngừng chuyển tin
+    (mặc định: bỏ qua mọi tin, chờ đóng)."""
     client = aioredis.from_url(settings.REDIS_URL)
     pubsub = client.pubsub()
     try:
         await pubsub.subscribe(CHANNEL)
-        receiver = asyncio.create_task(_drain(ws))
+        receiver = asyncio.create_task((drain or _drain)(ws))
         quiet_since = time.monotonic()
         try:
             while not receiver.done():

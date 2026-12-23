@@ -2464,8 +2464,8 @@ export interface paths {
         };
         /**
          * Tv Avatar
-         * @description Ảnh đại diện của người có số đo này; người đang ẩn danh / chưa có ảnh -> 404. ``v`` = etag
-         *     để phá cache.
+         * @description Ảnh đại diện của người có số đo đang lên TV (trong danh sách, hoặc vừa đo trong 24 giờ);
+         *     số đo khác, người đang ẩn danh, chưa có ảnh -> 404. ``v`` = etag để phá cache.
          */
         get: operations["tv_avatar_api_v1_tv_records__record_id__avatar_get"];
         put?: never;

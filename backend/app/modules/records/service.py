@@ -34,6 +34,7 @@ from app.modules.records.schemas import (
 
 TOP = 10
 TV_LIMIT = 20
+TV_RECENT = timedelta(hours=24)  # cú vừa đo chưa có video: màn chúc mừng trên TV vẫn cần ảnh
 BAR_FLOOR_KMH = 200
 # T-047: chỉ số đo đã duyệt mới tính. Người dùng 25/11: chỉ số đo từ camera AI (máy đo) – số đo
 # Admin nhập / hội viên gửi (link YouTube) cũ vẫn giữ trong DB nhưng không tính hạng, kỷ lục, video
@@ -330,18 +331,28 @@ async def record_breaks(
 
 async def tv_records(session: AsyncSession, today: date) -> TvRecordList:
     """Màn hình TV: các lần phá kỷ lục **có video** của ``record_breaks``, người xem là khách lạ."""
+    return TvRecordList(items=await _break_items(session, None, await _tv_chain(session, today)))
+
+
+async def _tv_chain(session: AsyncSession, today: date) -> list[tuple[RecordBreak, int]]:
     chain = await _held_chain(session, None, today)
-    playable = [(b, held_days) for b, held_days in chain if video.parse(b.video_url)]
-    return TvRecordList(items=await _break_items(session, None, playable[:TV_LIMIT]))
+    return [(b, held_days) for b, held_days in chain if video.parse(b.video_url)][:TV_LIMIT]
 
 
-async def tv_avatar_owner(session: AsyncSession, record_id: int) -> int | None:
-    """Người của số đo, chỉ khi khách lạ đang được thấy tên họ (cùng điều kiện ``live_card``)."""
+async def tv_avatar_owner(session: AsyncSession, record_id: int, now: datetime) -> int | None:
+    """Người của số đo **đang lên TV** (trong danh sách, hoặc vừa đo trong ``TV_RECENT``) và đang
+    cho khách lạ thấy tên; còn lại None – dò id không lấy được ảnh của mọi hội viên."""
     r = await session.scalar(select(SpeedRecord).where(SpeedRecord.id == record_id, APPROVED))
     if r is None:
         return None
     p = (await eligible(session, {r.customer_id})).get(r.customer_id)
-    return r.customer_id if p is not None and p.show_on_records else None
+    if p is None or not p.show_on_records:
+        return None
+    if r.measured_at < now - TV_RECENT:
+        listed = await _tv_chain(session, _local_date(now))
+        if all(b.id != record_id for b, _ in listed):
+            return None
+    return r.customer_id
 
 
 async def _held_chain(
