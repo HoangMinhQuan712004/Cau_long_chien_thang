@@ -235,7 +235,8 @@ export function RecordPanel({
   label?: string;
   /** false: ẩn dòng "+n km/h · phá kỷ lục …" (cú đập không phải lần phá kỷ lục chung) */
   showDelta?: boolean;
-  hint?: string;
+  /** null: không có dòng nhắc phím (màn hình TV) */
+  hint?: string | null;
 }) {
   const label = labelText ?? labelOf(item);
   const stats = item.play_stats;
@@ -330,7 +331,7 @@ export function RecordPanel({
             </div>
           </div>
         </div>
-        <p className="text-center text-sm text-muted max-sm:portrait:hidden [@media(max-height:31.25rem)_and_(orientation:landscape)]:hidden">{hint}</p>
+        {hint ? <p className="text-center text-sm text-muted max-sm:portrait:hidden [@media(max-height:31.25rem)_and_(orientation:landscape)]:hidden">{hint}</p> : null}
       </div>
     </section>
   );

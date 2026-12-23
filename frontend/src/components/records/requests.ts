@@ -38,6 +38,12 @@ export type MemberRecordVideo = components["schemas"]["RecordVideoCard"];
 export type RecordBreakItem = components["schemas"]["RecordBreakItem"];
 export type RecordBreakList = components["schemas"]["RecordBreakList"];
 export const getRecordBreaks = (period: VideoPeriod) => read<RecordBreakList>(() => looseApi.GET(`${P}/member-area/record-breaks`, { params: { query: { period } } }));
+/** Màn hình TV (/tv): lần phá kỷ lục có video, công khai. Không gửi cookie: TV luôn là khách lạ. */
+export const getTvRecords = () =>
+  read<components["schemas"]["TvRecordList"]>(async () => {
+    const response = await fetch(`${P}/tv/records`, { cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(15_000) });
+    return { response, data: response.ok ? await response.json() : undefined };
+  });
 export type VideoPeriod = "week" | "month" | "year" | "all";
 export const getMemberVideos = (period: VideoPeriod) => read<components["schemas"]["RecordVideoList"]>(() => looseApi.GET(`${P}/member-area/record-videos`, { params: { query: { period } } }));
 

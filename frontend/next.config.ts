@@ -68,6 +68,8 @@ const nextConfig: NextConfig = {
           { key: "X-Robots-Tag", value: "noindex, nofollow" },
         ],
       },
+      // Màn hình TV ở sân: công khai nhưng không để máy tìm kiếm đưa vào kết quả.
+      { source: "/tv", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
     ];
   },
   // Người dùng 04/11: bỏ trang chủ giới thiệu, /dat-san là trang chính (mang JSON-LD + mô tả của trang chủ cũ).

@@ -492,6 +492,18 @@ Phía ShuttleTrack: mỗi luồng camera đặt **Mã sân** = mã sân ở đâ
 
 Đã thử trên máy dev (23/11): ShuttleTrack thật với video mẫu qua RTSP, Mosquitto, Redis; máy đo chạy trận đơn trên `S01` khoảng 1 giây sau khi worker phát lệnh, một cú 103 km/h thành số đo Máy đo của hội viên được nêu tên, bốn mốc Redis lên 103, trận hết thì máy đo dừng sau khoảng 1 giây. Chưa thử: trên link dev / production, camera thật, nhiều sân cùng lúc. Chưa làm: màn Admin xem trạng thái máy đo (dữ liệu đã có ở `device_court`).
 
+## Màn hình TV (`/tv`)
+
+Mở `https://<domain web>/tv` bằng trình duyệt trên tivi ở sân, bật toàn màn hình (F11) rồi để đó. Không đăng nhập, không cần bấm gì.
+
+- **Phát gì:** các lần phá kỷ lục có video, mới nhất trước, tối đa 20; tắt tiếng, mỗi video 2 lượt rồi sang video kế. Video lỗi hoặc đứng hình 15 giây thì bỏ qua. Chưa có video nào thì hiện logo và tên sân.
+- **Cập nhật:** hỏi lại danh sách mỗi 30 giây, không cắt video đang chạy; video kỷ lục mới được phát kế tiếp. Mất mạng thì giữ danh sách đang có.
+- **Kỷ lục mới từ máy đo:** màn chúc mừng như khu hội viên; video của cú đó không về sau 60 giây thì tự đóng.
+- **Riêng tư:** API công khai `/api/v1/tv/*` luôn coi người xem là khách lạ (chi tiết: `docs/booking-engine-api.md` mục 13.8). Hội viên đã bật "Hiện trên Video & kỷ lục" thì tên, ảnh, vợt, tỷ lệ thắng của họ ai mở `/tv` cũng thấy.
+- **Chạy nhiều ngày:** giữ màn hình sáng nếu trình duyệt cho phép, tự tải lại lúc 04:00 giờ Việt Nam để nhận bản mới.
+- **Trình duyệt:** như các trang khác của web, cần Chrome / Edge 111 trở lên hoặc tương đương. Trình duyệt có sẵn trong tivi đời cũ thường cũ hơn; khi đó dùng đầu phát Android TV hoặc máy tính nhỏ cắm HDMI.
+- **`TV_LIVE_MAX_CONNECTIONS`** (`backend/.env`, mặc định `20`): số màn hình TV nghe tin trực tiếp cùng lúc của mỗi tiến trình API; `TV_LIVE_MAX_PER_IP` (mặc định `5`): trong đó của một IP (các TV chung mạng của sân là một IP). Quá trần thì TV vẫn chạy danh sách, chỉ không có màn chúc mừng.
+
 ## Thông báo đẩy Web Push (T-076, chưa vào `dev`)
 
 Gửi thông báo lên màn hình khóa điện thoại: hội viên (sắp tới giờ chơi, buổi bị đổi hoặc hủy, đã ghi nhận thanh toán, phòng chơi) và nhân viên theo quyền (đặt online mới, đã nhận tiền QR, tiền về cần xử lý). Chỉ tới người **đã đăng nhập và bật thông báo trên máy đó**. Chi tiết API, sự kiện, payload: `docs/booking-engine-api.md` mục 14. Quyết định: ADR-015.

@@ -19,11 +19,16 @@ export type LiveRecord = {
 export type LiveEvent = { event: "record.new" | "record.video"; record: LiveRecord };
 
 const PATH = "/api/v1/member-area/records/live";
+type Channel = { path: string; silentMs?: number };
+/** Kênh công khai cho màn hình TV (/tv). TV mở nhiều ngày: server gửi "ping" khi yên 25 s, im quá `silentMs` là đường truyền
+ * đã đứt mà trình duyệt chưa biết (mất Wi-Fi, server tắt ngang) ⇒ bỏ và nối lại. */
+export const TV_LIVE: Channel = { path: "/api/v1/tv/records/live", silentMs: 70_000 };
+const MEMBER_LIVE: Channel = { path: PATH };
 const UNAUTHORIZED = 4401; // phiên hết hạn / chưa đăng nhập: làm mới phiên rồi nối lại
 const FORBIDDEN_ORIGIN = 4403;
 
 /** Nghe tin trực tiếp khi màn đang mở; tự nối lại (chờ tăng dần tới 30 s), làm mới access token khi server đóng vì hết phiên. */
-export function useLiveRecords(onEvent: (e: LiveEvent) => void) {
+export function useLiveRecords(onEvent: (e: LiveEvent) => void, { path, silentMs }: Channel = MEMBER_LIVE) {
   const handler = useRef(onEvent);
   useEffect(() => {
     handler.current = onEvent;
@@ -32,6 +37,7 @@ export function useLiveRecords(onEvent: (e: LiveEvent) => void) {
   useEffect(() => {
     let ws: WebSocket | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let silence: ReturnType<typeof setTimeout> | undefined;
     let stopped = false;
     let delay = 1000;
     let refreshes = 0;
@@ -42,14 +48,28 @@ export function useLiveRecords(onEvent: (e: LiveEvent) => void) {
       delay = Math.min(delay * 2, 30_000);
     };
 
+    // Tính lại từ mỗi tin nhận được; hết giờ thì bỏ kết nối cũ (đường đứt: `onclose` có thể rất lâu mới tới) và nối lại
+    const watchSilence = (current: WebSocket) => {
+      if (silentMs === undefined) return;
+      clearTimeout(silence);
+      silence = setTimeout(() => {
+        current.onclose = current.onmessage = null;
+        current.close();
+        later();
+      }, silentMs);
+    };
+
     function open() {
       if (stopped) return;
-      ws = new WebSocket(`${window.location.protocol === "https:" ? "wss" : "ws"}://${window.location.host}${PATH}`);
+      ws = new WebSocket(`${window.location.protocol === "https:" ? "wss" : "ws"}://${window.location.host}${path}`);
+      const current = ws;
+      watchSilence(current);
       ws.onopen = () => {
         delay = 1000;
         refreshes = 0;
       };
       ws.onmessage = (m) => {
+        watchSilence(current);
         let msg: unknown;
         try {
           msg = JSON.parse(String(m.data));
@@ -61,6 +81,7 @@ export function useLiveRecords(onEvent: (e: LiveEvent) => void) {
       };
       ws.onclose = (e) => {
         ws = null;
+        clearTimeout(silence);
         if (stopped || e.code === FORBIDDEN_ORIGIN) return;
         if (e.code === UNAUTHORIZED) {
           if (refreshes++ >= 2) return; // làm mới không được: thôi nghe, màn vẫn dùng bình thường
@@ -77,7 +98,8 @@ export function useLiveRecords(onEvent: (e: LiveEvent) => void) {
     return () => {
       stopped = true;
       clearTimeout(timer);
+      clearTimeout(silence);
       ws?.close();
     };
-  }, []);
+  }, [path, silentMs]);
 }
