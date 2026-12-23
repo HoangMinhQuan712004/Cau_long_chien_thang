@@ -235,7 +235,7 @@ export function RecordPanel({
   label?: string;
   /** false: ẩn dòng "+n km/h · phá kỷ lục …" (cú đập không phải lần phá kỷ lục chung) */
   showDelta?: boolean;
-  /** null: không có dòng nhắc phím (màn hình TV) */
+  /** null (màn hình TV): không có dòng nhắc phím, cũng không hiện thanh cuộn khi nội dung dài hơn cột vài px */
   hint?: string | null;
 }) {
   const label = labelText ?? labelOf(item);
@@ -275,7 +275,7 @@ export function RecordPanel({
         ) : null}
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-[2vh] overflow-y-auto px-[clamp(1.25rem,1.7vw,2rem)] pt-[2.5vh] pb-[2vh] max-sm:portrait:gap-2 max-sm:portrait:px-4 max-sm:portrait:pt-2.5 max-sm:portrait:pb-3 [@media(max-height:31.25rem)_and_(orientation:landscape)]:gap-1.5 [@media(max-height:31.25rem)_and_(orientation:landscape)]:px-3 [@media(max-height:31.25rem)_and_(orientation:landscape)]:pt-2 [@media(max-height:31.25rem)_and_(orientation:landscape)]:pb-2">
+      <div className={cn("flex min-h-0 flex-1 flex-col gap-[2vh] overflow-y-auto px-[clamp(1.25rem,1.7vw,2rem)] pt-[2.5vh] pb-[2vh] max-sm:portrait:gap-2 max-sm:portrait:px-4 max-sm:portrait:pt-2.5 max-sm:portrait:pb-3 [@media(max-height:31.25rem)_and_(orientation:landscape)]:gap-1.5 [@media(max-height:31.25rem)_and_(orientation:landscape)]:px-3 [@media(max-height:31.25rem)_and_(orientation:landscape)]:pt-2 [@media(max-height:31.25rem)_and_(orientation:landscape)]:pb-2", hint === null && "scrollbar-none")}>
         {/* Ba khối chia đều khoảng trống còn lại (không dồn hết xuống đáy), dòng nhắc Esc nằm cuối */}
         <div className="flex flex-1 flex-col justify-evenly gap-[2.5vh] max-sm:portrait:flex-none max-sm:portrait:justify-start max-sm:portrait:gap-2 [@media(max-height:31.25rem)_and_(orientation:landscape)]:flex-none [@media(max-height:31.25rem)_and_(orientation:landscape)]:justify-start [@media(max-height:31.25rem)_and_(orientation:landscape)]:gap-1.5">
           <div className="flex items-center gap-5 max-sm:portrait:gap-3 [@media(max-height:31.25rem)_and_(orientation:landscape)]:gap-2.5">

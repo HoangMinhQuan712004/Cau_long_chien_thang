@@ -125,7 +125,7 @@ function TvPlaylist({ name, logoUrl, code, onDenied }: Brand & { code: string; o
 export function TvIdle({ name, logoUrl, notice }: Brand & { notice?: string }) {
   return (
     <div className="absolute inset-0 flex flex-col items-center justify-center gap-[4vh] bg-[#06180f] px-8 text-center text-surface">
-      <SiteLogo url={logoUrl} className="size-[22vh] rounded-[3vh] [&_svg]:size-3/5" />
+      <SiteLogo url={logoUrl} className="size-[22vh] rounded-[3vh]! [&_svg]:size-3/5" />
       <p className="text-[clamp(1.75rem,6vh,6rem)] leading-tight font-extrabold text-balance">{name}</p>
       {notice ? <p className="text-[clamp(1rem,3vh,2.5rem)] text-balance text-surface/80">{notice}</p> : null}
     </div>
