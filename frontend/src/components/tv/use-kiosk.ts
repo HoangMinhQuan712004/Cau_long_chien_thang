@@ -58,24 +58,32 @@ export function useIdleCursor(): boolean {
   return idle;
 }
 
-/** Tải lại trang lúc 04:00 giờ Việt Nam. Hỏi thử trang trước: mất mạng thì giữ màn đang chạy, phút sau thử lại. */
+/** Tải lại trang khi máy chủ web trả lời được; mất mạng / máy chủ đang tắt thì thôi (tải lại lúc đó là kẹt ở trang lỗi của
+ * trình duyệt). Trả true khi đã gọi tải lại. */
+export async function reloadIfUp(): Promise<boolean> {
+  if (!navigator.onLine) return false;
+  try {
+    const res = await fetch(window.location.pathname, { cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(15_000) });
+    if (!res.ok) return false;
+  } catch {
+    return false;
+  }
+  window.location.reload();
+  return true;
+}
+
+/** Tải lại trang lúc 04:00 giờ Việt Nam; chưa tải lại được thì giữ màn đang chạy, phút sau thử lại. */
 export function useDailyReload() {
   useEffect(() => {
     let at = nextReloadAt(Date.now());
     let busy = false;
     const timer = window.setInterval(() => {
-      if (busy || Date.now() < at || !navigator.onLine) return;
+      if (busy || Date.now() < at) return;
       busy = true;
-      void fetch(window.location.pathname, { cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(15_000) })
-        .then((r) => {
-          if (!r.ok) return;
-          at = nextReloadAt(Date.now());
-          window.location.reload();
-        })
-        .catch(() => undefined)
-        .finally(() => {
-          busy = false;
-        });
+      void reloadIfUp().then((done) => {
+        busy = false;
+        if (done) at = nextReloadAt(Date.now());
+      });
     }, 60_000);
     return () => window.clearInterval(timer);
   }, []);

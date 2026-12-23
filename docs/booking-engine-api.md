@@ -1723,7 +1723,7 @@ Tổng quan, Bảng xếp hạng (mục 13.6) và `GET /record-videos` vẫn tr�
 
 #### Màn hình TV `/tv` (nhánh `feat/man-hinh-tv`, chưa vào `dev`)
 
-Ba đường **không đăng nhập** cho màn hình chiếu ở sân, đều cần mã trong link: tham số `ma` (không phân biệt hoa thường). Thiếu hoặc sai → 403 `E-TV-1`, websocket bị từ chối bắt tay. Sai quá 20 lần trong 10 phút từ một IP → 429 `E-TV-1`; **mã đúng thì IP đó vẫn dùng bình thường** (TV và khách chung Wi-Fi của sân).
+Ba đường **không đăng nhập** cho màn hình chiếu ở sân, đều cần mã trong link: tham số `ma` (không phân biệt hoa thường). Thiếu hoặc sai → 403 `E-TV-1`, websocket bị từ chối bắt tay. Sai quá 20 lần trong 10 phút từ một IP → 429 `E-TV-1`; **mã đúng thì IP đó vẫn dùng bình thường** (TV và khách chung Wi-Fi của sân). Vì vậy lớp bảo vệ là **độ dài của mã** (31^8, khoảng 8,5×10^11 khả năng), không phải việc chặn theo IP: người đoán vẫn thử tiếp được, chỉ là đoán trúng trong thực tế không khả thi.
 
 Mã gồm 8 ký tự, suy ra từ `SECRET_KEY` và `TV_LINK_VERSION` (mặc định 1), không lưu DB. Tăng `TV_LINK_VERSION` rồi khởi động lại API thì link cũ hết dùng. Admin lấy link ở `GET /admin/speed-records/tv-link` → `{path: "/tv?ma=…"}` (quyền `RECORDS_VIDEO_MANAGE`, `no-store`); không API nào khác trả mã, log che tham số `ma`.
 

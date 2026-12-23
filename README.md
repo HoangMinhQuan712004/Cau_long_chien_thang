@@ -496,7 +496,7 @@ Phía ShuttleTrack: mỗi luồng camera đặt **Mã sân** = mã sân ở đâ
 
 Lấy link ở **Quản trị → Kỷ lục → Màn hình TV** (dạng `https://<domain web>/tv?ma=<mã>`), mở bằng trình duyệt trên tivi ở sân, bật toàn màn hình (F11) rồi để đó. Không đăng nhập, không cần bấm gì. Thiếu hoặc sai mã thì màn hình báo link không đúng.
 
-- **Đổi mã** (link lọt ra ngoài): tăng `TV_LINK_VERSION` trong `backend/.env` (mặc định `1`) rồi khởi động lại API, lấy link mới cho tivi. Mã suy ra từ `SECRET_KEY` nên đổi `SECRET_KEY` cũng đổi mã.
+- **Đổi mã** (link lọt ra ngoài): tăng `TV_LINK_VERSION` (mặc định `1`), rồi lấy link mới cho tivi. Trên server sửa ở `$DEPLOY_PATH/.env` và chạy `docker compose up -d api` (`restart` không đọc lại `.env`); máy dev sửa ở `backend/.env` và chạy lại API. Mã suy ra từ `SECRET_KEY` nên đổi `SECRET_KEY` cũng đổi mã.
 
 - **Phát gì:** các lần phá kỷ lục có video, mới nhất trước, tối đa 20; tắt tiếng, mỗi video 2 lượt rồi sang video kế. Video lỗi hoặc đứng hình 15 giây thì bỏ qua. Chưa có video nào thì hiện logo và tên sân.
 - **Cập nhật:** hỏi lại danh sách mỗi 30 giây, không cắt video đang chạy; video kỷ lục mới được phát kế tiếp. Mất mạng thì giữ danh sách đang có.
@@ -504,7 +504,7 @@ Lấy link ở **Quản trị → Kỷ lục → Màn hình TV** (dạng `https:
 - **Riêng tư:** API `/api/v1/tv/*` luôn coi người xem là khách lạ (chi tiết: `docs/booking-engine-api.md` mục 13.8). Hội viên đã bật "Hiện trên Video & kỷ lục" thì họ tên, ảnh, vợt, tỷ lệ thắng của họ ai có link cũng thấy.
 - **Chạy nhiều ngày:** giữ màn hình sáng nếu trình duyệt cho phép, tự tải lại lúc 04:00 giờ Việt Nam để nhận bản mới.
 - **Trình duyệt:** như các trang khác của web, cần Chrome / Edge 111 trở lên hoặc tương đương. Trình duyệt có sẵn trong tivi đời cũ thường cũ hơn; khi đó dùng đầu phát Android TV hoặc máy tính nhỏ cắm HDMI.
-- **`TV_LIVE_MAX_CONNECTIONS`** (`backend/.env`, mặc định `20`): số màn hình TV nghe tin trực tiếp cùng lúc của mỗi tiến trình API; `TV_LIVE_MAX_PER_IP` (mặc định `5`): trong đó của một IP (các TV chung mạng của sân là một IP). Quá trần thì TV vẫn chạy danh sách, chỉ không có màn chúc mừng.
+- **`TV_LIVE_MAX_CONNECTIONS`** (server: `$DEPLOY_PATH/.env`, máy dev: `backend/.env`; mặc định `20`): số màn hình TV nghe tin trực tiếp cùng lúc của mỗi tiến trình API; `TV_LIVE_MAX_PER_IP` (mặc định `5`): trong đó của một IP (các TV chung mạng của sân là một IP). Quá trần thì TV vẫn chạy danh sách, chỉ không có màn chúc mừng.
 
 ## Thông báo đẩy Web Push (T-076, chưa vào `dev`)
 

@@ -15,6 +15,7 @@ const YT_SILENT_MS = 90_000;
 const YT_MAX_MS = 5 * 60_000;
 const YT_ORIGIN = "https://www.youtube-nocookie.com";
 const YT_ENDED = 0;
+const YT_PLAYING = 1;
 
 type Props = { video: RecordVideo; title: string; plays: number; paused?: boolean; onDone: () => void; onFail: () => void };
 type Inner = Omit<Props, "video">;
@@ -117,6 +118,8 @@ function YoutubeLoop({ id, title, paused = false, ...rest }: Inner & { id: strin
     const onState = (next: number) => {
       if (next === state) return;
       state = next;
+      // Lệnh dừng gửi lúc iframe chưa nạp xong bị mất, rồi autoplay tự chạy dưới màn chúc mừng ⇒ dừng lại khi thấy nó chạy
+      if (next === YT_PLAYING && latest.current.paused) run("pauseVideo");
       if (next !== YT_ENDED) return;
       count += 1;
       if (count >= latest.current.plays) {
