@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { isConfirmed, NewPasswordFields } from "@/components/auth/new-password-fields";
 import { isPasswordValid, type PasswordRulesTexts } from "@/components/auth/password-rules";
 import { SuccessCheck } from "@/components/auth/success-check";
@@ -33,8 +33,9 @@ export function ChangePasswordForm({
   const [confirm, setConfirm] = useState("");
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Lỗi 422 (trùng SĐT, sai quy tắc) hiện ngay dưới ô mật khẩu mới
+  // Lỗi 422 (trùng SĐT, trùng mật khẩu cũ, sai quy tắc) hiện ngay dưới ô mật khẩu mới
   const [passwordError, setPasswordError] = useState<string | null>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
   const [isDone, setIsDone] = useState(false);
   const canSubmit = isPasswordValid(password) && isConfirmed(password, confirm) && !isPending;
 
@@ -58,7 +59,11 @@ export function ChangePasswordForm({
       const sdt = phone ? `sdt=${encodeURIComponent(phone)}&` : "";
       return window.location.replace(`/quen-mat-khau?${sdt}kenh=phone`);
     }
-    if (result.status === 422 && result.message) return setPasswordError(result.message);
+    if (result.status === 422 && result.message) {
+      setPasswordError(result.message);
+      passwordRef.current?.focus();
+      return;
+    }
     setError(result.status ? (result.message ?? t.errors.unavailable) : t.errors.network);
   }
 
@@ -77,6 +82,7 @@ export function ChangePasswordForm({
         onConfirm={setConfirm}
         isPending={isPending}
         passwordError={passwordError}
+        passwordRef={passwordRef}
         t={t}
         rules={rules}
       />

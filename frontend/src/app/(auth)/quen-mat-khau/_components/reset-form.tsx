@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { isConfirmed, NewPasswordFields } from "@/components/auth/new-password-fields";
 import { isPasswordValid, type PasswordRulesTexts } from "@/components/auth/password-rules";
 import { SuccessCheck } from "@/components/auth/success-check";
@@ -32,9 +32,13 @@ export function ResetForm({ t, rules }: { t: Dictionary["forgot"]; rules: Passwo
   const [confirm, setConfirm] = useState("");
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Lỗi 422 (trùng SĐT, trùng mật khẩu cũ, sai quy tắc) hiện ngay dưới ô mật khẩu mới; phiên đặt lại vẫn còn
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
   useResetOnHide(() => {
     setIsPending(false);
     setError(null);
+    setPasswordError(null);
     setPassword("");
     setConfirm("");
   });
@@ -50,6 +54,7 @@ export function ResetForm({ t, rules }: { t: Dictionary["forgot"]; rules: Passwo
     if (password !== confirm) return setError(t.errors.passwordMismatch);
     setIsPending(true);
     setError(null);
+    setPasswordError(null);
     const result = await confirmReset(token, password);
     if (result.ok) {
       // Điều hướng cứng: không mang form đăng nhập cũ (Next giữ ẩn) quay lại
@@ -70,10 +75,13 @@ export function ResetForm({ t, rules }: { t: Dictionary["forgot"]; rules: Passwo
       saveResetValue(RESET_TOKEN_KEY, null);
       setIsExpired(true);
     }
-    // 422 ở màn này là mật khẩu sai luật ⇒ câu của backend
-    setError(
-      result.code === "invalid" ? (result.message ?? t.errors.passwordInvalid) : otpErrorText(t.errors, result),
-    );
+    // 422 ở màn này là mật khẩu không dùng được ⇒ câu của backend
+    if (result.code === "invalid") {
+      setPasswordError(result.message ?? t.errors.passwordInvalid);
+      passwordRef.current?.focus();
+      return;
+    }
+    setError(otpErrorText(t.errors, result));
   }
 
   // Trước `isMissing`: token vừa bị xóa khi thành công
@@ -94,10 +102,15 @@ export function ResetForm({ t, rules }: { t: Dictionary["forgot"]; rules: Passwo
       <NewPasswordFields
         password={password}
         confirm={confirm}
-        onPassword={setPassword}
+        onPassword={(value) => {
+          setPassword(value);
+          setPasswordError(null);
+        }}
         onConfirm={setConfirm}
         isPending={isPending}
         disabled={token === undefined}
+        passwordError={passwordError}
+        passwordRef={passwordRef}
         t={{ ...t.reset, passwordMismatch: t.errors.passwordMismatch }}
         rules={rules}
       />

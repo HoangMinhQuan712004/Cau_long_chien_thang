@@ -47,8 +47,9 @@ async def change_password(
     """Đổi mật khẩu; đang bắt đổi lần đầu thì không cần ``current_password``.
 
     Xong: bỏ cờ, JWT cũ hết hiệu lực, cấp cookie mới ngay. Lỗi: 400 E-AUTH-28 (mật khẩu hiện tại
-    sai) · 422 ``weak_password`` / E-AUTH-26 (trùng SĐT) · 429 E-SEC-5 (> 5 lần / 10 phút, chung
-    với ``/auth/email/request``; đổi lần đầu không tính vì không hỏi mật khẩu cũ).
+    sai) · 422 ``weak_password`` / E-AUTH-26 (trùng SĐT) / E-AUTH-40 (trùng mật khẩu cũ) · 429
+    E-SEC-5 (> 5 lần / 10 phút, chung với ``/auth/email/request``; đổi lần đầu không tính vì không
+    hỏi mật khẩu cũ).
     """
     if not user.must_change_password:
         await login.limit_password_checks(user.id)
@@ -99,7 +100,8 @@ async def admin_change_password(
 ):
     """Tự đổi mật khẩu: thu hồi mọi phiên quản trị khác (``password_changed``), giữ phiên này.
 
-    Lỗi: 400 E-AUTH-28 (mật khẩu hiện tại sai) · 422 ``weak_password`` · 429 E-SEC-5.
+    Lỗi: 400 E-AUTH-28 (mật khẩu hiện tại sai) · 422 ``weak_password`` / E-AUTH-40 (trùng mật khẩu
+    cũ) · 429 E-SEC-5.
     """
     admin_session, user = current
     await admin_account.change_password(
