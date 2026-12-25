@@ -30,6 +30,7 @@ PHONE = "0987654321"
 EMAIL = "Lan@gmail.com"
 GOOGLE_EMAIL = "lan.google@gmail.com"
 PASSWORD = "MatKhauCu1"
+NEW_PASSWORD = "MatKhauMoi9"
 ACTOR = AuditActor(type="customer", id=1, label="Lan")
 VERIFIED = datetime(2026, 12, 1, tzinfo=UTC)
 
@@ -487,7 +488,7 @@ def confirm(monkeypatch, profile):
             return SimpleNamespace(user_id=1, phone=PHONE, email=email)
 
         monkeypatch.setattr(otp, "redeem", redeem)
-        await recovery.confirm_reset(StubSession(user), "token", password_hash())
+        await recovery.confirm_reset(StubSession(user), "token", NEW_PASSWORD)
         return len(enrolled)
 
     return call

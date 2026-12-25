@@ -23,9 +23,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.audit import AuditActor, audit
 from app.core.config import settings
 from app.core.errors import AppError
-from app.core.security import in_hashing_thread, verify_password
+from app.core.security import hash_password, in_hashing_thread
 from app.modules.auth import account_email, enroll, otp, sessions
-from app.modules.auth.member_accounts import same_as_phone
+from app.modules.auth.member_accounts import reuses_password, same_as_old, same_as_phone
 from app.modules.auth.models import OtpPurpose, User
 from app.modules.auth.schemas import ResetChannel
 
@@ -106,8 +106,12 @@ def token_invalid() -> AppError:
     return AppError("E-AUTH-16", "Phiên đặt lại mật khẩu đã hết hạn. Vui lòng làm lại từ đầu.", 400)
 
 
-async def confirm_reset(session: AsyncSession, reset_token: str, hashed_password: str) -> None:
-    """Đổi mật khẩu, ``token_version += 1``, thu hồi mọi phiên quản trị, gỡ khóa."""
+async def confirm_reset(session: AsyncSession, reset_token: str, new_password: str) -> None:
+    """Đổi mật khẩu, ``token_version += 1``, thu hồi mọi phiên quản trị, gỡ khóa.
+
+    Mật khẩu mới trùng SĐT / trùng mật khẩu cũ -> rollback: token còn dùng được để nhập lại.
+    """
+    hashed = await in_hashing_thread(hash_password, new_password)  # băm trước khi khóa
     row = await otp.redeem(session, OtpPurpose.PASSWORD_RESET, reset_token, consume=True)
     if row is None or row.user_id is None:
         await session.rollback()
@@ -123,10 +127,13 @@ async def confirm_reset(session: AsyncSession, reset_token: str, hashed_password
     if row.email is not None and row.email != await account_email.recovery_email(session, user):
         await session.rollback()  # email nhận mã đã bị đổi / gỡ sau khi gửi
         raise token_invalid()
-    if user.phone and await in_hashing_thread(verify_password, user.phone, hashed_password):
+    if new_password == user.phone:
         await session.rollback()
         raise same_as_phone()  # "mật khẩu = SĐT" chỉ cho lúc sân tạo tài khoản hội viên
-    revoked = await sessions.replace_password(session, user, hashed_password)
+    if await reuses_password(user, new_password):
+        await session.rollback()
+        raise same_as_old()
+    revoked = await sessions.replace_password(session, user, hashed)
     user.must_change_password = False  # vừa tự đặt mật khẩu mới -> không bắt đổi nữa (T-015)
     by_phone = row.email is None
     if by_phone and user.phone == row.phone and user.phone_verified_at is None:

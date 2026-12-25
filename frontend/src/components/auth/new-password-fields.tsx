@@ -20,8 +20,10 @@ type Props = {
   onConfirm: (value: string) => void;
   isPending: boolean;
   disabled?: boolean;
-  /** Lỗi riêng của ô mật khẩu mới (vd trùng SĐT), hiện dưới danh sách quy tắc. */
+  /** Lỗi riêng của ô mật khẩu mới (vd trùng SĐT, trùng mật khẩu cũ), hiện dưới danh sách quy tắc. */
   passwordError?: string | null;
+  /** Để màn gọi đưa con trỏ về ô mật khẩu mới khi ô này có lỗi. */
+  passwordRef?: React.Ref<HTMLInputElement>;
   t: NewPasswordTexts;
   rules: PasswordRulesTexts;
 };
@@ -30,7 +32,7 @@ type Props = {
 export const isConfirmed = (password: string, confirm: string) => confirm !== "" && confirm === password;
 
 /** Mật khẩu mới (kèm tick quy tắc) + nhập lại (báo khớp / chưa khớp): dùng ở Quên mật khẩu và Đổi mật khẩu lần đầu. */
-export function NewPasswordFields({ password, confirm, onPassword, onConfirm, isPending, disabled, passwordError, t, rules }: Props) {
+export function NewPasswordFields({ password, confirm, onPassword, onConfirm, isPending, disabled, passwordError, passwordRef, t, rules }: Props) {
   const isMatch = isConfirmed(password, confirm);
   const isMismatch = confirm !== "" && !isMatch;
   const fieldProps = {
@@ -48,6 +50,7 @@ export function NewPasswordFields({ password, confirm, onPassword, onConfirm, is
       <Field label={t.passwordLabel} htmlFor="new-password" required>
         <PasswordInput
           id="new-password"
+          ref={passwordRef}
           value={password}
           onChange={(e) => onPassword(e.target.value)}
           aria-invalid={passwordError ? true : undefined}

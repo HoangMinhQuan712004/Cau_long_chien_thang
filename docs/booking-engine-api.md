@@ -1004,7 +1004,7 @@ Lỗi dạng `{detail:{code,message,…}}`. Mọi POST cần `Origin` hợp lệ
 | GET | `/auth/password-reset/channels` | công khai | `{email: bool, phone: bool}`: web đang gửi được mã qua đâu (cả web, không theo SĐT). Giao diện hiện bước chọn khi có cả hai |
 | POST | `/auth/password-reset/request` `{phone, channel?}` → 202 | công khai | `channel`: `email` \| `phone`, chỉ gửi đúng đường đó. Không gửi `channel` = email trước, không có thì SĐT. `{resend_after}`; chế độ thử thêm `test_otp` (mục 11.5). Đường đang không gửi được → 503 `E-AUTH-23`, giống nhau cho mọi số |
 | POST | `/auth/password-reset/verify` `{phone, otp}` | công khai | `otp` đúng 6 chữ số → `{reset_token}` (hạn 10 phút) |
-| POST | `/auth/password-reset/confirm` `{reset_token, password}` → 204 | công khai | Đổi mật khẩu, thu hồi mọi phiên Admin/nhân viên, xóa khóa. Mã gửi tới SĐT thì SĐT coi là đã xác minh; **mã gửi qua email thì không** (mục 11.4). `reset_token` dùng một lần |
+| POST | `/auth/password-reset/confirm` `{reset_token, password}` → 204 | công khai | Đổi mật khẩu, thu hồi mọi phiên Admin/nhân viên, xóa khóa. Mã gửi tới SĐT thì SĐT coi là đã xác minh; **mã gửi qua email thì không** (mục 11.4). `reset_token` dùng một lần; mật khẩu bị từ chối (422, vd `E-AUTH-26`, `E-AUTH-40`) thì chưa tính là đã dùng |
 | POST | `/auth/phone/request` `{phone}` → 202 · `/auth/phone/verify` `{phone, otp}` | khách đã đăng nhập | Gắn và xác minh SĐT. Mã gắn với tài khoản yêu cầu: khách B không dùng được mã gửi cho khách A. Verify → `{merged, password_cleared, account}` và đặt lại cookie JWT (gộp: JWT của chủ SĐT). Không có kênh OTP → 503 `E-AUTH-24`. **(T-021)** Verify thêm `became_member` và `member_code` (SĐT đã xác minh là hội viên, mục 12.11); hội viên Ngừng → 403 `E-AUTH-31` |
 | POST | `/auth/email/request` `{current_password, email}` → 202 | hội viên đã đăng nhập | Gửi mã tới email **đang lưu** trong hồ sơ. `email` = địa chỉ đang hiện trên màn hình, khác địa chỉ đang lưu → 409 `E-AUTH-39`, không gửi. Trả `{resend_after, test_otp?}`. Lỗi: `E-AUTH-28`, `E-HV-8`, `E-AUTH-35…39`, `E-SEC-5`, `E-AUTH-13` |
 | POST | `/auth/email/verify` `{otp}` → 204 | hội viên đã đăng nhập | Email hồ sơ thành đã xác minh. Mã gắn với tài khoản và địa chỉ lúc gửi: email đã đổi → `E-AUTH-15` |
@@ -1075,7 +1075,7 @@ Chỉ cho máy dev và link dev, khi chưa có Zalo.
 
 | `OTP_TEST_MODE` | Mã OTP của **khách** (`booking_phone`, `phone_verify`, `password_reset`, và `register` từ T-021) | Mã `password_reset` của **Admin/nhân viên** |
 |---|---|---|
-| `true` | Có trong response (`test_otp`); giao diện hiện hộp vàng "Mã thử (chỉ link dev): 123456". SĐT không có tài khoản: `test_otp: null` | **Không** có trong response; chỉ ghi log server mức cảnh báo (SĐT đã che; xem bằng `docker logs`), để người lạ trên link dev công khai không chiếm được Admin |
+| `true` | Có trong response (`test_otp`); giao diện hiện hộp vàng "Mã thử (chỉ link dev): 123456". SĐT không có tài khoản: `test_otp: null` | Có trong response và trên màn hình như khách (quyết định 02/12, vì chưa có Zalo); còn ghi log server mức cảnh báo (SĐT đã che; xem bằng `docker logs`) |
 | `false` (mặc định) | Không bao giờ có trong response hay log | Như khách |
 
 `OTP_TEST_MODE=true` cùng `ENV=production` → API **không khởi động**.
@@ -1106,6 +1106,7 @@ Chỉ cho máy dev và link dev, khi chưa có Zalo.
 | E-AUTH-37 | 409 | "Email này đã được xác minh." |
 | E-AUTH-38 | 503 | "Chưa gửi được mã qua email. Vui lòng thử lại sau hoặc liên hệ sân." Chưa có kênh email, hoặc hết trần thư trong ngày |
 | E-AUTH-39 | 409 | "Email trong hồ sơ vừa được đổi ở nơi khác. Vui lòng xem lại email rồi xác minh lại." |
+| E-AUTH-40 | 422 | "Mật khẩu mới phải khác mật khẩu cũ." Người dùng tự đặt mật khẩu: `/auth/password/change`, `/admin/account/password`, `/auth/password-reset/confirm` (ở đây `reset_token` vẫn dùng được để nhập lại). Không áp khi sân hoặc Admin đặt mật khẩu cho người khác |
 | E-STAFF-1 | 404 | "Không tìm thấy nhân viên." (id không phải nhân viên cũng báo vậy) |
 | E-STAFF-2 | 404 | "Không tìm thấy phiên đăng nhập." |
 | E-WEB-8 | 403 | "Vui lòng xác minh số điện thoại trước khi thanh toán." (mục 10.3; T-023 đổi từ "…trước khi đặt sân.") |
@@ -1234,7 +1235,7 @@ Quầy / Admin thêm hội viên thì hệ thống tạo luôn **tài khoản we
 | Hạn | `MEMBER_INITIAL_PASSWORD_DAYS` (mặc định **3 ngày**) từ lúc sân tạo tài khoản. Quá hạn mà chưa đổi → đăng nhập đúng mật khẩu vẫn **không** cấp phiên, 403 `E-AUTH-30`; phải bấm Quên mật khẩu (OTP). Đặt lại xong thì bỏ cờ |
 | Ngừng | Hội viên Ngừng → tài khoản bị khóa và JWT cũ hết hiệu lực; Hoạt động lại → mở |
 
-`POST /auth/password/change` (khách đăng nhập, cần Origin): body `{new_password, current_password?}`. Đang bị bắt đổi lần đầu thì **không cần** `current_password`. Xong: bỏ cờ, JWT cũ hết hiệu lực, cấp cookie mới. Lỗi: 400 `E-AUTH-28` (mật khẩu hiện tại sai), 422 `weak_password`, 422 `E-AUTH-26` (mật khẩu trùng SĐT; chỉ mật khẩu ban đầu mới được trùng SĐT).
+`POST /auth/password/change` (khách đăng nhập, cần Origin): body `{new_password, current_password?}`. Đang bị bắt đổi lần đầu thì **không cần** `current_password`. Xong: bỏ cờ, JWT cũ hết hiệu lực, cấp cookie mới. Lỗi: 400 `E-AUTH-28` (mật khẩu hiện tại sai), 422 `weak_password`, 422 `E-AUTH-26` (mật khẩu trùng SĐT; chỉ mật khẩu ban đầu mới được trùng SĐT), 422 `E-AUTH-40` (trùng mật khẩu cũ, kể cả khi đổi lần đầu).
 
 Khác với T-013: `E-AUTH-22` dùng chung một lỗi cho **mọi** SĐT đã có tài khoản (kể cả tài khoản hội viên sân tạo), kèm `phone` để điền link Quên mật khẩu. Khách tự đăng ký đi qua 2 bước OTP (mục 11.2 và 12.11).
 `UserOut` thêm `must_change_password`; `kind` của kết quả đăng nhập khách là `"member"` (không còn `"customer"`).
@@ -1300,6 +1301,7 @@ Lỗi chung: 401 `E-AUTH-1` · 403 `E-AUTH-25` (chưa đổi mật khẩu ban đ
 | `E-AUTH-25` | 403 | Chưa đổi mật khẩu ban đầu |
 | `E-AUTH-26` | 422 | Mật khẩu mới trùng SĐT |
 | `E-AUTH-28` | 400 | Mật khẩu hiện tại sai |
+| `E-AUTH-40` | 422 | Mật khẩu mới trùng mật khẩu cũ |
 | `E-AUTH-29` | 403 | Cần xác minh SĐT để xem thẻ hội viên |
 | `E-AUTH-30` | 403 | Mật khẩu ban đầu hết hạn (phải Quên mật khẩu) |
 | `E-HV-1` | 422 | (T-016) Họ tên, biệt danh, trình độ thiếu hoặc quá dài |

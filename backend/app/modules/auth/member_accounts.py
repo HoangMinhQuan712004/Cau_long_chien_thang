@@ -51,6 +51,17 @@ def wrong_current_password() -> AppError:
     return AppError("E-AUTH-28", "Mật khẩu hiện tại không đúng.", 400)
 
 
+def same_as_old() -> AppError:
+    return AppError("E-AUTH-40", "Mật khẩu mới phải khác mật khẩu cũ.", 422)
+
+
+async def reuses_password(user: User, new_password: str) -> bool:
+    """Người dùng tự đặt lại đúng mật khẩu đang dùng? Chưa có mật khẩu (chỉ Google) -> không."""
+    return user.hashed_password is not None and await in_hashing_thread(
+        verify_password, new_password, user.hashed_password
+    )
+
+
 def initial_password_deadline(created_at: datetime) -> datetime:
     """Hạn đổi mật khẩu ban đầu của tài khoản sân tạo lúc ``created_at``."""
     return created_at + timedelta(days=settings.MEMBER_INITIAL_PASSWORD_DAYS)
@@ -183,6 +194,8 @@ async def change_password(
         raise wrong_current_password()
     if user.phone and new_password == user.phone:
         raise same_as_phone()
+    if await reuses_password(user, new_password):
+        raise same_as_old()
     hashed = await in_hashing_thread(hash_password, new_password)
     await sessions.replace_password(session, user, hashed)
     user.must_change_password = False

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { isConfirmed, NewPasswordFields } from "@/components/auth/new-password-fields";
 import { isPasswordValid, PASSWORD_MAX, type PasswordRulesTexts } from "@/components/auth/password-rules";
 import { Alert } from "@/components/ui/alert";
@@ -24,12 +24,16 @@ export function ChangeOwnPassword({ t, rules }: { t: Dictionary["adminProfile"];
   const [error, setError] = useState<string | null>(null);
   const [currentError, setCurrentError] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
   const close = useCloseSheet();
+  // Hai ô giống nhau ⇒ báo ngay, không cần hỏi máy chủ
+  const isSame = password !== "" && password === current;
   const canSubmit = current !== "" && isPasswordValid(password) && isConfirmed(password, confirm) && !isPending;
 
   async function onSubmit(e: React.SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!canSubmit) return;
+    if (isSame) return passwordRef.current?.focus();
     setIsPending(true);
     setError(null);
     setCurrentError(null);
@@ -45,7 +49,10 @@ export function ChangeOwnPassword({ t, rules }: { t: Dictionary["adminProfile"];
       }
       // 401 hết phiên: middleware của client đã chuyển về màn đăng nhập
       if (response.status === 400 && errorDetail(err).code === WRONG_CURRENT) setCurrentError(errorMessage(err, t.currentWrong));
-      else if (response.status === 422) setPasswordError(errorMessage(err, t.unavailable));
+      else if (response.status === 422) {
+        setPasswordError(errorMessage(err, t.unavailable));
+        passwordRef.current?.focus();
+      }
       else if (response.status !== 401) setError(errorMessage(err, t.unavailable));
     } catch {
       setError(t.network);
@@ -86,7 +93,8 @@ export function ChangeOwnPassword({ t, rules }: { t: Dictionary["adminProfile"];
             }}
             onConfirm={setConfirm}
             isPending={isPending}
-            passwordError={passwordError}
+            passwordError={isSame ? t.sameAsCurrent : passwordError}
+            passwordRef={passwordRef}
             t={t}
             rules={rules}
           />
