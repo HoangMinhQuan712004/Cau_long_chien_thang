@@ -88,7 +88,34 @@ async def change_password(
         raise AppError("E-AUTH-28", "Mật khẩu hiện tại không đúng.", 400)
     if await member_accounts.reuses_password(user, new_password):
         raise member_accounts.same_as_old()
+    await _replace_own_password(session, user, hashed, session_id)
+
+
+async def set_first_password(
+    session: AsyncSession, user_id: int, session_id: int, new_password: str
+) -> None:
+    """Thay mật khẩu được giao (Admin / NV còn cờ ``must_change_password``), giữ phiên đang dùng.
+
+    Không hỏi mật khẩu hiện tại: vừa nhập lúc đăng nhập. Không còn cờ -> 403 E-AUTH-2 (đổi ở Hồ
+    sơ của tôi); trùng SĐT -> 422 E-AUTH-26; trùng mật khẩu được giao -> 422 E-AUTH-40.
+    """
+    hashed = hash_password(new_password)  # băm trước khi khóa dòng
+    user = await _lock_self(session, user_id)
+    if not user.must_change_password:
+        raise AppError("E-AUTH-2", "Không có quyền thực hiện thao tác này", 403)
+    if user.phone and new_password == user.phone:
+        raise member_accounts.same_as_phone()
+    if await member_accounts.reuses_password(user, new_password):
+        raise member_accounts.same_as_old()
+    await _replace_own_password(session, user, hashed, session_id)
+
+
+async def _replace_own_password(
+    session: AsyncSession, user: User, hashed: str, session_id: int
+) -> None:
+    """Commit: thay mật khẩu, bỏ cờ bắt đổi, đăng xuất nơi khác, ghi Lịch sử thao tác."""
     revoked = await sessions.replace_password(session, user, hashed, keep_session_id=session_id)
+    user.must_change_password = False
     audit(
         session,
         _self_actor(user),

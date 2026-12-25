@@ -48,6 +48,7 @@ async def reset_password(session: AsyncSession, user_id: int, password: str) -> 
     if user is None:
         raise ResetError("Không tìm thấy tài khoản Admin.")
     revoked = await sessions.replace_password(session, user, hash_password(password))
+    user.must_change_password = False  # người chạy lệnh tự gõ mật khẩu mới
     audit(
         session,
         CLI_ACTOR,

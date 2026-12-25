@@ -10,7 +10,7 @@ from app.core import images
 from app.core.config import settings
 from app.core.middleware import require_origin
 from app.core.params import not_found, path_id
-from app.core.permissions import OptionalPrincipal
+from app.core.permissions import load_perms
 from app.core.ratelimit import rate_limit
 from app.modules.auth import (
     admin_account,
@@ -23,9 +23,10 @@ from app.modules.auth import (
     staff,
 )
 from app.modules.auth.deps import CustomerAnyState, SessionDep
-from app.modules.auth.router import AdminSessionDep
+from app.modules.auth.router import AdminSessionAnyState, AdminSessionDep
 from app.modules.auth.schemas import (
     AdminAvatarOut,
+    AdminFirstPasswordIn,
     AdminPasswordChangeIn,
     AdminProfileIn,
     AdminProfileOut,
@@ -109,6 +110,23 @@ async def admin_change_password(
     )
 
 
+@admin_account_router.post(
+    "/first-password",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_origin)],
+)
+async def admin_first_password(
+    data: AdminFirstPasswordIn, current: AdminSessionAnyState, session: SessionDep
+):
+    """Đặt mật khẩu mới thay mật khẩu được giao: giữ phiên này, đăng xuất nơi khác.
+
+    Lỗi: 403 E-AUTH-2 (tài khoản không bị yêu cầu đổi) · 422 ``weak_password`` / E-AUTH-26 (trùng
+    SĐT) / E-AUTH-40 (trùng mật khẩu được giao).
+    """
+    admin_session, user = current
+    await admin_account.set_first_password(session, user.id, admin_session.id, data.new_password)
+
+
 @admin_account_router.get("/sessions", response_model=list[MySessionOut])
 async def my_sessions(current: AdminSessionDep, session: SessionDep):
     """Nơi đang đăng nhập: thiết bị, hệ điều hành, trình duyệt, giờ đăng nhập (không trả IP)."""
@@ -144,13 +162,14 @@ admin_me_router = APIRouter(prefix="/admin/auth", tags=["admin: auth"])
 
 
 @admin_me_router.get("/me", response_model=AdminSessionOut)
-async def admin_me(current: AdminSessionDep, principal: OptionalPrincipal, session: SessionDep):
-    """Thẻ tài khoản + quyền (đọc từ bảng Phân quyền ở mỗi request)."""
+async def admin_me(current: AdminSessionAnyState, session: SessionDep):
+    """Thẻ tài khoản + quyền (đọc từ bảng Phân quyền ở mỗi request). Trả cả khi còn phải đổi mật
+    khẩu (``account.must_change_password``) để FE chuyển màn."""
     admin_session, user = current
     return AdminSessionOut(
         account=sessions.to_account(user),
         expires_at=admin_session.expires_at,
-        perms=sorted(principal.perms) if principal else [],
+        perms=sorted(await load_perms(session, user)),
         menu_order=await menu.menu_order(session),
         avatar_url=await sessions.my_avatar_url(session, user.id),
     )

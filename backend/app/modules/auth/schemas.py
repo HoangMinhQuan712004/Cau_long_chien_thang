@@ -96,6 +96,10 @@ class AdminAccountOut(BaseModel):
     display_name: str
     role_label: str
     staff_code: str | None = None
+    must_change_password: bool = Field(
+        description="Đang dùng mật khẩu được giao: FE chuyển sang màn đặt mật khẩu mới, các API "
+        "quản trị khác trả 403 E-AUTH-25"
+    )
 
 
 class AdminProfileOut(BaseModel):
@@ -145,6 +149,12 @@ class AdminPasswordChangeIn(_In):
     """Admin / NV tự đổi mật khẩu; luôn cần mật khẩu hiện tại."""
 
     current_password: str = Field(min_length=1, max_length=128)
+    new_password: NewPassword
+
+
+class AdminFirstPasswordIn(_In):
+    """Thay mật khẩu được giao ở lần đăng nhập đầu: vừa nhập nó lúc đăng nhập nên không hỏi lại."""
+
     new_password: NewPassword
 
 

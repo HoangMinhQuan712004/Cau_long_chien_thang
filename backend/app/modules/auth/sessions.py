@@ -62,13 +62,13 @@ async def my_avatar_url(session: AsyncSession, user_id: int) -> str | None:
 
 
 def to_account(user: User) -> AdminAccountOut:
-    if user.role == Role.ADMIN:
-        return AdminAccountOut(kind="admin", display_name=user.full_name, role_label="Admin")
+    is_admin = user.role == Role.ADMIN
     return AdminAccountOut(
-        kind="staff",
+        kind="admin" if is_admin else "staff",
         display_name=user.full_name,
-        role_label="Nhân viên",
-        staff_code=user.staff_code,
+        role_label="Admin" if is_admin else "Nhân viên",
+        staff_code=None if is_admin else user.staff_code,
+        must_change_password=user.must_change_password,
     )
 
 

@@ -191,6 +191,7 @@ async def create_staff(session: AsyncSession, actor: AuditActor, data: StaffCrea
             hashed_password=hashed,
             role=Role.STAFF,
             is_active=True,
+            must_change_password=True,  # mật khẩu Admin giao
         )
         try:
             async with session.begin_nested():
@@ -269,6 +270,7 @@ async def reset_staff_password(
     hashed = hash_password(password)  # băm trước khi khóa dòng
     user = await _get_staff(session, staff_id, lock=True)
     revoked = await sessions.replace_password(session, user, hashed)
+    user.must_change_password = True  # mật khẩu Admin giao
     # Không ghi mật khẩu: chỉ báo đã đặt lại
     detail = audit_detail(
         user.staff_code,

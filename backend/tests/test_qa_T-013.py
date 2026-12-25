@@ -16,12 +16,14 @@ from sqlalchemy import text
 
 from app.core.config import settings
 from app.core.db import engine
+from app.modules.auth.models import User
 from app.scripts import seed
 from tests.conftest import (
     API,
     CUSTOMER_PASSWORD,
     _client,
     age_otp_codes,
+    finish_handover,
     new_registered,
     register,
     sign_in,
@@ -51,6 +53,7 @@ def err(r) -> dict:
 async def new_staff(admin: AsyncClient, name: str = "Trần Thị Bích", password: str = "Password123"):
     r = await admin.post(f"{API}/admin/staff", json={"full_name": name, "password": password})
     assert r.status_code == 201, r.text
+    await finish_handover(User.id == r.json()["id"])
     return r.json()
 
 
@@ -88,6 +91,7 @@ async def test_ac1_phone_formats_find_the_same_admin(anon, style):
         "display_name": "Chủ sân",  # full_name của Admin trong seed
         "role_label": "Admin",
         "staff_code": None,
+        "must_change_password": False,
     }
 
 
