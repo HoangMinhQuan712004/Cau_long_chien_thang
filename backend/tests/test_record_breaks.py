@@ -139,41 +139,100 @@ async def test_chain_matches_overview_breaks(people):
     ]
 
 
-async def test_period_filters_on_vn_day_and_keeps_whole_chain_values(people):
+async def test_period_chain_starts_over_at_the_vn_period_boundary(people):
     a = await people("Người A")
-    baseline = await record(a.customer_id, 200, vn(2026, 3, 8, 23, 59, 59))  # CN tuần trước
+    await record(a.customer_id, 300, vn(2026, 3, 8, 23, 59, 59))  # CN tuần trước
     monday = await record(a.customer_id, 210, vn(2026, 3, 9))  # 00:00 T2 -> vào tuần
     sunday = await record(a.customer_id, 220, vn(2026, 3, 15, 23, 59, 59))
-    next_week = await record(a.customer_id, 230, vn(2026, 3, 16))
+    await record(a.customer_id, 230, vn(2026, 3, 16))
 
     week = await breaks(a.customer_id, "week", date(2026, 3, 15))
     assert (week.start, week.end) == (date(2026, 3, 9), date(2026, 3, 15))
     assert [i.id for i in week.items] == [sunday, monday]
-    # Kỷ lục trước nằm ngoài kỳ vẫn được tính; lần đầu trong kỳ không thành mốc đầu
-    assert (week.items[1].delta_kmh, week.items[1].previous_kmh) == (10, 200)
-    assert not any(i.is_baseline or i.is_current for i in week.items)
-    assert week.items[0].held_days == 1  # giữ tới lần phá ngoài kỳ, không tới cuối kỳ
-
-    month = await breaks(a.customer_id, "month", date(2026, 3, 15))
-    assert (month.start, month.end) == (date(2026, 3, 1), date(2026, 3, 31))
-    assert [i.id for i in month.items] == [next_week, sunday, monday]  # không có mốc đầu
-    assert month.items[0].is_current and month.items[0].held_days == 0  # đo sau hôm nay -> không âm
-
-    year = await breaks(a.customer_id, "year", date(2026, 3, 15))
-    assert (year.start, year.end) == (date(2026, 1, 1), date(2026, 12, 31))
-    assert baseline not in [i.id for i in year.items]
-
-    everything = await breaks(a.customer_id, "all", date(2026, 3, 15))
-    assert everything.items[-1].id == baseline and everything.items[-1].is_baseline
+    top, first = week.items
+    # Đầu kỳ tính lại: 210 là mốc đầu dù tuần trước đã có 300
+    assert (first.is_baseline, first.delta_kmh, first.previous_kmh) == (True, None, None)
+    assert (top.delta_kmh, top.previous_kmh, top.is_current) == (10, 210, True)
+    assert (first.is_current, first.held_days, top.held_days) == (False, 6, 0)
 
 
-async def test_period_with_only_baseline_or_no_break_is_empty(people):
+async def test_each_period_has_its_own_records(people):
     a = await people("Người A")
-    await record(a.customer_id, 200, vn(2026, 3, 8, 12))
-    assert (await breaks(a.customer_id, "week", date(2026, 3, 8))).items == []
-    assert (await breaks(a.customer_id, "week", date(2026, 4, 8))).items == []
-    only = (await breaks(a.customer_id, "all", date(2026, 3, 8))).items
-    assert len(only) == 1 and only[0].is_baseline and only[0].is_current
+    ids = {}
+    for month, speeds in ((1, (300, 299, 400)), (2, (250, 200, 150, 260))):
+        for day, kmh in enumerate(speeds, start=1):
+            ids[kmh] = await record(a.customer_id, kmh, vn(2026, month, day, 12))
+    today = date(2026, 2, 20)
+
+    async def speeds_of(period: str, day: date | None = None) -> list[int]:
+        async with SessionLocal() as s:
+            got = await service.record_breaks(s, a.customer_id, period, today, day)
+        return [i.speed_kmh for i in got.items]
+
+    assert await speeds_of("month") == [260, 250]
+    assert await speeds_of("month", date(2026, 1, 9)) == [400, 300]
+    assert await speeds_of("year") == [400, 300]
+    assert await speeds_of("all") == [400, 300]
+    assert await speeds_of("month", date(2026, 3, 1)) == []
+
+
+async def test_held_days_stop_at_the_end_of_a_past_period(people):
+    a = await people("Người A")
+    await record(a.customer_id, 200, vn(2026, 1, 10, 12))
+    await record(a.customer_id, 210, vn(2026, 2, 3, 12))  # lần phá ở kỳ sau không tính
+    async with SessionLocal() as s:
+        january = await service.record_breaks(
+            s, a.customer_id, "month", date(2026, 3, 15), date(2026, 1, 1)
+        )
+    (only,) = january.items
+    assert (only.held_days, only.is_current) == (21, True)  # 10/01 -> 31/01
+    running = await breaks(a.customer_id, "month", date(2026, 2, 8))
+    assert running.items[0].held_days == 5  # kỳ đang chạy: tới hôm nay
+
+
+async def test_record_breaks_takes_any_day_of_the_wanted_period(people):
+    hv = await people("Người Xem")
+    await record(hv.customer_id, 200, vn(2026, 1, 10, 12))
+    r = await hv.client.get(BREAKS, params={"period": "month", "date": "2026-01-31"})
+    assert r.status_code == 200, r.text
+    assert (r.json()["start"], r.json()["end"]) == ("2026-01-01", "2026-01-31")
+    assert [i["speed_kmh"] for i in r.json()["items"]] == [200]
+    for bad in ("31/01/2026", "1999-12-31", "9999-12-31"):
+        r = await hv.client.get(BREAKS, params={"period": "month", "date": bad})
+        assert r.status_code == 422, bad
+
+
+# Cột thông tin của màn “Kỷ lục mới”
+
+
+async def live_break(client, record_id: int):
+    return await client.get(f"{BREAKS}/{record_id}")
+
+
+async def test_live_break_is_taken_from_the_widest_period_it_breaks(people):
+    a = await people("Người A")
+    old = await record(a.customer_id, 400, vn(2025, 6, 1, 12))
+    january = await record(a.customer_id, 300, vn(2026, 1, 5, 12))  # mốc đầu năm
+    february = await record(a.customer_id, 250, vn(2026, 2, 3, 12))  # mốc đầu tháng
+    same_week = await record(a.customer_id, 240, vn(2026, 2, 4, 12))  # không phá kỳ nào
+    next_week = await record(a.customer_id, 245, vn(2026, 2, 10, 12))  # mốc đầu tuần
+
+    for rid, period in ((old, "all"), (january, "year"), (february, "month"), (next_week, "week")):
+        r = await live_break(a.client, rid)
+        assert r.status_code == 200, r.text
+        assert r.headers["cache-control"] == "no-store"
+        assert (r.json()["period"], r.json()["item"]["id"]) == (period, rid)
+    body = (await live_break(a.client, february)).json()
+    assert body["item"]["is_baseline"] and body["item"]["speed_kmh"] == 250
+    assert (await live_break(a.client, same_week)).status_code == 404
+    assert (await live_break(a.client, next_week + 1_000_000)).status_code == 404
+
+
+async def test_live_break_needs_a_member_and_an_approved_record(anon, people):
+    a = await people("Người A")
+    rid = await record(a.customer_id, 250, datetime.now(UTC), status="pending")
+    assert (await live_break(anon, rid)).status_code == 401
+    assert (await live_break(a.client, rid)).status_code == 404
 
 
 async def test_card_fields_and_anonymity(admin, people):

@@ -414,6 +414,22 @@ html:has([data-fluid-text]) {
 html:has([data-tv]) {
   font-size: max(clamp(87.5%, min(86.6% + 0.32vw, 2svh), 112.5%), min(0.9375vw, 1.6667svh));
 }
+/* Bảng xếp hạng trên TV: vừa đúng một màn hình, chữ to theo khổ màn để đọc từ xa. Bố cục tính theo rem: màn ngang cần
+   cao 42rem × rộng 74rem, màn dọc rộng 42rem × cao 74rem (đủ 10 dòng kể cả tên hai hàng) */
+html:has([data-tv-board]) {
+  font-size: min(100svh / 42, 100vw / 74);
+}
+@media (orientation: portrait) {
+  html:has([data-tv-board]) {
+    font-size: min(100svh / 74, 100vw / 42);
+  }
+}
+/* Điều khiển tivi: thấy rõ nút đang được chọn, cả trên nền xanh đậm */
+[data-tv] button:focus-visible {
+  outline: 0.2rem solid var(--cta);
+  outline-offset: 0.15rem;
+  box-shadow: none;
+}
 
 /* Ô tìm: ẩn ✕ gốc của trình duyệt (màu không đổi được), dùng ClearButton chung qua Input `onClear` */
 @layer base {

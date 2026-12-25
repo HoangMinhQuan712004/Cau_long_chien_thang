@@ -3,8 +3,8 @@
 import { useEffect, useRef } from "react";
 import { type RecordVideo, videoYoutubeId, youtubeEmbed } from "@/lib/video";
 
-// Trình phát không người bấm (màn hình TV): tắt tiếng, tự phát `plays` lượt rồi báo `onDone`; không nút, không thanh tua.
-// Video lỗi hoặc đứng hình STALL_MS ⇒ `onFail` để nơi gọi bỏ qua. `paused`: dừng tại chỗ (lúc màn chúc mừng che lên).
+// Trình phát không người bấm (màn chúc mừng trên TV): tắt tiếng, tự phát `plays` lượt rồi báo `onDone`; không nút, không thanh tua.
+// Video lỗi hoặc đứng hình STALL_MS ⇒ `onFail` để nơi gọi đóng.
 // YouTube: không nạp script IFrame API (CSP script-src chỉ 'self'). iframe bật `enablejsapi=1` tự báo trạng thái qua postMessage
 // khi trang cha gửi tin "listening" – đúng giao thức mà script đó dùng. Không nghe được gì thì đi tiếp sau YT_SILENT_MS;
 // nghe được thì một video chiếm màn hình tối đa YT_MAX_MS (video dài, phát trực tiếp).
@@ -15,9 +15,8 @@ const YT_SILENT_MS = 90_000;
 const YT_MAX_MS = 5 * 60_000;
 const YT_ORIGIN = "https://www.youtube-nocookie.com";
 const YT_ENDED = 0;
-const YT_PLAYING = 1;
 
-type Props = { video: RecordVideo; title: string; plays: number; paused?: boolean; onDone: () => void; onFail: () => void };
+type Props = { video: RecordVideo; title: string; plays: number; onDone: () => void; onFail: () => void };
 type Inner = Omit<Props, "video">;
 
 export function LoopPlayer({ video, ...rest }: Props) {
@@ -34,9 +33,9 @@ function useLatest<T>(value: T) {
   return ref;
 }
 
-function FileLoop({ url, title, paused = false, ...rest }: Inner & { url: string }) {
+function FileLoop({ url, title, ...rest }: Inner & { url: string }) {
   const vid = useRef<HTMLVideoElement>(null);
-  const latest = useLatest({ ...rest, paused });
+  const latest = useLatest(rest);
 
   useEffect(() => {
     const v = vid.current;
@@ -64,9 +63,10 @@ function FileLoop({ url, title, paused = false, ...rest }: Inner & { url: string
     v.addEventListener("error", onError);
     // Đặt src ở đây (không qua prop) để lúc gỡ trả được bộ giải mã và bộ đệm: trang mở nhiều ngày
     v.src = url;
+    void v.play().catch(() => undefined);
     const watch = window.setInterval(() => {
       const now = performance.now();
-      if (latest.current.paused || document.hidden || v.currentTime !== lastTime) {
+      if (document.hidden || v.currentTime !== lastTime) {
         lastTime = v.currentTime;
         lastMove = now;
       } else if (now - lastMove >= STALL_MS) finish("onFail");
@@ -81,18 +81,12 @@ function FileLoop({ url, title, paused = false, ...rest }: Inner & { url: string
     };
   }, [url, latest]);
 
-  useEffect(() => {
-    if (paused) vid.current?.pause();
-    else void vid.current?.play().catch(() => undefined);
-  }, [url, paused]);
-
   return <video ref={vid} muted playsInline disablePictureInPicture disableRemotePlayback preload="auto" aria-label={title} className="absolute inset-0 size-full bg-black object-contain" />;
 }
 
-function YoutubeLoop({ id, title, paused = false, ...rest }: Inner & { id: string }) {
+function YoutubeLoop({ id, title, ...rest }: Inner & { id: string }) {
   const frame = useRef<HTMLIFrameElement>(null);
-  const latest = useLatest({ ...rest, paused });
-  const command = useRef<(func: string, args?: unknown[]) => void>(() => undefined);
+  const latest = useLatest(rest);
 
   useEffect(() => {
     const el = frame.current;
@@ -109,7 +103,6 @@ function YoutubeLoop({ id, title, paused = false, ...rest }: Inner & { id: strin
       if (loaded) el.contentWindow?.postMessage(JSON.stringify({ id: "tv", channel: "widget", ...msg }), YT_ORIGIN);
     };
     const run = (func: string, args: unknown[] = []) => post({ event: "command", func, args });
-    command.current = run;
     const finish = (how: "onDone" | "onFail") => {
       if (over) return;
       over = true;
@@ -118,8 +111,6 @@ function YoutubeLoop({ id, title, paused = false, ...rest }: Inner & { id: strin
     const onState = (next: number) => {
       if (next === state) return;
       state = next;
-      // Lệnh dừng gửi lúc iframe chưa nạp xong bị mất, rồi autoplay tự chạy dưới màn chúc mừng ⇒ dừng lại khi thấy nó chạy
-      if (next === YT_PLAYING && latest.current.paused) run("pauseVideo");
       if (next !== YT_ENDED) return;
       count += 1;
       if (count >= latest.current.plays) {
@@ -160,7 +151,7 @@ function YoutubeLoop({ id, title, paused = false, ...rest }: Inner & { id: strin
     window.addEventListener("message", onMessage);
     const watch = window.setInterval(() => {
       if (!heard) post({ event: "listening" });
-      if (latest.current.paused || document.hidden) return;
+      if (document.hidden) return;
       still += 1;
       played += 1;
       if (heard && still * 1000 >= (time > 0 ? STALL_MS : YT_START_MS)) finish("onFail");
@@ -170,13 +161,8 @@ function YoutubeLoop({ id, title, paused = false, ...rest }: Inner & { id: strin
       window.clearInterval(watch);
       window.removeEventListener("message", onMessage);
       el.removeEventListener("load", onLoad);
-      command.current = () => undefined;
     };
   }, [id, latest]);
-
-  useEffect(() => {
-    command.current(paused ? "pauseVideo" : "playVideo");
-  }, [paused]);
 
   const src = `${youtubeEmbed(id)}&mute=1&controls=0&disablekb=1&fs=0&iv_load_policy=3&enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}`;
   // referrerPolicy: YouTube từ chối phát khi không có Referer; chỉ gửi tên miền, không kèm đường dẫn (link /tv có mã)

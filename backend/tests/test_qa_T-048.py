@@ -147,7 +147,6 @@ async def test_ac_period_boundaries_with_real_clock(people):
     assert 200 not in speeds(year) and 210 in speeds(year), (
         "01/01 00:00 thuộc năm mới, 31/12 23:59:59 thì không"
     )
-    assert not any(i["is_baseline"] for i in year["items"]), "mốc đầu chỉ ở 'Mọi thời gian'"
     month = await get_breaks(hv.client, "month")
     assert 300 in speeds(month) and 200 not in speeds(month)
     if mo > yr:
@@ -156,10 +155,12 @@ async def test_ac_period_boundaries_with_real_clock(people):
     assert 300 in speeds(week)
     if wk > mo:
         assert 250 in speeds(week) and 240 not in speeds(week)
-    # Giá trị tính trên toàn chuỗi dù kỳ hẹp hơn
-    top = week["items"][0]
-    assert top["speed_kmh"] == 300 and top["previous_kmh"] == max(k for k in ids if k < 300)
-    assert top["delta_kmh"] == 300 - top["previous_kmh"] and top["is_current"] is True
+    # 25/12: mỗi kỳ là một chuỗi riêng – đầu kỳ tính lại, kỷ lục trước chỉ lấy trong kỳ
+    for d in (year, month, week):
+        got = d["items"]
+        assert got[0]["is_current"] and got[0]["speed_kmh"] == 300
+        assert got[-1]["is_baseline"] and sum(i["is_baseline"] for i in got) == 1
+        assert [i["previous_kmh"] for i in got] == [*speeds(d)[1:], None]
     for d in (year, month, week, allp):
         assert all(i["held_days"] >= 0 for i in d["items"])
         assert all(i["is_baseline"] is False or i["delta_kmh"] is None for i in d["items"])
@@ -188,9 +189,10 @@ async def test_full_chain_of_451_rows_has_no_pagination_and_stays_ordered(people
     assert d["items"][-1]["is_baseline"] and d["items"][-1]["delta_kmh"] is None
     assert all(i["delta_kmh"] == 1 for i in d["items"][:-1])
     assert sum(i["is_current"] for i in d["items"]) == 1 and d["items"][0]["is_current"]
-    # kỳ: 300 ngày trước → nằm rải rác, nhưng tổng các kỳ không vượt chuỗi
-    year = await get_breaks(hv.client, "year")
-    assert len(year["items"]) <= 450 and all(i["delta_kmh"] == 1 for i in year["items"])
+    # kỳ năm: 300 ngày trước có thể thuộc năm trước (kỳ trống); có dòng thì dòng cuối là mốc đầu
+    got = (await get_breaks(hv.client, "year"))["items"]
+    assert len(got) <= 451 and all(i["delta_kmh"] == 1 for i in got[:-1])
+    assert all(i["is_baseline"] for i in got[-1:])
 
 
 # ---------------------------------------------------------------- AC10: ngày dán link qua HTTP thật

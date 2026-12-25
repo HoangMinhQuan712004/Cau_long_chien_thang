@@ -112,8 +112,8 @@ const labelOf = (item: RecordBreakItem) => (item.is_current ? "Kỷ lục hiện
 const deltaOf = (item: RecordBreakItem) =>
   item.is_baseline || item.delta_kmh === null ? "Mốc đầu" : `+${item.delta_kmh} km/h${item.previous_kmh !== null ? ` · phá kỷ lục ${item.previous_kmh} km/h` : ""}`;
 
-export function RecordCard({ item }: { item: RecordBreakItem }) {
-  const label = labelOf(item);
+export function RecordCard({ item, label: labelText }: { item: RecordBreakItem; /** Thay nhãn mặc định (vd. "Kỷ lục tháng 12/2026" khi xem theo kỳ) */ label?: string }) {
+  const label = labelText ?? labelOf(item);
   const stats = item.play_stats;
   const speed = useCountUp(item.speed_kmh);
   const delta = deltaOf(item);
@@ -231,7 +231,7 @@ export function RecordPanel({
   hint = "Esc hoặc nút ⛶ để thoát toàn màn hình",
 }: {
   item: RecordBreakItem;
-  /** Thay nhãn "Kỷ lục hiện tại / Kỷ lục ngày …" (vd. "Kỷ lục mới" ở màn chúc mừng) */
+  /** Thay nhãn "Kỷ lục hiện tại / Kỷ lục ngày …" (vd. "Kỷ lục mới" ở màn chúc mừng, "Kỷ lục tháng 12/2026" khi xem theo kỳ) */
   label?: string;
   /** false: ẩn dòng "+n km/h · phá kỷ lục …" (cú đập không phải lần phá kỷ lục chung) */
   showDelta?: boolean;

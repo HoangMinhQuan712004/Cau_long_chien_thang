@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { nextReloadAt } from "@/lib/tv-playlist";
+import { nextReloadAt } from "@/lib/tv";
 
-// Màn hình không người trông: giữ sáng, ẩn con trỏ, tự nhận bản mới mỗi đêm.
+// Màn hình không người trông: giữ sáng, ẩn con trỏ, tự nhận bản mới mỗi đêm; điều khiển tivi đi giữa các nút.
 
 const CURSOR_MS = 3000;
 
@@ -31,6 +31,25 @@ export function useKeepAwake() {
       document.removeEventListener("visibilitychange", onVisible);
       void lock?.release();
     };
+  }, []);
+}
+
+/** Phím mũi tên của điều khiển tivi chuyển giữa các nút (Enter là bấm sẵn của nút). Chưa nút nào được chọn thì tới nút kỳ
+ * đang xem. */
+export function useArrowFocus() {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+      if (!step) return;
+      const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-tv] button:not(:disabled)"));
+      if (buttons.length === 0) return;
+      e.preventDefault();
+      const at = buttons.findIndex((b) => b === document.activeElement);
+      const next = at < 0 ? (buttons.find((b) => b.ariaSelected === "true") ?? buttons[0]) : buttons[(at + step + buttons.length) % buttons.length];
+      next.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, []);
 }
 

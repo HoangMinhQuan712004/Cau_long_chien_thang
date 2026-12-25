@@ -16,6 +16,7 @@ from app.core.params import not_found, path_id
 from app.modules.auth import api as auth
 from app.modules.records import manual, service
 from app.modules.records.schemas import (
+    LiveRecordBreak,
     MySpeedRecord,
     MySpeedRecordList,
     Period,
@@ -27,6 +28,20 @@ from app.modules.records.schemas import (
 )
 
 router = APIRouter(prefix="/member-area", tags=["member-area"])
+
+# Ngày bất kỳ trong kỳ muốn xem; chặn xa để phép cộng ngày không tràn
+PeriodDay = Annotated[
+    dt.date | None,
+    Query(
+        alias="date",
+        ge=dt.date(2000, 1, 1),
+        le=dt.date(2100, 12, 31),
+        description="Ngày bất kỳ trong kỳ, mặc định hôm nay",
+    ),
+]
+
+
+BREAK_NOT_FOUND = not_found("Không tìm thấy lần phá kỷ lục.")
 
 
 def no_store(response: Response) -> None:
@@ -75,15 +90,36 @@ async def record_breaks(
     member: auth.CurrentMember,
     session: SessionDep,
     period: Annotated[VideoPeriod, Query()] = "all",
+    day: PeriodDay = None,
 ):
     """Các lần phá kỷ lục toàn cụm (T-048), mới nhất trước, gồm cả lần chưa có video.
 
-    Kỳ tuần T2→CN / tháng / năm (giờ VN) chứa hôm nay chỉ lọc theo ngày đo: ``delta_kmh``,
-    ``previous_kmh``, ``held_days`` vẫn tính trên toàn chuỗi. Mốc đầu chỉ có ở ``all``. Ẩn danh như
-    Bảng xếp hạng (video vẫn phát). ``period`` sai -> 422.
+    Kỳ tuần T2→CN / tháng / năm (giờ VN) chứa ``date`` là một chuỗi **riêng**: đầu kỳ tính lại, lần
+    đầu là mốc đầu, ``delta_kmh``, ``previous_kmh``, ``held_days``, ``is_current`` đều trong kỳ. Ẩn
+    danh như Bảng xếp hạng (video vẫn phát). ``period`` / ``date`` sai -> 422.
     """
     today = dt.datetime.now(settings.tz).date()
-    return await service.record_breaks(session, member.customer_id, period, today)
+    return await service.record_breaks(session, member.customer_id, period, today, day)
+
+
+@router.get(
+    "/record-breaks/{record_id}",
+    response_model=LiveRecordBreak,
+    responses={404: {}},
+    dependencies=[Depends(no_store)],
+)
+async def record_break(
+    record_id: path_id("record_id", BREAK_NOT_FOUND),  # T-070
+    member: auth.CurrentMember,
+    session: SessionDep,
+):
+    """Dòng của **một cú** ở kỳ rộng nhất mà nó phá kỷ lục (mọi thời gian, năm, tháng, tuần) – cột
+    thông tin của màn "Kỷ lục mới". Cú không phá kỷ lục kỳ nào -> 404."""
+    today = dt.datetime.now(settings.tz).date()
+    found = await service.record_break(session, member.customer_id, record_id, today)
+    if found is None:
+        raise BREAK_NOT_FOUND()
+    return found
 
 
 # ------------------------------------------------------------------ hội viên gửi cú đập (T-047)

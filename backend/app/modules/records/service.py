@@ -19,6 +19,7 @@ from app.modules.records import tv_link, video
 from app.modules.records.models import SpeedRecord
 from app.modules.records.schemas import (
     LiveRecord,
+    LiveRecordBreak,
     Period,
     PlayStats,
     RecordBreakItem,
@@ -28,14 +29,13 @@ from app.modules.records.schemas import (
     SpeedMe,
     SpeedRanking,
     SpeedRankingRow,
-    TvRecordList,
     VideoPeriod,
 )
 
 TOP = 10
-TV_LIMIT = 20
-TV_BOARD_LIMIT = 8  # bảng kỷ lục trên màn chờ, đủ một màn hình không cuộn
-TV_RECENT = timedelta(hours=24)  # cú vừa đo chưa có video: màn chúc mừng trên TV vẫn cần ảnh
+TV_RECENT = timedelta(hours=24)  # cú vừa đo: màn chúc mừng trên TV cần ảnh và dòng thông tin
+# Kỳ từ rộng tới hẹp: cột thông tin của màn “Kỷ lục mới” lấy kỳ rộng nhất mà cú đó phá
+WIDEST_FIRST: tuple[VideoPeriod, ...] = ("all", "year", "month", "week")
 BAR_FLOOR_KMH = 200
 # T-047: chỉ số đo đã duyệt mới tính. Người dùng 25/11: chỉ số đo từ camera AI (máy đo) – số đo
 # Admin nhập / hội viên gửi (link YouTube) cũ vẫn giữ trong DB nhưng không tính hạng, kỷ lục, video
@@ -58,6 +58,14 @@ def period_bounds(period: Period, day: date) -> tuple[date, date]:
 
 def _at(day: date) -> datetime:
     return datetime.combine(day, time(), settings.tz)
+
+
+def _measured_between(first: date, last: date) -> tuple:
+    """Đo trong các ngày ``first`` → ``last`` (giờ VN, tính cả hai đầu)."""
+    return (
+        SpeedRecord.measured_at >= _at(first),
+        SpeedRecord.measured_at < _at(last + timedelta(days=1)),
+    )
 
 
 async def eligible(session: AsyncSession, ids: set[int]) -> dict[int, members.RoomPerson]:
@@ -125,20 +133,22 @@ async def _latest_day(session: AsyncSession) -> date | None:
     return max(times).astimezone(settings.tz).date() if times else None
 
 
-async def ranking(
-    session: AsyncSession, customer_id: int, period: Period, day: date
-) -> SpeedRanking:
-    """Xếp theo **từng cú đập** (T-053, đổi T-030): một người chiếm được nhiều bậc. Chỉ lấy lên bộ
-    nhớ các cú hiện ra (top 10 + cú tốt nhất của mình); còn lại đếm bằng SQL."""
+async def _board(session: AsyncSession, period: Period, day: date):
+    """(ngày đầu, ngày cuối, người lên bảng, điều kiện lọc cú đập) của kỳ chứa ``day``."""
     first, last = period_bounds(period, day)
-    in_period = (
-        APPROVED,
-        SpeedRecord.measured_at >= _at(first),
-        SpeedRecord.measured_at < _at(last + timedelta(days=1)),
-    )
+    in_period = (APPROVED, *_measured_between(first, last))
     ids = set(await session.scalars(select(SpeedRecord.customer_id).where(*in_period).distinct()))
     people = await eligible(session, ids)
-    conds = (*in_period, SpeedRecord.customer_id.in_(sorted(people)))
+    return first, last, people, (*in_period, SpeedRecord.customer_id.in_(sorted(people)))
+
+
+async def ranking(
+    session: AsyncSession, customer_id: int | None, period: Period, day: date
+) -> SpeedRanking:
+    """Xếp theo **từng cú đập** (T-053, đổi T-030): một người chiếm được nhiều bậc. Chỉ lấy lên bộ
+    nhớ các cú hiện ra (top 10 + cú tốt nhất của mình); còn lại đếm bằng SQL.
+    ``customer_id`` None = khách lạ (màn hình TV): không có "Hạng của tôi"."""
+    first, last, people, conds = await _board(session, period, day)
     total = await session.scalar(select(func.count()).select_from(SpeedRecord).where(*conds)) or 0
     top = list(
         await session.scalars(select(SpeedRecord).where(*conds).order_by(*RANK_ORDER).limit(TOP))
@@ -160,7 +170,7 @@ async def ranking(
         return SpeedRankingRow(
             rank=rank,
             display_name=p.display_name if shown else ANONYMOUS,
-            avatar_url=_avatar_url(p) if shown else None,
+            avatar_url=_viewer_avatar_url(p, customer_id, r.id) if shown else None,
             speed_kmh=r.speed_kmh,
             measured_at=r.measured_at,
             resource_name=courts.get(r.court_code) if r.court_code else None,
@@ -239,13 +249,17 @@ class RecordBreak:
 
 
 async def club_record_breaks(
-    session: AsyncSession, viewer_id: int | None, limit: int | None
+    session: AsyncSession,
+    viewer_id: int | None,
+    limit: int | None,
+    bounds: tuple[date, date] | None = None,
 ) -> list[RecordBreak]:
     """``limit`` lần phá kỷ lục cụm gần nhất, mới nhất trước (``None`` = cả chuỗi – T-048).
     ``viewer_id`` None = khách lạ (màn hình TV): không ai là "mình".
 
     Đi theo thời gian, mỗi số đo vượt mức cao nhất trước đó của cả cụm là một lần phá. Chỉ tính số
     đo của hội viên đủ điều kiện như Bảng xếp hạng (Hoạt động, có liên kết). Ẩn danh như T-030.
+    ``bounds`` (ngày đầu, ngày cuối): chuỗi **riêng của kỳ đó**, tính lại từ đầu.
     """
     ids = set(await session.scalars(select(SpeedRecord.customer_id).where(APPROVED).distinct()))
     people = await eligible(session, ids)
@@ -265,7 +279,11 @@ async def club_record_breaks(
             SpeedRecord.id,
             previous.label("previous"),
         )
-        .where(APPROVED, SpeedRecord.customer_id.in_(sorted(people)))
+        .where(
+            APPROVED,
+            SpeedRecord.customer_id.in_(sorted(people)),
+            *(_measured_between(*bounds) if bounds else ()),
+        )
         .subquery()
     )
     rows = (
@@ -314,69 +332,98 @@ def _play_stats(s: rooms.CareerStats | None) -> PlayStats | None:
 
 
 async def record_breaks(
-    session: AsyncSession, viewer_id: int, period: VideoPeriod, today: date
+    session: AsyncSession,
+    viewer_id: int,
+    period: VideoPeriod,
+    today: date,
+    day: date | None = None,
 ) -> RecordBreakList:
-    """Dòng thời gian phá kỷ lục. ``delta``, kỷ lục trước và số ngày giữ tính trên **toàn chuỗi**,
-    kỳ chỉ lọc các dòng hiện ra (theo ngày đo); mốc đầu chỉ có ở "Mọi thời gian"."""
+    """Dòng thời gian phá kỷ lục của kỳ chứa ``day`` (mặc định ``today``). Mỗi kỳ là một chuỗi
+    riêng: mốc đầu, chênh lệch, kỷ lục trước, số ngày giữ, người đang giữ đều tính trong kỳ."""
     first = last = None
     if period != "all":
-        first, last = period_bounds(period, today)
-    shown = [
-        (b, held_days)
-        for b, held_days in await _held_chain(session, viewer_id, today)
-        if first is None
-        or (b.previous_kmh is not None and first <= _local_date(b.measured_at) <= last)
-    ]
-    items = await _break_items(session, viewer_id, shown)
+        first, last = period_bounds(period, day or today)
+    chain = await _held_chain(session, viewer_id, today, (first, last) if first else None)
+    items = await _break_items(session, viewer_id, chain)
     return RecordBreakList(period=period, start=first, end=last, items=items)
 
 
-async def tv_records(session: AsyncSession, today: date) -> TvRecordList:
-    """Màn hình TV, người xem là khách lạ: ``items`` = các lần phá kỷ lục **có video**, ``board`` =
-    các lần phá mới nhất dù có video hay chưa (bảng trên màn chờ)."""
-    playable, latest = await _tv_chains(session, today)
-    shown = {b.id: (b, held_days) for b, held_days in [*playable, *latest]}
-    rows = {i.id: i for i in await _break_items(session, None, list(shown.values()))}
-    return TvRecordList(
-        items=[rows[b.id] for b, _ in playable], board=[rows[b.id] for b, _ in latest]
+async def record_break(
+    session: AsyncSession, viewer_id: int | None, record_id: int, today: date
+) -> LiveRecordBreak | None:
+    """Dòng "phá kỷ lục" của **một cú** ở kỳ rộng nhất mà nó phá (mọi thời gian → năm → tháng →
+    tuần, các kỳ chứa ngày đo). None: không có số đo đó, hoặc không phá kỷ lục của kỳ nào."""
+    at = await session.scalar(
+        select(SpeedRecord.measured_at).where(SpeedRecord.id == record_id, APPROVED)
     )
+    if at is None:
+        return None
+    for period in WIDEST_FIRST:
+        bounds = None if period == "all" else period_bounds(period, _local_date(at))
+        chain = await _held_chain(session, viewer_id, today, bounds)
+        found = [entry for entry in chain if entry[0].id == record_id]
+        if found:
+            (item,) = await _break_items(session, viewer_id, found)
+            return LiveRecordBreak(period=period, item=item)
+    return None
 
 
-Chain = list[tuple[RecordBreak, int]]
+def measured_recently(measured_at: datetime, now: datetime) -> bool:
+    return measured_at >= now - TV_RECENT
 
 
-async def _tv_chains(session: AsyncSession, today: date) -> tuple[Chain, Chain]:
-    """(dòng có video để chiếu, dòng của bảng màn chờ), cùng lấy từ một lần đọc chuỗi."""
-    chain = await _held_chain(session, None, today)
-    playable = [(b, held_days) for b, held_days in chain if video.parse(b.video_url)]
-    return playable[:TV_LIMIT], chain[:TV_BOARD_LIMIT]
+async def tv_record_break(
+    session: AsyncSession, record_id: int, now: datetime
+) -> LiveRecordBreak | None:
+    """Như ``record_break`` cho màn hình TV (khách lạ), chỉ với cú vừa đo trong ``TV_RECENT``."""
+    at = await session.scalar(select(SpeedRecord.measured_at).where(SpeedRecord.id == record_id))
+    if at is None or not measured_recently(at, now):
+        return None
+    return await record_break(session, None, record_id, _local_date(now))
 
 
 async def tv_avatar_owner(session: AsyncSession, record_id: int, now: datetime) -> int | None:
-    """Người của số đo **đang lên TV** (danh sách, bảng, hoặc vừa đo trong ``TV_RECENT``) và đang
-    cho khách lạ thấy tên; còn lại None – dò id không lấy được ảnh của mọi hội viên."""
+    """Người của số đo **đang lên được TV** (một dòng trên Bảng xếp hạng của kỳ nào đó, hoặc vừa đo
+    trong ``TV_RECENT``) và đang cho khách lạ thấy tên; còn lại None – dò id không lấy được ảnh của
+    mọi hội viên."""
     r = await session.scalar(select(SpeedRecord).where(SpeedRecord.id == record_id, APPROVED))
     if r is None:
         return None
     p = (await eligible(session, {r.customer_id})).get(r.customer_id)
     if p is None or not p.show_on_records:
         return None
-    if r.measured_at < now - TV_RECENT:
-        playable, latest = await _tv_chains(session, _local_date(now))
-        if all(b.id != record_id for b, _ in [*playable, *latest]):
-            return None
-    return r.customer_id
+    if measured_recently(r.measured_at, now) or await _on_a_board(session, r):
+        return r.customer_id
+    return None
+
+
+async def _on_a_board(session: AsyncSession, r: SpeedRecord) -> bool:
+    day = _local_date(r.measured_at)
+    # Trong top của năm thì cũng trong top của tháng đó, nên chỉ cần xét tuần và tháng
+    for period in ("week", "month"):
+        *_, conds = await _board(session, period, day)
+        ahead = await session.scalar(
+            select(func.count()).select_from(SpeedRecord).where(*conds, _ahead_of(r))
+        )
+        if ahead < TOP:
+            return True
+    return False
 
 
 async def _held_chain(
-    session: AsyncSession, viewer_id: int | None, today: date
+    session: AsyncSession,
+    viewer_id: int | None,
+    today: date,
+    bounds: tuple[date, date] | None = None,
 ) -> list[tuple[RecordBreak, int]]:
-    """Toàn chuỗi phá kỷ lục, mới nhất trước, kèm số ngày giữ của từng lần."""
-    chain = await club_record_breaks(session, viewer_id, None)
+    """Chuỗi phá kỷ lục (toàn bộ, hoặc của kỳ ``bounds``), mới nhất trước, kèm số ngày giữ."""
+    chain = await club_record_breaks(session, viewer_id, None, bounds)
     days = [_local_date(b.measured_at) for b in chain]
+    # Người đang giữ: tính tới hôm nay, kỳ đã qua thì tới ngày cuối kỳ
+    until = today if bounds is None else min(today, bounds[1])
     # Mới nhất trước: lần sau của dòng i là dòng i - 1. Số đo được lệch 1 phút nên chặn âm
     return [
-        (b, max(0, ((days[i - 1] if i else today) - days[i]).days)) for i, b in enumerate(chain)
+        (b, max(0, ((days[i - 1] if i else until) - days[i]).days)) for i, b in enumerate(chain)
     ]
 
 

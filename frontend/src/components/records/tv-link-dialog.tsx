@@ -54,7 +54,7 @@ export function TvLinkDialog({ onClose }: { onClose: () => void }) {
     >
       <div className="space-y-2">
         <label htmlFor={id} className="text-sm font-semibold">
-          Link chiếu video kỷ lục trên tivi
+          Link Bảng xếp hạng trên tivi
         </label>
         <input id={id} readOnly value={link} placeholder={error ? "" : "Đang tải…"} onFocus={(e) => e.currentTarget.select()} className={inputCls} />
         {error ? (

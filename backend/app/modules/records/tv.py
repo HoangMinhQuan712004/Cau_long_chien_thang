@@ -1,5 +1,6 @@
-"""Màn hình TV ``/tv`` ở sân: chiếu video phá kỷ lục, **không đăng nhập**, khóa bằng mã trong link
-(``?ma=``, xem ``tv_link``) ở cả ba cửa: danh sách, ảnh, websocket. Sai mã -> 403 ``E-TV-1``.
+"""Màn hình TV ``/tv`` ở sân: Bảng xếp hạng + chúc mừng kỷ lục mới, **không đăng nhập**, khóa bằng
+mã trong link (``?ma=``, xem ``tv_link``) ở mọi cửa: bảng, dòng kỷ lục, ảnh, websocket. Sai mã ->
+403 ``E-TV-1``.
 
 Người xem luôn là khách lạ (``viewer_id`` None): ẩn danh như T-030, ``is_me`` luôn false kể cả khi
 trình duyệt có cookie hội viên; không trả SĐT, mã hội viên hay ``customer_id`` (ảnh đại diện gọi
@@ -8,7 +9,7 @@ theo id số đo).
 Websocket ``/tv/records/live``: cùng tin với bản hội viên (``records.live``), kiểm Origin, không
 đọc cookie. Vì không đăng nhập nên mỗi tiến trình chỉ nhận ``TV_LIVE_MAX_CONNECTIONS`` kết nối cùng
 lúc, ``TV_LIVE_MAX_PER_IP`` của mỗi IP, và đóng kết nối nào gửi tin lên; quá trần thì từ chối, TV
-vẫn chạy bằng lần hỏi danh sách định kỳ.
+vẫn chạy bằng lần hỏi bảng định kỳ.
 """
 
 import datetime as dt
@@ -27,12 +28,12 @@ from app.core.params import not_found, path_id
 from app.core.ratelimit import failures_exceeded, rate_limit, record_failure
 from app.modules.members import api as members
 from app.modules.records import live, service, tv_link
-from app.modules.records.router import no_store
-from app.modules.records.schemas import TvRecordList
+from app.modules.records.router import BREAK_NOT_FOUND, PeriodDay, no_store
+from app.modules.records.schemas import LiveRecordBreak, Period, SpeedRanking
 
-# Mỗi TV hỏi 2 lần / phút + mỗi tin trực tiếp một lần; mọi TV ở sân ra chung một IP
+# Mỗi TV hỏi bảng 2 lần / phút + mỗi tin trực tiếp, mỗi lần đổi kỳ; mọi TV ở sân ra chung một IP
 LIST_PER_MINUTE = 60
-# Một TV tải tới 28 ảnh một lần (20 video + 8 dòng bảng) rồi giữ 1 giờ
+# Một bảng tối đa 10 ảnh, đổi kỳ thì tải thêm; trình duyệt giữ 1 giờ
 AVATAR_PER_MINUTE = 120
 AVATAR_CACHE = "private, max-age=3600"
 GUESS_LIMIT = 20  # số lần sai mã của một IP trong GUESS_WINDOW_S
@@ -74,19 +75,38 @@ def guarded(scope: str, limit: int) -> list:
 
 
 @router.get(
-    "/records",
-    response_model=TvRecordList,
-    dependencies=[Depends(no_store), *guarded("tv.records", LIST_PER_MINUTE)],
+    "/ranking",
+    response_model=SpeedRanking,
+    dependencies=[Depends(no_store), *guarded("tv.ranking", LIST_PER_MINUTE)],
 )
-async def tv_records(session: SessionDep):
-    """Các lần phá kỷ lục **có video**, mới nhất trước, tối đa 20 (màn hình TV, không đăng nhập);
-    ``board``: 8 lần phá mới nhất, có hay chưa có video, cho màn chờ.
-
-    ``delta_kmh``, ``previous_kmh``, ``held_days`` tính trên toàn chuỗi như
-    ``/member-area/record-breaks``. Người tắt "Hiện trên kỷ lục" luôn ẩn danh.
-    """
+async def tv_ranking(
+    session: SessionDep,
+    period: Annotated[Period, Query()] = "month",
+    day: PeriodDay = None,
+):
+    """Bảng xếp hạng của màn hình TV (không đăng nhập): cùng dữ liệu ``/member-area/speed-ranking``
+    như một khách lạ nhìn – ``me`` luôn null, ``is_me`` false, người tắt "Hiện trên kỷ lục" luôn ẩn
+    danh, ảnh gọi theo id số đo."""
     today = dt.datetime.now(settings.tz).date()
-    return await service.tv_records(session, today)
+    return await service.ranking(session, None, period, day or today)
+
+
+@router.get(
+    "/record-breaks/{record_id}",
+    response_model=LiveRecordBreak,
+    responses={404: {}},
+    dependencies=[Depends(no_store), *guarded("tv.break", LIST_PER_MINUTE)],
+)
+async def tv_record_break(
+    record_id: path_id("record_id", BREAK_NOT_FOUND),  # T-070
+    session: SessionDep,
+):
+    """Dòng của một cú **vừa đo** (24 giờ) ở kỳ rộng nhất mà nó phá kỷ lục, cho màn chúc mừng;
+    cú cũ hơn hoặc không phá kỷ lục kỳ nào -> 404."""
+    found = await service.tv_record_break(session, record_id, dt.datetime.now(dt.UTC))
+    if found is None:
+        raise BREAK_NOT_FOUND()
+    return found
 
 
 @router.get(
@@ -101,8 +121,9 @@ async def tv_avatar(
     if_none_match: Annotated[str | None, Header()] = None,
     v: str | None = None,
 ):
-    """Ảnh đại diện của người có số đo đang lên TV (trong danh sách, trong bảng, hoặc vừa đo
-    trong 24 giờ); số đo khác, người đang ẩn danh, chưa có ảnh -> 404. ``v`` = etag để phá cache."""
+    """Ảnh đại diện của người có số đo lên được TV (một dòng Bảng xếp hạng của kỳ nào đó, hoặc vừa
+    đo trong 24 giờ); số đo khác, người đang ẩn danh, chưa có ảnh -> 404.
+    ``v`` = etag để phá cache."""
     owner = await service.tv_avatar_owner(session, record_id, dt.datetime.now(dt.UTC))
     stored = await members.load_avatar(session, owner) if owner is not None else None
     return images.image_response(stored, if_none_match, AVATAR_CACHE)

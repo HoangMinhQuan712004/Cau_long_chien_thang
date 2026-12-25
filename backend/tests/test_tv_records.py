@@ -1,11 +1,11 @@
-"""Màn hình TV ``/tv`` (công khai, không đăng nhập): danh sách lần phá kỷ lục có video, ảnh đại diện
-theo số đo và tin trực tiếp – người xem luôn là khách lạ, kể cả khi có cookie hội viên."""
+"""Màn hình TV ``/tv`` (công khai, không đăng nhập): bảng xếp hạng, dòng kỷ lục vừa phá, ảnh theo
+số đo và tin trực tiếp – người xem luôn là khách lạ, kể cả khi có cookie hội viên."""
 
 import asyncio
 import json
 import logging
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -29,7 +29,8 @@ clean_chain = breaks.clean_chain
 record, profile, vn = breaks.record, breaks.profile, breaks.vn
 
 TV = f"{API}/tv/records"
-LIST = f"{TV}?ma={tv_link.code()}"
+RANKING = f"{API}/tv/ranking"
+LIST = f"{RANKING}?ma={tv_link.code()}"  # cửa đọc chính, dùng cho các test về mã
 TV_LIVE = f"{TV}/live?ma={tv_link.code()}"
 TV_LINK = f"{API}/admin/speed-records/tv-link"
 MEMBER_LIVE = f"{API}/member-area/records/live"
@@ -38,6 +39,14 @@ MP4 = breaks.MP4
 
 def from_ip(ip: str) -> AsyncClient:
     return AsyncClient(transport=ASGITransport(app=app, client=(ip, 1)), base_url=ORIGIN)
+
+
+def break_path(record_id: int) -> str:
+    return f"{API}/tv/record-breaks/{record_id}?ma={tv_link.code()}"
+
+
+def vn_day(days_ago: int) -> date:
+    return (datetime.now(settings.tz) - timedelta(days=days_ago)).date()
 
 
 def avatar_path(record_id: int) -> str:
@@ -49,99 +58,83 @@ async def upload_avatar(client) -> None:
     assert r.status_code == 200, r.text
 
 
-# ------------------------------------------------------------------ GET /tv/records
+# ------------------------------------------------------------------ GET /tv/ranking
 
 
-async def test_open_without_login_and_never_cached(anon):
-    r = await anon.get(LIST)
+async def board(client, period: str = "month", day: date | None = None, **more):
+    params = {"ma": tv_link.code(), "period": period, **more}
+    if day is not None:
+        params["date"] = day.isoformat()
+    return await client.get(RANKING, params=params)
+
+
+async def test_ranking_is_open_without_login_and_never_cached(anon):
+    r = await board(anon, "month", date(2031, 3, 5))
     assert r.status_code == 200, r.text
-    assert r.json() == {"items": [], "board": []}
     assert r.headers["cache-control"] == "no-store"
+    body = r.json()
+    assert (body["start"], body["end"], body["top"], body["me"]) == (
+        "2031-03-01",
+        "2031-03-31",
+        [],
+        None,
+    )
 
 
-async def test_only_breaks_with_a_playable_video_newest_first(anon, people):
-    a = await people("Người A")
-    first = await record(a.customer_id, 200, vn(2026, 3, 1, 10), url=MP4)
-    await record(a.customer_id, 210, vn(2026, 3, 2, 10))  # phá kỷ lục nhưng chưa có video
-    await record(a.customer_id, 190, vn(2026, 3, 3, 10), url=MP4)  # có video, không phá kỷ lục
-    await record(a.customer_id, 220, vn(2026, 3, 4, 10), url="http://cu.example/a.mp4")  # link hỏng
-    last = await record(a.customer_id, 230, vn(2026, 3, 5, 10), url=breaks.YT)
-    items = (await anon.get(LIST)).json()["items"]
-    assert [i["id"] for i in items] == [last, first]
-    assert [i["video"]["kind"] for i in items] == ["youtube", "file"]
+async def test_ranking_defaults_to_the_month_of_today(anon, people):
+    hv = await people("Người A")
+    await record(hv.customer_id, 250, datetime.now(UTC))
+    r = await anon.get(f"{RANKING}?ma={tv_link.code()}")
+    today = datetime.now(settings.tz).date()
+    assert r.json()["period"] == "month" and r.json()["start"] == today.replace(day=1).isoformat()
+    assert [row["speed_kmh"] for row in r.json()["top"]] == [250]
 
 
-async def test_figures_count_the_whole_chain_even_when_a_middle_break_has_no_video(people):
-    a = await people("Người A")
-    await record(a.customer_id, 200, vn(2026, 3, 1, 10), url=MP4)
-    await record(a.customer_id, 215, vn(2026, 3, 4, 10))
-    await record(a.customer_id, 230, vn(2026, 3, 9, 10), url=MP4)
-    async with SessionLocal() as s:
-        top, base_item = (await records_service.tv_records(s, vn(2026, 3, 12).date())).items
-    # So với 215 (không có video), không phải với 200 là dòng có video ngay trước
-    assert (top.delta_kmh, top.previous_kmh, top.held_days) == (15, 215, 3)
-    assert (base_item.delta_kmh, base_item.held_days, base_item.is_baseline) == (None, 3, True)
-    assert (top.is_current, base_item.is_current) == (True, False)
-
-
-async def test_a_newer_break_without_video_keeps_the_current_record_flag(anon, people):
-    a = await people("Người A")
-    await record(a.customer_id, 200, vn(2026, 3, 1, 10), url=MP4)
-    await record(a.customer_id, 215, vn(2026, 3, 4, 10))
-    (item,) = (await anon.get(LIST)).json()["items"]
-    assert item["is_current"] is False
-
-
-async def test_at_most_twenty(anon, people):
-    a = await people("Người A")
-    ids = [
-        await record(a.customer_id, 200 + i, vn(2026, 3, 1, 10) + timedelta(hours=i), url=MP4)
-        for i in range(22)
-    ]
-    items = (await anon.get(LIST)).json()["items"]
-    assert [i["id"] for i in items] == ids[:1:-1]  # 20 lần mới nhất
-
-
-async def test_hidden_player_stays_hidden_even_in_their_own_browser(anon, people, monkeypatch):
-    hidden = await people("Tên Bị Ẩn")
+async def test_ranking_is_the_member_ranking_seen_by_a_stranger(anon, people, monkeypatch):
+    hidden, shown = await people("Tên Bị Ẩn"), await people("Hiện Tên")
     await upload_avatar(hidden.client)
-    await profile(
-        hidden.customer_id, show_on_records=False, nickname="Bí Mật", tier="Yếu", racket="Lining"
-    )
-    await record(hidden.customer_id, 250, datetime.now(UTC) - timedelta(days=1), url=MP4)
-
-    async def played(session, ids):  # có trận đã chơi: chỉ lộ khi service hỏi tới người này
-        return {i: rooms.CareerStats(matches=9, wins=7) for i in ids}
-
-    monkeypatch.setattr(records_service.rooms, "career_stats", played)
-    assert hidden.client.cookies.get(auth.ACCESS_COOKIE)
-    for client in (anon, hidden.client):
-        r = await client.get(LIST)
-        assert r.status_code == 200, r.text
-        (item,) = r.json()["items"]
-        assert item["display_name"] == "Hội viên ẩn danh" and item["is_me"] is False
-        for key in ("nickname", "tier", "avatar_url", "racket", "play_stats"):
-            assert item[key] is None, key
-        for secret in ("Tên Bị Ẩn", "Bí Mật", "Yếu", "Lining", hidden.phone, hidden.code):
-            assert secret not in r.text
-
-
-async def test_shown_player_has_the_member_card_without_internal_ids(people):
-    shown = await people("Hiện Tên")
     await upload_avatar(shown.client)
-    await profile(
-        shown.customer_id, show_on_records=True, nickname="Sấm Sét", tier="Khá", racket="Yonex 99"
-    )
-    rid = await record(shown.customer_id, 250, datetime.now(UTC) - timedelta(days=1), url=MP4)
-    r = await shown.client.get(LIST)
-    (item,) = r.json()["items"]
-    assert (item["display_name"], item["nickname"]) == ("Hiện Tên", "Sấm Sét")
-    assert (item["tier"], item["racket"], item["is_me"]) == ("Khá", "Yonex 99", False)
-    # Ảnh gọi theo id số đo: đường dẫn ảnh của khu hội viên mang customer_id
-    assert item["avatar_url"].startswith(f"{TV}/{rid}/avatar?v=")
-    assert f"avatars/{shown.customer_id}" not in r.text
-    assert "customer_id" not in r.text and "member_code" not in r.text
-    assert shown.phone not in r.text and shown.code not in r.text
+    await profile(hidden.customer_id, show_on_records=False, nickname="Bí Mật")
+    await profile(shown.customer_id, show_on_records=True)
+    low = await record(shown.customer_id, 200, vn(2026, 3, 1, 10))
+    await record(hidden.customer_id, 250, vn(2026, 3, 2, 10), url=MP4)
+    member = (await hidden.client.get(f"{API}/member-area/speed-ranking?date=2026-03-01")).json()
+
+    for client in (anon, hidden.client):  # cookie của chính mình cũng không đổi gì
+        r = await board(client, "month", date(2026, 3, 20))
+        assert r.status_code == 200, r.text
+        body = r.json()
+        top, second = body["top"]
+        assert (top["display_name"], top["avatar_url"], top["is_me"]) == (
+            "Hội viên ẩn danh",
+            None,
+            False,
+        )
+        assert (second["display_name"], second["is_me"], body["me"]) == ("Hiện Tên", False, None)
+        assert second["avatar_url"].startswith(f"{TV}/{low}/avatar?v=")
+        for secret in ("Tên Bị Ẩn", "Bí Mật", hidden.phone, hidden.code, shown.phone, shown.code):
+            assert secret not in r.text
+        assert "customer_id" not in r.text and "avatars/" not in r.text
+        for key in ("total_members", "total_records", "start", "end"):
+            assert body[key] == member[key], key
+        assert [(x["rank"], x["speed_kmh"], x["video"]) for x in body["top"]] == [
+            (x["rank"], x["speed_kmh"], x["video"]) for x in member["top"]
+        ]
+
+
+async def test_ranking_month_boundary_follows_vietnam_time(anon, people):
+    hv = await people("Người A")
+    await record(hv.customer_id, 200, vn(2026, 1, 31, 23, 59, 59))
+    await record(hv.customer_id, 210, vn(2026, 2, 1, 0, 0))
+    for day, speeds in ((date(2026, 1, 15), [200]), (date(2026, 2, 15), [210])):
+        body = (await board(anon, "month", day)).json()
+        assert [row["speed_kmh"] for row in body["top"]] == speeds, day
+
+
+async def test_ranking_rejects_a_bad_period_or_date(anon):
+    for params in ({"period": "all"}, {"date": "9999-12-31"}, {"date": "hom-nay"}):
+        r = await anon.get(RANKING, params={"ma": tv_link.code(), **params})
+        assert r.status_code == 422, params
 
 
 async def test_rate_limit_is_per_ip(anon):
@@ -171,8 +164,55 @@ async def test_only_approved_device_records_reach_the_tv(anon, people, values):
     async with SessionLocal() as s:
         await s.execute(update(SpeedRecord).where(SpeedRecord.id == rid).values(**values))
         await s.commit()
-    assert (await anon.get(LIST)).json() == {"items": [], "board": []}
+    assert (await anon.get(LIST)).json()["top"] == []
     assert (await anon.get(avatar_path(rid))).status_code == 404
+    assert (await anon.get(break_path(rid))).status_code == 404
+
+
+async def test_the_old_playlist_is_gone_and_never_reads_as_a_wrong_link(anon):
+    """Trang TV bản cũ còn mở lúc lên bản: chỉ mã ``E-TV-1`` mới làm nó báo link sai."""
+    for code in (tv_link.code(), "saisaisa"):
+        r = await anon.get(f"{TV}?ma={code}")
+        assert r.status_code == 404 and "E-TV-1" not in r.text
+
+
+# ------------------------------------------------------------------ GET /tv/record-breaks/{id}
+
+
+async def test_tv_break_row_is_only_for_a_shot_measured_recently(anon, people):
+    hv = await people("Hiện Tên")
+    await upload_avatar(hv.client)
+    await profile(hv.customer_id, show_on_records=True)
+    now = datetime.now(UTC)
+    old = await record(hv.customer_id, 200, now - timedelta(hours=25))
+    fresh = await record(hv.customer_id, 250, now - timedelta(hours=23), url=MP4)
+    r = await anon.get(break_path(fresh))
+    assert r.status_code == 200, r.text
+    assert r.headers["cache-control"] == "no-store"
+    item = r.json()["item"]
+    assert (r.json()["period"], item["id"], item["previous_kmh"]) == ("all", fresh, 200)
+    assert item["avatar_url"].startswith(f"{TV}/{fresh}/avatar?v=") and item["is_me"] is False
+    assert (await anon.get(break_path(old))).status_code == 404
+    assert (await anon.get(break_path(fresh + 1_000_000))).status_code == 404
+
+
+async def test_tv_break_row_hides_a_hidden_player(anon, people, monkeypatch):
+    async def played(session, ids):  # có trận đã chơi: chỉ lộ khi service hỏi tới người này
+        return {i: rooms.CareerStats(matches=9, wins=7) for i in ids}
+
+    monkeypatch.setattr(records_service.rooms, "career_stats", played)
+    hv = await people("Tên Bị Ẩn")
+    await upload_avatar(hv.client)
+    await profile(hv.customer_id, show_on_records=False, nickname="Bí Mật", racket="Lining")
+    rid = await record(hv.customer_id, 250, datetime.now(UTC))
+    for client in (anon, hv.client):
+        r = await client.get(break_path(rid))
+        item = r.json()["item"]
+        assert (item["display_name"], item["is_me"]) == ("Hội viên ẩn danh", False)
+        for key in ("nickname", "tier", "avatar_url", "racket", "play_stats"):
+            assert item[key] is None, key
+        for secret in ("Tên Bị Ẩn", "Bí Mật", "Lining", hv.phone, hv.code):
+            assert secret not in r.text
 
 
 # ------------------------------------------------------------------ GET /tv/records/{id}/avatar
@@ -182,8 +222,8 @@ async def test_avatar_is_served_only_while_the_player_shows_their_name(anon, peo
     hv = await people("Có Ảnh")
     await upload_avatar(hv.client)
     await profile(hv.customer_id, show_on_records=True)
-    rid = await record(hv.customer_id, 250, datetime.now(UTC) - timedelta(days=1), url=MP4)
-    url = (await anon.get(LIST)).json()["items"][0]["avatar_url"]
+    rid = await record(hv.customer_id, 250, datetime.now(UTC) - timedelta(days=40))
+    url = (await board(anon, "month", vn_day(40))).json()["top"][0]["avatar_url"]
     r = await anon.get(url)
     assert r.status_code == 200 and r.headers["content-type"] == "image/webp"
     # Người vừa tắt hiện tên: bộ đệm chung không được giữ, máy đã xem chỉ giữ tới 1 giờ
@@ -196,94 +236,42 @@ async def test_avatar_is_served_only_while_the_player_shows_their_name(anon, peo
     assert (await anon.get(avatar_path(0))).status_code == 404
 
 
-async def test_avatar_only_for_records_on_the_list_or_measured_within_a_day(anon, people):
-    hv = await people("Có Ảnh")
+async def test_avatar_only_for_rows_on_some_board_or_measured_within_a_day(anon, people):
+    top, hv = await people("Mười Cú Đầu"), await people("Có Ảnh")
     await upload_avatar(hv.client)
     await profile(hv.customer_id, show_on_records=True)
-    now = datetime.now(UTC)
-    listed = await record(hv.customer_id, 200, now - timedelta(days=9), url=MP4)
-    old = await record(hv.customer_id, 100, now - timedelta(days=8), url=MP4)  # không phá kỷ lục
-    no_clip = await record(hv.customer_id, 210, now - timedelta(hours=25))  # chỉ có trong bảng
-    fresh = await record(hv.customer_id, 90, now - timedelta(hours=23))  # màn chúc mừng
-    assert (await anon.get(avatar_path(listed))).status_code == 200
+    # Mười cú nhanh hơn trong cùng ngày: chiếm hết top 10 của cả tuần lẫn tháng đó
+    for i in range(10):
+        await record(top.customer_id, 300 + i, vn(2026, 1, 14, 10) + timedelta(minutes=i))
+    off_board = await record(hv.customer_id, 100, vn(2026, 1, 14, 12))
+    week_only = await record(hv.customer_id, 90, vn(2026, 1, 21, 12))  # tuần khác: đứng đầu tuần
+    fresh = await record(hv.customer_id, 90, datetime.now(UTC) - timedelta(hours=23))
+    assert (await board(anon, "week", date(2026, 1, 21))).json()["top"][0]["speed_kmh"] == 90
+    assert (await anon.get(avatar_path(week_only))).status_code == 200
     assert (await anon.get(avatar_path(fresh))).status_code == 200
-    assert (await anon.get(avatar_path(no_clip))).status_code == 200
     missing = await anon.get(avatar_path(fresh + 1_000_000))
-    r = await anon.get(avatar_path(old))
+    r = await anon.get(avatar_path(off_board))
     assert (r.status_code, r.content) == (404, missing.content)
     assert r.headers["cache-control"] == missing.headers["cache-control"]
 
 
-# Bảng kỷ lục trên màn chờ
-
-
-async def test_board_lists_the_latest_breaks_with_or_without_video(anon, people):
-    a = await people("Người A")
-    at = datetime.now(UTC) - timedelta(days=60)
-    ids = [
-        await record(
-            a.customer_id, 200 + i, at + timedelta(days=i), url=MP4 if i % 3 == 0 else None
-        )
-        for i in range(10)
-    ]
-    await record(a.customer_id, 150, at + timedelta(days=20), url=MP4)  # không phá kỷ lục
-    body = (await anon.get(LIST)).json()
-    assert [i["id"] for i in body["board"]] == ids[:1:-1]  # 8 lần mới nhất
-    assert [i["id"] for i in body["items"]] == [ids[9], ids[6], ids[3], ids[0]]
-    assert [i["is_current"] for i in body["board"]] == [True] + [False] * 7
-    assert body["board"][1]["video"] is None and body["board"][1]["delta_kmh"] == 1
-    # Cùng một lần phá thì hai danh sách trả cùng một dòng
-    assert body["board"][0] == body["items"][0]
-
-
-async def test_board_hides_the_same_people_as_the_list(people):
-    hidden, shown = await people("Tên Bị Ẩn"), await people("Hiện Tên")
-    await upload_avatar(hidden.client)
-    await profile(hidden.customer_id, show_on_records=False, nickname="Bí Mật", racket="Lining")
-    await profile(shown.customer_id, show_on_records=True)
-    at = datetime.now(UTC) - timedelta(days=5)
-    await record(shown.customer_id, 200, at)
-    rid = await record(hidden.customer_id, 250, at + timedelta(days=1))
-    r = await hidden.client.get(LIST)
-    top, second = r.json()["board"]
-    assert (top["display_name"], top["is_me"]) == ("Hội viên ẩn danh", False)
-    for key in ("nickname", "tier", "avatar_url", "racket", "play_stats"):
-        assert top[key] is None, key
-    assert "Tên Bị Ẩn" not in r.text and "Bí Mật" not in r.text and "Lining" not in r.text
-    assert second["display_name"] == "Hiện Tên"
-    assert (await hidden.client.get(avatar_path(rid))).status_code == 404
-
-
-async def test_board_avatars_stop_at_the_eighth_row(anon, people):
-    hv = await people("Có Ảnh")
+async def test_avatar_of_a_row_on_the_month_board_only(anon, people):
+    top, hv = await people("Mười Cú Đầu"), await people("Có Ảnh")
     await upload_avatar(hv.client)
     await profile(hv.customer_id, show_on_records=True)
-    at = datetime.now(UTC) - timedelta(days=60)
-    ids = [await record(hv.customer_id, 200 + i, at + timedelta(days=i)) for i in range(9)]
-    board = (await anon.get(LIST)).json()["board"]
-    assert [i["id"] for i in board] == ids[:0:-1]
-    assert (await anon.get(board[-1]["avatar_url"])).status_code == 200
-    assert (await anon.get(avatar_path(ids[0]))).status_code == 404
+    # Tuần 29/12/2025 – 04/01/2026 vắt hai tháng: cuối tháng 12 đầy top 10 của tuần
+    for i in range(10):
+        await record(top.customer_id, 300 + i, vn(2025, 12, 30, 10) + timedelta(minutes=i))
+    january = await record(hv.customer_id, 100, vn(2026, 1, 2, 12))
+    assert (await anon.get(avatar_path(january))).status_code == 200
 
 
-async def test_avatar_of_a_break_pushed_off_the_list_is_gone(anon, people):
-    hv = await people("Có Ảnh")
-    await upload_avatar(hv.client)
-    await profile(hv.customer_id, show_on_records=True)
-    at = datetime.now(UTC) - timedelta(days=60)
-    first, second, *_ = [
-        await record(hv.customer_id, 200 + i, at + timedelta(days=i), url=MP4) for i in range(21)
-    ]
-    assert (await anon.get(avatar_path(first))).status_code == 404
-    assert (await anon.get(avatar_path(second))).status_code == 200
-
-
-async def test_avatar_has_its_own_rate_limit_wide_enough_for_a_full_list(anon):
-    assert tv.AVATAR_PER_MINUTE >= 20
+async def test_avatar_has_its_own_rate_limit_wide_enough_for_a_full_board(anon):
+    assert tv.AVATAR_PER_MINUTE >= 30  # ba kỳ, mỗi kỳ 10 ảnh
     for _ in range(tv.AVATAR_PER_MINUTE):
         assert (await anon.get(avatar_path(1))).status_code == 404
     assert (await anon.get(avatar_path(1))).status_code == 429
-    assert (await anon.get(LIST)).status_code == 200  # không ăn vào lượt của danh sách
+    assert (await anon.get(LIST)).status_code == 200  # không ăn vào lượt của bảng
     async with from_ip("203.0.113.9") as other:
         assert (await other.get(avatar_path(1))).status_code == 404
 
@@ -500,7 +488,7 @@ async def test_every_door_needs_the_code(anon, people, feed, code):
     await upload_avatar(hv.client)
     await profile(hv.customer_id, show_on_records=True)
     rid = await record(hv.customer_id, 250, datetime.now(UTC), url=MP4)
-    for path in (LIST, avatar_path(rid)):
+    for path in (LIST, break_path(rid), avatar_path(rid)):
         for client in (anon, hv.client):  # đăng nhập rồi cũng cần mã
             r = await client.get(with_code(path, code))
             assert (r.status_code, r.json()["detail"]["code"]) == (403, "E-TV-1")
@@ -518,7 +506,7 @@ async def test_code_ignores_case_and_avatar_links_carry_it(anon, people, feed):
     await record(hv.customer_id, 250, datetime.now(UTC), url=MP4)
     r = await anon.get(with_code(LIST, tv_link.code().upper()))
     assert r.status_code == 200
-    assert (await anon.get(r.json()["items"][0]["avatar_url"])).status_code == 200
+    assert (await anon.get(r.json()["top"][0]["avatar_url"])).status_code == 200
     async with connect(with_code(TV_LIVE, tv_link.code().upper())) as ws:
         assert (await ws.next())["type"] == "websocket.accept"
 

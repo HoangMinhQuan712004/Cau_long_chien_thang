@@ -216,13 +216,13 @@ class RecordBreakItem(BaseModel):
 
     id: int
     speed_kmh: int
-    delta_kmh: int | None = Field(description="Hơn kỷ lục trước bao nhiêu km/h; null = mốc đầu")
-    previous_kmh: int | None = Field(description="Kỷ lục ngay trước; null = mốc đầu")
-    is_current: bool = Field(description="Đang giữ kỷ lục của cả cụm")
-    is_baseline: bool = Field(description="Số đo đầu tiên của chuỗi; chỉ có khi period = all")
+    delta_kmh: int | None = Field(description="Hơn kỷ lục trước trong kỳ mấy km/h; null = mốc đầu")
+    previous_kmh: int | None = Field(description="Kỷ lục ngay trước trong kỳ; null = mốc đầu")
+    is_current: bool = Field(description="Đang giữ kỷ lục của kỳ (kỳ đã qua: giữ tới hết kỳ)")
+    is_baseline: bool = Field(description="Số đo đầu tiên của chuỗi của kỳ (mốc đầu)")
     held_days: int = Field(
-        description="Số ngày giữ kỷ lục theo ngày giờ VN: lần sau − lần này; đang giữ: hôm nay − "
-        "lần này. 0 = dưới 1 ngày"
+        description="Số ngày giữ kỷ lục theo ngày giờ VN: lần sau − lần này; đang giữ: hôm nay (kỳ "
+        "đã qua: ngày cuối kỳ) − lần này. 0 = dưới 1 ngày"
     )
     measured_at: dt.datetime
     label_date: dt.date = Field(
@@ -257,11 +257,10 @@ class TvLink(BaseModel):
     path: str = Field(description="Đường dẫn kèm mã, FE ghép tên miền đang mở: /tv?ma=…")
 
 
-class TvRecordList(BaseModel):
-    items: list[RecordBreakItem] = Field(
-        description="Lần phá kỷ lục có video, mới nhất trước, tối đa 20; `is_me` luôn false"
+class LiveRecordBreak(BaseModel):
+    """Dòng "phá kỷ lục" của một cú vừa đo, cho màn “Kỷ lục mới”."""
+
+    period: VideoPeriod = Field(
+        description="Kỳ rộng nhất mà cú này phá kỷ lục (all, year, month, week – chứa ngày đo)"
     )
-    board: list[RecordBreakItem] = Field(
-        description="Bảng kỷ lục trên màn chờ: lần phá kỷ lục mới nhất trước, có hay chưa có "
-        "video, tối đa 8"
-    )
+    item: RecordBreakItem = Field(description="Chênh lệch, kỷ lục trước… tính trong kỳ đó")
