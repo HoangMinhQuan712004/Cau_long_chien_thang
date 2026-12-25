@@ -115,7 +115,8 @@ export function TvRanking({ name, logoUrl, code, onDenied }: { name: string; log
                 Bảng xếp hạng
               </span>
             }
-            subtitle={`${name} · Top 10 cú đập nhanh nhất${data ? ` · ${periodPhrase(data)}` : ""}`}
+            // Một hàng, rộng tối đa 40rem: tên sân dài mà đẩy cụm Tuần / Tháng / Năm xuống hàng thì dòng 10 ra khỏi màn
+            subtitle={<span className="block max-w-[40rem] truncate">{`${name} · Top 10 cú đập nhanh nhất${data ? ` · ${periodPhrase(data)}` : ""}`}</span>}
             aside={
               <div className="flex flex-wrap items-center gap-2">
                 {/* Tab đang chọn theo bảng đang hiện: đổi kỳ mà chưa tải được thì không nói một kỳ, hiện kỳ khác */}

@@ -103,6 +103,7 @@ const PODIUM: Record<1 | 2 | 3, { order: string; ring: string; block: string; h:
 
 function PodiumPlace({ row, place, onPlay, kiosk }: { row: Row; place: 1 | 2 | 3; onPlay?: (c: Clip) => void; kiosk?: boolean }) {
   const video = onPlay ? row.video : null;
+  const tight = kiosk && Boolean(video); // TV hẹp hơn 640px: chừa chỗ cho ▶ nằm trong viên tốc độ
   const p = PODIUM[place];
   const first = place === 1;
   const t = ENTER[place];
@@ -158,14 +159,15 @@ function PodiumPlace({ row, place, onPlay, kiosk }: { row: Row; place: 1 | 2 | 3
             // Điện thoại: viên nhỏ lại cho vừa cột (3 cột chia ~110 px)
             "mt-1 inline-flex max-w-full items-center gap-0.5 rounded-full px-2 py-0.5 font-bold tabular-nums sm:gap-1.5 sm:px-4 sm:py-1",
             first ? "bg-cta text-sm text-cta-fg shadow-card sm:text-2xl" : "bg-surface/15 text-xs ring-1 ring-surface/20 sm:text-xl",
+            tight && "max-sm:px-1",
           )}
         >
-          <Bolt className={first ? "size-3.5 sm:size-5" : "size-3 text-cta sm:size-4"} />
+          <Bolt className={cn(first ? "size-3.5 sm:size-5" : "size-3 text-cta sm:size-4", tight && "max-sm:hidden")} />
           {row.speed_kmh}
           <span className="text-[0.5625rem] font-medium opacity-80 sm:text-xs">km/h</span>
           {/* Điện thoại ẩn nút ▶ trong viên (cả cột vẫn bấm được để xem video) */}
           {video ? (
-            <span className={kiosk ? "inline-flex" : "hidden sm:inline-flex"}>
+            <span className={kiosk ? "inline-flex max-sm:[&>span]:size-4 max-sm:[&_svg]:size-2.5" : "hidden sm:inline-flex"}>
               <PlayBadge />
             </span>
           ) : null}
@@ -189,8 +191,9 @@ export function Podium({ top3, onPlay, kiosk }: { top3: Row[]; onPlay?: (c: Clip
       {/* Khung bục hẹp (điện thoại 20rem, máy tính 42rem) – đèn ở stage-lights.tsx dùng đúng bề rộng này; điện thoại:
           khối hẹp (5rem) + khe rộng cho 3 cột không dính nhau */}
       <ol className="relative mx-auto flex max-w-xs items-end gap-5 px-4 pt-2 pb-4 sm:max-w-2xl sm:gap-6 sm:px-4 sm:pt-4" aria-label="Top 3">
-        {top3.map((r, i) => (
-          <PodiumPlace key={r.rank} row={r} place={(i + 1) as 1 | 2 | 3} onPlay={onPlay} kiosk={kiosk} />
+        {/* TV: dựng đúng thứ tự nhìn thấy (2 – 1 – 3) để phím mũi tên đi từ trái sang phải */}
+        {(kiosk ? [1, 0, 2] : [0, 1, 2]).filter((i) => i < top3.length).map((i) => (
+          <PodiumPlace key={top3[i].rank} row={top3[i]} place={(i + 1) as 1 | 2 | 3} onPlay={onPlay} kiosk={kiosk} />
         ))}
       </ol>
     </div>

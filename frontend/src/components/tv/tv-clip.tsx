@@ -36,9 +36,10 @@ export function TvClip({ clip, onClose }: { clip: Clip; onClose: () => void }) {
   return (
     <dialog ref={ref} onClose={onClose} aria-label={`Video: ${clip.name}`} className="m-auto h-[94svh] max-h-none w-[96vw] max-w-none flex-col overflow-hidden rounded-2xl border border-cta/60 bg-[#06180f] p-0 text-surface backdrop:bg-black/70 open:flex">
       <div className="flex shrink-0 items-center gap-4 px-5 py-3">
-        <p className="min-w-0 flex-1 truncate text-2xl font-extrabold">
-          {clip.name}
-          <span className="ml-3 text-lg font-semibold text-surface/80 tabular-nums">
+        {/* Tên dài chỉ rút phần tên: tốc độ và ngày luôn hiện đủ (màn dọc: xuống hàng riêng) */}
+        <p className="flex min-w-0 flex-1 items-baseline gap-x-3 text-2xl font-extrabold portrait:flex-col portrait:items-start">
+          <span className="max-w-full min-w-0 truncate">{clip.name}</span>
+          <span className="shrink-0 text-lg font-semibold text-surface/80 tabular-nums">
             {clip.speed} km/h{clip.measuredAt ? ` · đạt ${formatDayMonthYear(vnDate(clip.measuredAt))}` : ""}
           </span>
         </p>
