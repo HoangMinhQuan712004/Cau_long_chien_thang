@@ -1,6 +1,6 @@
 import "client-only";
 import { useSyncExternalStore } from "react";
-import { formatCountdown } from "@/lib/format";
+import { formatWait } from "@/lib/format";
 import { destination, isPublicBooking, memberHome } from "@/lib/safe-next";
 import { api, errorDetail, errorMessage } from "./client";
 import type { operations } from "./schema";
@@ -168,7 +168,7 @@ export function otpErrorText(errors: OtpErrorTexts, failure: OtpFailure): string
     return errors.otp_invalid.replace("{n}", String(failure.attemptsLeft ?? 0));
   }
   if (failure.code === "otp_rate_limited") {
-    return errors.otp_rate_limited.replace("{time}", formatCountdown(failure.retryAfter ?? 60));
+    return errors.otp_rate_limited.replace("{time}", formatWait(failure.retryAfter ?? 60));
   }
   if (Object.hasOwn(errors, failure.code)) return errors[failure.code];
   return failure.message ?? errors.unavailable;

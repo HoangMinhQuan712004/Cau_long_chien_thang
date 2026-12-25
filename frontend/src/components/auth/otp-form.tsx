@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { useCountdown } from "@/hooks/use-countdown";
 import { cn } from "@/lib/cn";
-import { formatCountdown } from "@/lib/format";
+import { formatWait } from "@/lib/format";
 
 const OTP_LENGTH = 6;
 export const EMPTY_OTP = Array<string>(OTP_LENGTH).fill("");
@@ -145,7 +145,7 @@ export function OtpForm({
             "disabled:cursor-not-allowed disabled:font-normal disabled:text-muted",
           )}
         >
-          {remaining > 0 ? t.resendIn.replace("{time}", formatCountdown(remaining)) : t.resend}
+          {remaining > 0 ? t.resendIn.replace("{time}", formatWait(remaining)) : t.resend}
         </button>
         {changePhone}
       </div>

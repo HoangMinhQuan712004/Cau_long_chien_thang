@@ -9,7 +9,7 @@ import { Field, fieldErrorId } from "@/components/ui/field";
 import { Modal } from "@/components/ui/modal";
 import { PasswordInput } from "@/components/ui/password-input";
 import { type OtpFailure, otpErrorText, otpResendAt, requestEmailVerify, verifyEmail } from "@/lib/api/auth";
-import { formatCountdown } from "@/lib/format";
+import { formatWait } from "@/lib/format";
 
 // Xác minh email hồ sơ: mật khẩu hiện tại ⇒ mã 6 số gửi tới email đang lưu ⇒ xong.
 // Hỏi mật khẩu để người cầm máy đang đăng nhập không gắn được email của họ vào tài khoản.
@@ -38,7 +38,7 @@ const LEAVE_CODES = new Set(["E-AUTH-1", "E-HV-8", "E-AUTH-35", "E-AUTH-36", "E-
 
 function errorTextOf(failure: OtpFailure): string {
   if (failure.code === "E-SEC-5") {
-    return `Bạn đã thử quá nhiều lần. Vui lòng thử lại sau ${formatCountdown(failure.retryAfter ?? 600)}.`;
+    return `Bạn đã thử quá nhiều lần. Vui lòng thử lại sau ${formatWait(failure.retryAfter ?? 600)}.`;
   }
   return otpErrorText(ERRORS, failure);
 }
