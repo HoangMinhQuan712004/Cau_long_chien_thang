@@ -1,7 +1,7 @@
 "use client";
 
 import { type CSSProperties, useEffect, useRef, useState } from "react";
-import { RecordPanel } from "@/components/member-area/record-card";
+import { RecordPanel, TvRecordPanel } from "@/components/member-area/record-card";
 import { LoopPlayer } from "@/components/records/loop-player";
 import { getRecordBreak, getTvRecordBreak, type LiveRecordBreak, type RecordBreakItem } from "@/components/records/requests";
 import { cn } from "@/lib/cn";
@@ -134,6 +134,7 @@ export function LiveRecordTakeover({
     };
   }, [recordId, code]);
   const panelItem = found ? { ...found.item, video: record.video } : fromLive(record);
+  const panelLabel = found ? breakLabel(found) : "Cú đập mới";
 
   const waiting = isUnattended && record.video === null;
   useEffect(() => {
@@ -196,9 +197,14 @@ export function LiveRecordTakeover({
               />
             )}
           </div>
-          {/* Điện thoại dựng dọc hẹp: khung thông tin gọn theo nội dung dưới video (video chiếm phần lớn màn hình) */}
-          <aside aria-label="Thông tin cú đập" className="relative min-h-0 overflow-hidden border-cta h-auto portrait:border-t-4 sm:portrait:h-1/2 landscape:shrink-0 landscape:w-(--panel-w) landscape:border-l-4" style={{ "--panel-w": PANEL_W } as CSSProperties}>
-            <RecordPanel item={panelItem} label={found ? breakLabel(found) : "Cú đập mới"} showDelta={found !== null} hint={unattended ? null : "Esc hoặc nút ✕ để đóng"} />
+          {/* Điện thoại dựng dọc hẹp: khung thông tin gọn theo nội dung dưới video (video chiếm phần lớn màn hình).
+              TV dọc hẹp (phóng to 200%) vẫn cao nửa màn: cột TV co theo khung, khung không cao thì cột mất */}
+          <aside aria-label="Thông tin cú đập" className={cn("relative min-h-0 overflow-hidden border-cta h-auto portrait:border-t-4 sm:portrait:h-1/2 landscape:shrink-0 landscape:w-(--panel-w) landscape:border-l-4", unattended && "portrait:h-1/2")} style={{ "--panel-w": PANEL_W } as CSSProperties}>
+            {unattended ? (
+              <TvRecordPanel item={panelItem} label={panelLabel} showDelta={found !== null} />
+            ) : (
+              <RecordPanel item={panelItem} label={panelLabel} showDelta={found !== null} hint="Esc hoặc nút ✕ để đóng" />
+            )}
           </aside>
         </div>
       ) : (
