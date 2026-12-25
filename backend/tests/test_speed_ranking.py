@@ -296,12 +296,12 @@ async def test_one_member_can_take_every_step_of_the_podium(admin, people):
     assert d["top"][0]["video"]["url"] == YT_B and d["top"][1]["video"] is None
     assert d["top"][2]["video"]["url"] == YT_A
     assert d["top"][2]["resource_name"] == court["name"] and d["top"][1]["resource_name"] is None
+    assert datetime.fromisoformat(d["top"][1]["measured_at"]) == vn(2032, 1, 2)
+    assert (d["me"]["rank"], d["me"]["speed_kmh"], d["me"]["gap_to_top10"]) == (1, 430, None)
     assert d["me"]["resource_name"] is None  # cú tốt nhất (430) không ghi sân
     await video_record(hv.customer_id, 440, vn(2032, 1, 10), None, court=court["code"])
     d = await ranking(hv.client, "month", day)
     assert d["me"]["resource_name"] == court["name"]
-    assert datetime.fromisoformat(d["top"][1]["measured_at"]) == vn(2032, 1, 2)
-    assert (d["me"]["rank"], d["me"]["speed_kmh"], d["me"]["gap_to_top10"]) == (1, 430, None)
 
 
 async def test_my_rank_counts_every_record_and_ties_by_time_then_id(people):
