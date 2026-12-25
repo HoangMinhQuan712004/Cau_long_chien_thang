@@ -245,7 +245,8 @@ export interface paths {
         put?: never;
         /**
          * Password Reset Confirm
-         * @description Đặt mật khẩu mới; JWT / phiên cũ hết hiệu lực. 400 E-AUTH-16.
+         * @description Đặt mật khẩu mới; JWT / phiên cũ hết hiệu lực. 400 E-AUTH-16 · 422 E-AUTH-26 (trùng SĐT) /
+         *     E-AUTH-40 (trùng mật khẩu cũ): ``reset_token`` còn dùng được để nhập lại.
          */
         post: operations["password_reset_confirm_api_v1_auth_password_reset_confirm_post"];
         delete?: never;
@@ -357,8 +358,9 @@ export interface paths {
          * @description Đổi mật khẩu; đang bắt đổi lần đầu thì không cần ``current_password``.
          *
          *     Xong: bỏ cờ, JWT cũ hết hiệu lực, cấp cookie mới ngay. Lỗi: 400 E-AUTH-28 (mật khẩu hiện tại
-         *     sai) · 422 ``weak_password`` / E-AUTH-26 (trùng SĐT) · 429 E-SEC-5 (> 5 lần / 10 phút, chung
-         *     với ``/auth/email/request``; đổi lần đầu không tính vì không hỏi mật khẩu cũ).
+         *     sai) · 422 ``weak_password`` / E-AUTH-26 (trùng SĐT) / E-AUTH-40 (trùng mật khẩu cũ) · 429
+         *     E-SEC-5 (> 5 lần / 10 phút, chung với ``/auth/email/request``; đổi lần đầu không tính vì không
+         *     hỏi mật khẩu cũ).
          */
         post: operations["change_password_api_v1_auth_password_change_post"];
         delete?: never;
@@ -404,7 +406,8 @@ export interface paths {
          * Admin Change Password
          * @description Tự đổi mật khẩu: thu hồi mọi phiên quản trị khác (``password_changed``), giữ phiên này.
          *
-         *     Lỗi: 400 E-AUTH-28 (mật khẩu hiện tại sai) · 422 ``weak_password`` · 429 E-SEC-5.
+         *     Lỗi: 400 E-AUTH-28 (mật khẩu hiện tại sai) · 422 ``weak_password`` / E-AUTH-40 (trùng mật khẩu
+         *     cũ) · 429 E-SEC-5.
          */
         post: operations["admin_change_password_api_v1_admin_account_password_post"];
         delete?: never;

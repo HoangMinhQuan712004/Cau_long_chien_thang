@@ -15,7 +15,7 @@ from app.core import images
 from app.core.audit import AuditActor, audit, audit_change
 from app.core.errors import AppError
 from app.core.security import hash_password, verify_password
-from app.modules.auth import sessions
+from app.modules.auth import member_accounts, sessions
 from app.modules.auth.models import AdminSession, Role, SessionEndReason, User, UserAvatar
 from app.modules.auth.schemas import AdminProfileOut, MySessionOut
 
@@ -79,12 +79,15 @@ async def change_password(
 ) -> None:
     """Admin / NV tự đổi mật khẩu: thu hồi mọi phiên khác, giữ phiên đang dùng.
 
-    Mật khẩu hiện tại sai -> 400 E-AUTH-28 (cùng mã phía khách).
+    Mật khẩu hiện tại sai -> 400 E-AUTH-28, mật khẩu mới trùng mật khẩu cũ -> 422 E-AUTH-40 (cùng
+    mã phía khách).
     """
     hashed = hash_password(new_password)  # băm trước khi khóa dòng
     user = await _lock_self(session, user_id)
     if not (user.hashed_password and verify_password(current, user.hashed_password)):
         raise AppError("E-AUTH-28", "Mật khẩu hiện tại không đúng.", 400)
+    if await member_accounts.reuses_password(user, new_password):
+        raise member_accounts.same_as_old()
     revoked = await sessions.replace_password(session, user, hashed, keep_session_id=session_id)
     audit(
         session,
