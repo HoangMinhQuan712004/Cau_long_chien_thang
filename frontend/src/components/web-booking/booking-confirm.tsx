@@ -60,7 +60,8 @@ export function BookingConfirm(p: Props) {
   const err = (k: Field) => p.errorOf(k);
   const locked = p.otp !== null || p.member;
   return (
-    <div className="mx-auto w-full max-w-xl space-y-5">
+    // data-no-install: bước thanh toán, không mời cài app
+    <div data-no-install className="mx-auto w-full max-w-xl space-y-5">
       {/* Khu hội viên trên điện thoại: lùi về chọn giờ bằng nút quay lại trên app bar (người dùng 13/11) ⇒ ẩn nút này */}
       <button type="button" onClick={p.onBack} className={cn("text-sm text-muted hover:text-foreground", p.member && "max-lg:hidden")}>
         ← Quay lại chọn giờ

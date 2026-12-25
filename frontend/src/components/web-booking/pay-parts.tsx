@@ -29,7 +29,9 @@ export const mmss = (sec: number) => `${String(Math.floor(sec / 60)).padStart(2,
 
 export function CopyButton({ text, label }: { text: string; label: string }) {
   const [done, setDone] = useState(false);
-  async function copy() {
+  async function copy(e: React.MouseEvent<HTMLButtonElement>) {
+    // Đặt ô tạm cạnh nút: trong hộp thoại (modal) thì phần ngoài hộp không chọn chữ được
+    const host = e.currentTarget.parentElement ?? document.body;
     try {
       await navigator.clipboard.writeText(text);
     } catch {
@@ -37,7 +39,7 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
       ta.value = text;
       ta.style.position = "fixed";
       ta.style.opacity = "0";
-      document.body.appendChild(ta);
+      host.appendChild(ta);
       ta.select();
       try {
         document.execCommand("copy");

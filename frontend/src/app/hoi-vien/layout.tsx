@@ -3,6 +3,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { FeedbackHost } from "@/components/feedback/feedback-host";
+import { InstallPrompt } from "@/components/install/install-prompt";
 import { MemberShell } from "@/components/member-area/member-shell";
 import { SiteFooter } from "@/components/site-footer";
 import { getBranding, getMemberMe, readCurrentUser } from "@/lib/api/server";
@@ -20,6 +21,9 @@ export default function MemberAreaLayout({ children }: { children: React.ReactNo
         <Gate>{children}</Gate>
       </Suspense>
       <FeedbackHost />
+      <Suspense fallback={null}>
+        <InstallPrompt />
+      </Suspense>
     </div>
   );
 }
