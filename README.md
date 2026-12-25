@@ -557,7 +557,15 @@ Khách và hội viên cài trang web lên điện thoại thành app riêng, m�
 | Việc | Cách làm |
 |---|---|
 | Android (Chrome, Edge) | Mở trang → menu → **Cài đặt ứng dụng** (hoặc "Thêm vào màn hình chính"). App có trong ngăn ứng dụng, mở không có thanh địa chỉ |
-| iPhone (Safari) | Mở trang → nút **Chia sẻ** → **Thêm vào Màn hình chính** |
+| iPhone (Safari) | Mở trang → nút **Chia sẻ** (Safari 26: nút **…** rồi **Chia sẻ**) → **Thêm vào MH chính** |
+
+**Nút "Tải về" (lời mời cài, nhánh `feat/install-app`):**
+
+- Thanh mời ở đáy trang khách và khu hội viên, chỉ trên điện thoại / máy tính bảng cảm ứng và khi chưa mở từ app. Không hiện ở quản trị, `/tv`, đăng nhập / đăng ký / mật khẩu, bước xác nhận và trang thanh toán; đang có thanh "Bạn đang chọn" hoặc thẻ "Đang giữ chỗ" thì ẩn.
+- Android: trình duyệt có `beforeinstallprompt` thì nút mở hộp cài của máy, không có thì hiện hướng dẫn menu trình duyệt. iPhone / iPad: bảng 3 bước có hình theo Safari 26, Safari cũ, Chrome, iPad. Trong Zalo, Facebook, Instagram, TikTok: hướng dẫn mở bằng Safari / Chrome, có nút chép link.
+- Bấm ✕, từ chối hộp cài hoặc đóng hướng dẫn: ẩn 14 ngày (`SNOOZE_MS` ở `frontend/src/lib/install.ts`). Android cài xong: không hiện nữa. Mở lại bất cứ lúc nào bằng **Tải app** trong menu tài khoản hội viên hoặc **Tải app về máy** ở chân trang.
+- Không thêm service worker, không theo dõi khách; mốc ẩn chỉ lưu trên máy khách (`localStorage` `wk-install-off`).
+- Chrome có thể chỉ bắn `beforeinstallprompt` sau khi khách đã chạm trang và xem khoảng 30 giây; trước đó nút hiện hướng dẫn menu.
 
 - Manifest do `frontend/src/app/manifest.ts` sinh (kiểm: `<site>/manifest.webmanifest`): tên **"Đặt sân Chiến Thắng"**, tên dưới icon **"Chiến Thắng"**, `display: standalone`, dọc, màu thanh trạng thái và màn chờ `#234839` (xanh header).
 - Icon sinh bằng code ở `/pwa-icon/{180,192,512,192-maskable,512-maskable}` (quả cầu lông trắng trên nền xanh), không có file ảnh trong repo.

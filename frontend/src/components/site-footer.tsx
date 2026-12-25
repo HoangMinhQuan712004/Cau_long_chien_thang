@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { AddressMap, mapsOpenUrl } from "@/components/address-map";
+import { InstallEntry } from "@/components/install/install-prompt";
 import { openingText, WithPublicPrices } from "@/components/public-prices";
 import { NetMesh } from "@/components/net-mesh";
 import { getBranding } from "@/lib/api/server";
@@ -29,13 +30,14 @@ function Row({ icon, children }: { icon: keyof typeof ICON; children: React.Reac
 export async function SiteFooter() {
   const info = await getBranding();
   return (
-    <footer className="relative isolate mt-16 overflow-hidden bg-appbar text-sm text-surface">
+    <footer data-site-footer className="relative isolate mt-16 overflow-hidden bg-appbar text-sm text-surface">
       {/* Mắt lưới mờ 2 đầu như banner */}
       <NetMesh />
       <div className="mx-auto grid max-w-6xl grid-cols-1 gap-6 px-4 py-8 sm:gap-8 sm:py-10 md:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_16rem] lg:items-start">
         <div className="min-w-0">
           <p className="text-xl leading-tight font-extrabold tracking-tight wrap-anywhere sm:text-2xl">{info.name}</p>
           <p className="mt-2 max-w-xs text-surface/70">Đặt sân online, tìm bạn chơi, theo dõi kỷ lục cú đập.</p>
+          <InstallEntry className="mt-3 inline-flex min-h-11 items-center rounded-lg border border-surface/30 px-4 font-semibold hover:bg-surface/15 focus-ring">Tải app về máy</InstallEntry>
         </div>
         <ul className="min-w-0 space-y-3">
           <Row icon="pin">
