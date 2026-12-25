@@ -248,6 +248,19 @@ class ResetConfirmIn(_In):
     password: NewPassword
 
 
+# ---------- Xác minh email hồ sơ ----------
+
+
+class EmailCodeIn(_In):
+    """Địa chỉ lấy từ hồ sơ, không nhận từ client; luôn cần mật khẩu hiện tại."""
+
+    current_password: str = Field(min_length=1, max_length=128)
+
+
+class EmailOtpIn(_In):
+    otp: OtpDigits
+
+
 # ---------- Google, xác minh SĐT của khách ----------
 
 

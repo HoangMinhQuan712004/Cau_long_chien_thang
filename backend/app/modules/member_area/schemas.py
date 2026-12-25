@@ -14,6 +14,11 @@ class MemberMeOut(BaseModel):
     short_name: str = Field(description="Từ cuối của Họ tên (nút tài khoản, chữ cái avatar)")
     nickname: str | None
     email: str | None
+    email_verified: bool = Field(description="Email hồ sơ đã xác minh; đổi / xóa email -> false")
+    recovery_email_ready: bool = Field(
+        description="Đã có email nhận mã quên mật khẩu (email hồ sơ đã xác minh, hoặc email của "
+        "Google đang liên kết); false -> nhắc thêm / xác minh email"
+    )
     phone: str = Field(description="Đầy đủ 0xxxxxxxxx – FE nhóm 4-3-3")
     joined_at: dt.date = Field(description="Ngày tạo hồ sơ hội viên (giờ VN)")
     tier: str | None = Field(description="Trình độ = Hạng (8 bậc); null = chưa xếp hạng")

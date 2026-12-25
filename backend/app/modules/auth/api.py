@@ -13,6 +13,7 @@ from app.core.config import settings
 from app.core.errors import AppError
 from app.core.security import decode_token
 from app.modules.auth import (
+    account_email,
     cookies,
     demo,
     deps,
@@ -311,6 +312,12 @@ async def linked_phones(session: AsyncSession, phones: set[str]) -> set[str]:
 
 async def is_member(session: AsyncSession, user: User) -> bool:
     return await membership.member_profile_id(session, user) is not None
+
+
+async def recovery_email_ready(session: AsyncSession, user_id: int) -> bool:
+    """Tài khoản đã có email nhận mã quên mật khẩu (email hồ sơ đã xác minh hoặc email Google)."""
+    user = await session.get(User, user_id)
+    return user is not None and await account_email.recovery_email(session, user) is not None
 
 
 async def set_full_name(session: AsyncSession, user_id: int, full_name: str) -> None:

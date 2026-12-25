@@ -7,7 +7,7 @@ Hàm ghi **không commit** – lớp gọi (BFF ``member_area``) gộp cùng vi�
 """
 
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 
 from email_validator import EmailNotValidError, validate_email
 from sqlalchemy import func, select
@@ -34,6 +34,7 @@ class SelfProfile:
     full_name: str
     nickname: str | None
     email: str | None
+    email_verified: bool
     phone: str
     joined_at: datetime
     tier: str | None
@@ -121,6 +122,7 @@ async def _to_profile(session: AsyncSession, c: Customer) -> SelfProfile:
         full_name=c.full_name,
         nickname=c.nickname,
         email=c.email,
+        email_verified=c.email is not None and c.email_verified_at is not None,
         phone=c.phone,
         joined_at=c.created_at,
         tier=c.tier,
@@ -243,6 +245,8 @@ async def update_profile(
 
     for name in changed:
         setattr(c, name, after[name])
+    if "email" in changed:  # kể cả chỉ đổi hoa / thường: địa chỉ mới phải xác minh lại
+        c.email_verified_at = None
     c.version += 1
     if "tier" in changed:
         # T-042: dòng riêng, hiện trong Lịch sử thao tác (người làm = hội viên)
@@ -276,3 +280,21 @@ async def update_profile(
         detail["renamed_items"] = await engine.rename_customer(session, booking_refs(c), full_name)
     audit(session, actor, "member.self_update", "customer", c.member_code, detail)
     return await _to_profile(session, c), True
+
+
+async def mark_email_verified(
+    session: AsyncSession, customer_id: int, email: str | None, actor: AuditActor
+) -> bool:
+    """Mã gửi tới ``email`` vừa được nhập đúng: hồ sơ **vẫn** dùng đúng địa chỉ đó thì ghi đã xác
+    minh, đổi rồi -> False. Không tăng ``version``: form hồ sơ đang mở vẫn lưu được."""
+    c = await _member(session, customer_id, lock=True)
+    if c is None or email is None or c.email != email:
+        return False
+    c.email_verified_at = datetime.now(UTC)
+    detail = audit_detail(
+        c.member_code,
+        c.full_name,
+        [audit_change("Xác minh email", None, mask_email(email))],
+    )
+    audit(session, actor, "member.email_verified", "customer", c.member_code, detail)
+    return True

@@ -1,0 +1,264 @@
+"""Luật xác minh email + quên mật khẩu qua email, không cần DB (phiên giả).
+
+Chạy riêng: ``pytest --noconftest tests/test_email_rules.py``. Luồng API thật có DB ở
+``test_email_verify.py`` và ``test_password_reset_email.py``.
+"""
+
+from datetime import UTC, datetime
+from functools import cache
+from types import SimpleNamespace
+
+import pytest
+
+from app.core.audit import AuditActor
+from app.core.config import settings
+from app.core.errors import AppError
+from app.core.security import hash_password
+from app.modules.auth import account_email, membership, otp
+from app.modules.auth.models import OtpPurpose, Role, User
+from app.modules.members import api as members
+from app.modules.members import self_service
+from app.modules.members.models import Customer
+from tests.stub_session import StubSession
+
+PHONE = "0987654321"
+EMAIL = "Lan@gmail.com"
+GOOGLE_EMAIL = "lan.google@gmail.com"
+PASSWORD = "MatKhauCu1"
+ACTOR = AuditActor(type="customer", id=1, label="Lan")
+VERIFIED = datetime(2026, 12, 1, tzinfo=UTC)
+
+
+def customer(**changes) -> Customer:
+    values = {
+        "id": 5,
+        "kind": "member",
+        "member_code": "HV0005",
+        "full_name": "Lan",
+        "phone": PHONE,
+        "email": EMAIL,
+        "email_verified_at": VERIFIED,
+        "show_on_records": False,
+        "version": 1,
+        **changes,
+    }
+    return Customer(**values)
+
+
+@cache
+def password_hash() -> str:
+    return hash_password(PASSWORD)
+
+
+def account(**changes) -> User:
+    values = {
+        "id": 1,
+        "phone": PHONE,
+        "full_name": "Lan",
+        "role": Role.MEMBER,
+        "is_active": True,
+        "phone_verified_at": VERIFIED,
+        "hashed_password": password_hash(),
+        "must_change_password": False,
+        "token_version": 0,
+        **changes,
+    }
+    return User(**values)
+
+
+@pytest.fixture
+def profile(monkeypatch):
+    """Hồ sơ hội viên của tài khoản; đổi ``email`` / ``email_verified`` ngay trong test."""
+    state = SimpleNamespace(member=True, email=EMAIL, email_verified=True)
+
+    async def member_profile_id(_session, user):
+        return 5 if state.member and user.role == Role.MEMBER else None
+
+    async def get_self_profile(_session, _customer_id):
+        return state
+
+    monkeypatch.setattr(membership, "member_profile_id", member_profile_id)
+    monkeypatch.setattr(members, "get_self_profile", get_self_profile)
+    return state
+
+
+# ------------------------------------------------------------------ hồ sơ: đổi email mất dấu (E-5)
+
+
+async def save(monkeypatch, c: Customer, **changes) -> None:
+    async def member(_session, _customer_id, lock=False):
+        assert lock
+        return c
+
+    async def rename(*_args):
+        return 0
+
+    monkeypatch.setattr(self_service, "_member", member)
+    monkeypatch.setattr(self_service.engine, "rename_customer", rename)
+    data = {
+        "full_name": c.full_name,
+        "nickname": None,
+        "email": c.email,
+        "tier": None,
+        "racket": None,
+        "show_on_records": False,
+        "version": c.version,
+        **changes,
+    }
+    await self_service.update_profile(StubSession(), c.id, self_service.SelfUpdate(**data), ACTOR)
+
+
+@pytest.mark.parametrize("email", ["khac@gmail.com", EMAIL.lower(), None, "  "])
+async def test_changing_or_removing_email_drops_verification(monkeypatch, email):
+    c = customer()
+    await save(monkeypatch, c, email=email)
+    assert c.email != EMAIL and c.email_verified_at is None
+
+
+async def test_other_changes_keep_verification(monkeypatch):
+    c = customer()
+    await save(monkeypatch, c, full_name="Lan Anh", email=f" {EMAIL} ")
+    assert c.full_name == "Lan Anh" and c.email_verified_at == VERIFIED
+
+
+@pytest.mark.parametrize(
+    ("current", "marked"),
+    [(EMAIL, True), (EMAIL.lower(), False), ("khac@gmail.com", False), (None, False)],
+)
+async def test_only_the_address_that_got_the_code_is_marked(monkeypatch, current, marked):
+    c = customer(email=current, email_verified_at=None)
+
+    async def member(_session, _customer_id, lock=False):
+        assert lock  # khóa dòng: không chen được một lần đổi email giữa lúc so và lúc ghi
+        return c
+
+    monkeypatch.setattr(self_service, "_member", member)
+    assert await members.mark_email_verified(StubSession(), 5, EMAIL, ACTOR) is marked
+    assert (c.email_verified_at is not None) is marked
+
+
+# ------------------------------------------------------------------ email nhận mã (E-3)
+
+
+async def test_verified_profile_email_comes_first(profile):
+    user = account(google_sub="g", google_email=GOOGLE_EMAIL)
+    assert await account_email.recovery_email(StubSession(), user) == EMAIL
+
+
+async def test_google_email_when_profile_email_is_not_verified(profile):
+    profile.email_verified = False
+    user = account(google_sub="g", google_email=GOOGLE_EMAIL)
+    assert await account_email.recovery_email(StubSession(), user) == GOOGLE_EMAIL
+
+
+async def test_unverified_email_is_never_used(profile):
+    profile.email_verified = False
+    assert await account_email.recovery_email(StubSession(), account()) is None
+
+
+async def test_google_email_without_a_linked_google_account_is_not_used(profile):
+    profile.email = None
+    profile.email_verified = False
+    user = account(google_sub=None, google_email=GOOGLE_EMAIL)
+    assert await account_email.recovery_email(StubSession(), user) is None
+
+
+@pytest.mark.parametrize("role", [Role.ADMIN, Role.STAFF])
+async def test_admin_and_staff_have_no_recovery_email(profile, role):
+    user = account(role=role, google_sub="g", google_email=GOOGLE_EMAIL)
+    assert await account_email.recovery_email(StubSession(), user) is None
+
+
+# ------------------------------------------------------------------ xin mã xác minh (E-4)
+
+
+@pytest.fixture
+def issued(monkeypatch):
+    """Ghi lại các lần phát mã; kênh email bật, còn hạn mức."""
+    calls: list[dict] = []
+
+    async def issue(_session, purpose, phone, user_id, _ip, *, email=None, ttl_minutes=None):
+        calls.append(
+            {"purpose": purpose, "phone": phone, "user_id": user_id, "email": email}
+            | {"ttl": ttl_minutes}
+        )
+        return otp.IssuedCode(7, "482913", 60, email)
+
+    async def deliver(*_args, **_kwargs): ...
+
+    async def quota(_session) -> bool:
+        return True
+
+    monkeypatch.setattr(otp, "issue", issue)
+    monkeypatch.setattr(otp, "deliver", deliver)
+    monkeypatch.setattr(otp, "email_quota_left", quota)
+    monkeypatch.setattr(settings, "SMTP_USER", "san@gmail.com")
+    monkeypatch.setattr(settings, "SMTP_PASSWORD", "x")
+    monkeypatch.setattr(settings, "OTP_TEST_MODE", False)
+    return calls
+
+
+async def refused(user: User, password: str = PASSWORD) -> str:
+    with pytest.raises(AppError) as caught:
+        await account_email.request_code(StubSession(), user, password, None)
+    return caught.value.code
+
+
+async def test_code_goes_to_the_profile_email(profile, issued):
+    profile.email_verified = False
+    sent = await account_email.request_code(StubSession(), account(), PASSWORD, None)
+    assert sent.test_otp is None  # ngoài chế độ thử không bao giờ trả mã
+    assert issued == [
+        {
+            "purpose": OtpPurpose.EMAIL_VERIFY,
+            "phone": PHONE,
+            "user_id": 1,
+            "email": EMAIL,
+            "ttl": settings.EMAIL_OTP_TTL_MINUTES,
+        }
+    ]
+
+
+async def test_request_is_refused_without_issuing_a_code(profile, issued, monkeypatch):
+    profile.email_verified = False
+    assert await refused(account(), "SaiMatKhau1") == "E-AUTH-28"
+    assert await refused(account(hashed_password=None, google_sub="g")) == "E-AUTH-35"
+    profile.email = None
+    assert await refused(account()) == "E-AUTH-36"
+    profile.email, profile.email_verified = EMAIL, True
+    assert await refused(account()) == "E-AUTH-37"
+    profile.member = False
+    assert await refused(account()) == "E-HV-8"
+    profile.member, profile.email_verified = True, False
+    monkeypatch.setattr(settings, "SMTP_PASSWORD", "")
+    assert await refused(account()) == "E-AUTH-38"
+    assert issued == []
+
+
+async def test_daily_limit_stops_verification_mail(profile, issued, monkeypatch):
+    profile.email_verified = False
+
+    async def no_quota(_session) -> bool:
+        return False
+
+    monkeypatch.setattr(otp, "email_quota_left", no_quota)
+    assert await refused(account()) == "E-AUTH-38"
+    assert issued == []
+
+
+async def test_right_code_after_email_changed_is_refused(profile, monkeypatch):
+    async def verify(_session, purpose, phone, _code, token_minutes, *, user_id=None):
+        assert (purpose, phone, user_id) == (OtpPurpose.EMAIL_VERIFY, PHONE, 1)
+        return SimpleNamespace(email="cu@gmail.com"), None
+
+    async def mark(_session, _customer_id, email, _actor) -> bool:
+        assert email == "cu@gmail.com"
+        return False
+
+    monkeypatch.setattr(otp, "verify", verify)
+    monkeypatch.setattr(members, "mark_email_verified", mark)
+    session = StubSession()
+    with pytest.raises(AppError) as caught:
+        await account_email.verify(session, account(), "482913")
+    assert caught.value.code == "E-AUTH-15"
+    assert session.commits == 1  # mã đã dùng, không thử lại được
