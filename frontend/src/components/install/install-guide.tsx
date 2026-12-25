@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/web-booking/pay-parts";
@@ -30,11 +30,31 @@ const TABS: Record<InstallTarget["os"], [InstallGuide, string][]> = {
 export function InstallGuideSheet() {
   const open = useInstallGuideOpen();
   const target = useInstallTarget();
+  const shown = open && target !== null;
+  useFocusAfterClose(shown);
   return (
-    <BottomSheet open={open && target !== null} onClose={closeGuide} title={`Cài app ${APP_SHORT_NAME}`}>
+    <BottomSheet open={shown} onClose={closeGuide} title={`Cài app ${APP_SHORT_NAME}`}>
       {target ? <Guide target={target} /> : null}
     </BottomSheet>
   );
+}
+
+/** Đóng hộp thì trình duyệt tự trả tiêu điểm về nút mở. Nút đó không còn (thanh mời vừa ẩn) ⇒ về nội dung chính,
+ *  không cuộn trang. Effect của BottomSheet (con) chạy trước nên lúc này hộp đã đóng. */
+function useFocusAfterClose(shown: boolean) {
+  const wasShown = useRef(false);
+  useEffect(() => {
+    if (shown) {
+      wasShown.current = true;
+      return;
+    }
+    if (!wasShown.current) return;
+    wasShown.current = false;
+    const main = document.querySelector("main");
+    if (document.activeElement !== document.body || !main) return;
+    main.tabIndex = -1;
+    main.focus({ preventScroll: true });
+  }, [shown]);
 }
 
 function Guide({ target: { os, guide } }: { target: InstallTarget }) {

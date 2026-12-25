@@ -10,6 +10,7 @@ type InstallPromptEvent = Event & { prompt: () => Promise<unknown>; userChoice: 
 const KEY = "wk-install-off";
 let promptEvent: InstallPromptEvent | null = null;
 let guideOpen = false;
+let prompting = false; // hộp cài của máy đang mở
 // Trình duyệt chặn bộ nhớ ⇒ chỉ nhớ tới khi tải lại trang
 let memory = 0;
 const listeners = new Set<() => void>();
@@ -61,15 +62,19 @@ function setGuide(open: boolean) {
 
 /** Gọi ngay trong lần bấm: Android có hộp cài của máy thì mở hộp đó, còn lại mở bảng hướng dẫn. */
 export async function openInstall() {
+  if (prompting) return;
   const event = promptEvent;
   if (!event) return setGuide(true);
   promptEvent = null; // mỗi sự kiện chỉ mở được một lần
+  prompting = true;
   try {
     await event.prompt();
     const { outcome } = await event.userChoice;
     hideUntil(outcome === "accepted" ? INSTALLED : Date.now() + SNOOZE_MS);
   } catch {
     setGuide(true);
+  } finally {
+    prompting = false;
   }
 }
 

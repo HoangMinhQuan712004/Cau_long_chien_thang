@@ -381,7 +381,7 @@ function AccountMenu({ onDark = false }: { onDark?: boolean }) {
           })}
           <div className="my-1 border-t border-border" />
           <PushControl variant="menu" audience="member" />
-          <InstallEntry role="menuitem" onClick={() => setOpen(false)} className={row}>
+          <InstallEntry role="menuitem" onClick={() => close(true)} className={row}>
             Tải app
           </InstallEntry>
           <div className="my-1 border-t border-border" />
