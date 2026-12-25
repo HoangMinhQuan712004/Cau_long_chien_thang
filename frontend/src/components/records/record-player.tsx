@@ -35,10 +35,10 @@ const clock = (sec: number) => {
 
 const ctrl = "grid size-11 shrink-0 place-items-center rounded-full text-surface hover:bg-surface/15 focus-ring-inverse sm:size-9";
 
-export function RecordPlayer({ video, speed, name, panel, className }: { video: RecordVideo | null; speed: number; name: string; panel?: ReactNode; className?: string }) {
+export function RecordPlayer({ video, speed, name, panel, className, autoPlay = false }: { video: RecordVideo | null; speed: number; name: string; panel?: ReactNode; className?: string; /** Popup trên TV: phát ngay, tắt tiếng */ autoPlay?: boolean }) {
   const title = `${speed} km/h · ${name}`;
   const ytId = video && video.kind === "youtube" ? videoYoutubeId(video) : null;
-  const [ytPlaying, setYtPlaying] = useState(false);
+  const [ytPlaying, setYtPlaying] = useState(autoPlay);
   const hideOverlay = ytPlaying; // iframe đang chạy: nhường chỗ cho điều khiển của YouTube
 
   return (
@@ -60,11 +60,11 @@ export function RecordPlayer({ video, speed, name, panel, className }: { video: 
           </p>
         </div>
       ) : video.kind === "file" ? (
-        <FilePlayer url={video.url} title={title} panel={panel} badge={<SpeedBadge speed={speed} name={name} />} />
+        <FilePlayer url={video.url} title={title} panel={panel} badge={<SpeedBadge speed={speed} name={name} />} autoPlay={autoPlay} />
       ) : ytId ? (
         ytPlaying ? (
           <iframe
-            src={youtubeEmbed(ytId)}
+            src={autoPlay ? `${youtubeEmbed(ytId)}&mute=1` : youtubeEmbed(ytId)}
             title={title}
             allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
             allowFullScreen
@@ -126,7 +126,7 @@ function SpeedBadge({ speed, name }: { speed: number; name: string }) {
 
 type Overlay = "" | "popover" | "fixed";
 
-function FilePlayer({ url, title, panel, badge }: { url: string; title: string; panel?: ReactNode; badge: ReactNode }) {
+function FilePlayer({ url, title, panel, badge, autoPlay }: { url: string; title: string; panel?: ReactNode; badge: ReactNode; autoPlay: boolean }) {
   const wrap = useRef<HTMLDivElement>(null);
   const vid = useRef<HTMLVideoElement>(null);
   const fullBtn = useRef<HTMLButtonElement>(null);
@@ -366,6 +366,8 @@ function FilePlayer({ url, title, panel, badge }: { url: string; title: string; 
               ref={vid}
               src={url}
               preload="metadata"
+              autoPlay={autoPlay}
+              muted={autoPlay}
               playsInline
               aria-label={title}
               onClick={toggle}

@@ -41,7 +41,8 @@ export function useArrowFocus() {
     const onKey = (e: KeyboardEvent) => {
       const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
       if (!step) return;
-      const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-tv] button:not(:disabled)"));
+      const scope = document.querySelector("[data-tv] dialog[open]") ? "[data-tv] dialog[open]" : "[data-tv]"; // popup mở: chỉ đi trong popup
+      const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>(`${scope} button:not(:disabled)`));
       if (buttons.length === 0) return;
       e.preventDefault();
       const at = buttons.findIndex((b) => b === document.activeElement);
