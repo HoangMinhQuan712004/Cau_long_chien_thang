@@ -84,7 +84,7 @@ async def admin_profile(current: AdminSessionDep, session: SessionDep):
 async def admin_rename(data: AdminProfileIn, current: AdminSessionDep, session: SessionDep):
     """Chỉ Admin tự sửa họ tên (NV -> 403 E-AUTH-2). Tên rỗng / quá 50 ký tự -> 422."""
     admin_session, user = current
-    updated = await admin_account.rename(session, user.id, data.full_name)
+    updated = await admin_account.rename(session, user.id, admin_session.id, data.full_name)
     return await admin_account.profile(session, admin_session, updated)
 
 
@@ -113,7 +113,10 @@ async def admin_change_password(
 @admin_account_router.post(
     "/first-password",
     status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[Depends(require_origin)],
+    dependencies=[
+        Depends(require_origin),
+        Depends(rate_limit("admin.first_password", 5, window_s=600, key="user")),
+    ],
 )
 async def admin_first_password(
     data: AdminFirstPasswordIn, current: AdminSessionAnyState, session: SessionDep
@@ -121,10 +124,11 @@ async def admin_first_password(
     """Đặt mật khẩu mới thay mật khẩu được giao: giữ phiên này, đăng xuất nơi khác.
 
     Lỗi: 403 E-AUTH-2 (tài khoản không bị yêu cầu đổi) · 422 ``weak_password`` / E-AUTH-26 (trùng
-    SĐT) / E-AUTH-40 (trùng mật khẩu được giao).
+    SĐT) / E-AUTH-40 (trùng mật khẩu được giao) · 401 E-AUTH-1 ``password_changed`` (Admin vừa đặt
+    lại) · 429 E-SEC-5 (> 5 lần / 10 phút).
     """
     admin_session, user = current
-    await admin_account.set_first_password(session, user.id, admin_session.id, data.new_password)
+    await admin_account.set_first_password(session, user, admin_session.id, data.new_password)
 
 
 @admin_account_router.get("/sessions", response_model=list[MySessionOut])
@@ -204,10 +208,10 @@ async def upload_my_avatar(
 
     422 / 413 E-HV-13 (định dạng / dung lượng / vùng cắt) · 429 E-SEC-5.
     """
-    _, user = current
+    admin_session, user = current
     data = await file.read(settings.AVATAR_MAX_BYTES + 1)
     crop = images.Crop(crop_x, crop_y, crop_size)
-    etag = await admin_account.save_avatar(session, user.id, data, crop)
+    etag = await admin_account.save_avatar(session, user.id, admin_session.id, data, crop)
     return {"avatar_url": sessions.avatar_url(user.id, etag)}
 
 
@@ -221,8 +225,8 @@ async def upload_my_avatar(
 )
 async def delete_my_avatar(current: AdminSessionDep, session: SessionDep):
     """Tự xóa ảnh -> về chữ cái. Chưa có ảnh -> vẫn 204."""
-    _, user = current
-    await admin_account.delete_avatar(session, user.id)
+    admin_session, user = current
+    await admin_account.delete_avatar(session, user.id, admin_session.id)
 
 
 @admin_me_router.get(

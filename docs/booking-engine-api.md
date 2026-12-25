@@ -1000,7 +1000,7 @@ Lỗi dạng `{detail:{code,message,…}}`. Mọi POST cần `Origin` hợp lệ
 | POST | `/auth/register` → **410** `E-AUTH-32` **(T-021)** | công khai | Đăng ký không OTP đã đóng. Trước T-021 route này nhận `{full_name, phone, password}` và tạo tài khoản luôn |
 | POST | `/auth/refresh` · `/auth/logout` · GET `/auth/me` | khách | Như cũ; JWT mang thêm claim `ver` |
 | GET | `/admin/auth/me` | Admin/nhân viên | `{account, expires_at}`; gọi được cả khi còn phải đổi mật khẩu |
-| POST | `/admin/account/first-password` `{new_password}` → 204 | Admin/nhân viên đang bị bắt đổi | Thay mật khẩu được giao, không hỏi mật khẩu hiện tại; giữ phiên này, đăng xuất nơi khác. Lỗi: 403 `E-AUTH-2` (không bị yêu cầu đổi) · 422 `weak_password` / `E-AUTH-26` / `E-AUTH-40` |
+| POST | `/admin/account/first-password` `{new_password}` → 204 | Admin/nhân viên đang bị bắt đổi | Thay mật khẩu được giao, không hỏi mật khẩu hiện tại; giữ phiên này, đăng xuất nơi khác. Lỗi: 403 `E-AUTH-2` (không bị yêu cầu đổi) · 401 `E-AUTH-1` `password_changed` (Admin vừa đặt lại) · 422 `weak_password` / `E-AUTH-26` / `E-AUTH-40` · 429 `E-SEC-5` (> 5 lần / 10 phút) |
 | POST | `/admin/auth/logout` | Admin/nhân viên | Thu hồi phiên hiện tại |
 | GET | `/auth/password-reset/channels` | công khai | `{email: bool, phone: bool}`: web đang gửi được mã qua đâu (cả web, không theo SĐT). Giao diện hiện bước chọn khi có cả hai |
 | POST | `/auth/password-reset/request` `{phone, channel?}` → 202 | công khai | `channel`: `email` \| `phone`, chỉ gửi đúng đường đó. Không gửi `channel` = email trước, không có thì SĐT. `{resend_after}`; chế độ thử thêm `test_otp` (mục 11.5). Đường đang không gửi được → 503 `E-AUTH-23`, giống nhau cho mọi số |
@@ -1055,7 +1055,7 @@ Trang `/admin/nhan-vien` (menu "Nhân viên"). Nhân viên gọi các route này
 
 Giao diện: nút **Tạo mật khẩu ngẫu nhiên**; sau khi tạo hiện mã + tên đăng nhập với nút **Sao chép tên đăng nhập** / **Sao chép cả mật khẩu** (mật khẩu không hiện lại sau khi rời trang); **Khóa** cần bấm hai lần ("Bấm lần nữa để khóa"), rồi **Mở khóa**; **Phiên đang mở (n)** liệt kê phiên với nút **Đăng xuất** từng phiên. Mọi thao tác ghi nhật ký (`staff.create`, `staff.update`, `staff.disable`, `staff.enable`, `staff.password_reset`, `auth.session_revoked`).
 
-**Mật khẩu được giao.** Tạo nhân viên, đặt lại mật khẩu nhân viên và seed Admin đầu tiên bật `must_change_password`. Phiên quản trị còn cờ này nhận 403 `E-AUTH-25` ở mọi API quản trị và `/push/*` cần đăng nhập; chỉ `GET /admin/auth/me`, `POST /admin/account/first-password` và `POST /admin/auth/logout` dùng được. Giao diện chuyển sang `/doi-mat-khau`. Cờ tắt khi đặt mật khẩu mới, Quên mật khẩu hoặc lệnh `reset_admin_password`. Ba websocket chỉ nhận token hội viên hoặc mã màn hình TV.
+**Mật khẩu được giao.** Tạo nhân viên, đặt lại mật khẩu nhân viên và seed Admin đầu tiên bật `must_change_password`. Phiên quản trị còn cờ này nhận 403 `E-AUTH-25` ở mọi API quản trị và `/push/*` cần đăng nhập; chỉ `GET /admin/auth/me`, `POST /admin/account/first-password` và `POST /admin/auth/logout` dùng được. Giao diện chuyển sang `/doi-mat-khau`. Cờ tắt khi đặt mật khẩu mới, Quên mật khẩu hoặc lệnh `reset_admin_password`. Đường công khai (`/web/booking/*`, `/tv/*`) và việc đếm lượt gọi chạy như thường. Ba websocket chỉ nhận token hội viên hoặc mã màn hình TV. Phiên bị thu hồi trong lúc request đang chờ (Admin vừa đặt lại mật khẩu) thì mọi thao tác ở Hồ sơ của tôi trả 401 `password_changed`, không ghi gì.
 
 ### 11.4 OTP và quên mật khẩu
 

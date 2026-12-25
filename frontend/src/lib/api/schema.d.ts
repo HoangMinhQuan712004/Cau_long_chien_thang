@@ -430,7 +430,8 @@ export interface paths {
          * @description Đặt mật khẩu mới thay mật khẩu được giao: giữ phiên này, đăng xuất nơi khác.
          *
          *     Lỗi: 403 E-AUTH-2 (tài khoản không bị yêu cầu đổi) · 422 ``weak_password`` / E-AUTH-26 (trùng
-         *     SĐT) / E-AUTH-40 (trùng mật khẩu được giao).
+         *     SĐT) / E-AUTH-40 (trùng mật khẩu được giao) · 401 E-AUTH-1 ``password_changed`` (Admin vừa đặt
+         *     lại) · 429 E-SEC-5 (> 5 lần / 10 phút).
          */
         post: operations["admin_first_password_api_v1_admin_account_first_password_post"];
         delete?: never;
