@@ -73,7 +73,7 @@ export function AuthForm({
     if (at === null) return;
     setStep({ kind: "otp", phone, resendAt: at, testOtp: result.ok ? (result.test_otp ?? null) : null });
     setDigits(EMPTY_OTP);
-    if (resend && result.ok) setNotice(forgot.verify.resent);
+    if (resend && result.ok) setNotice("Đã gửi mã mới.");
   }
 
   async function verify(code: string) {
@@ -123,7 +123,8 @@ export function AuthForm({
   if (step.kind === "otp") {
     return (
       <div className="flex flex-col gap-4">
-        <p className="text-ui text-muted">{forgot.verify.description.replace("{phone}", maskPhone(step.phone))}</p>
+        {/* Mã đăng ký luôn tới SĐT: không dùng chữ của Quên mật khẩu (có thể gửi qua email) */}
+        <p className="text-ui text-muted">Nhập mã OTP đã gửi qua Zalo tới {maskPhone(step.phone)}.</p>
         {error && <Alert variant="error">{error}</Alert>}
         {notice && <Alert variant="info">{notice}</Alert>}
         {taken && <PhoneTaken message={taken.message} phone={taken.phone} t={login.phoneTaken} />}
