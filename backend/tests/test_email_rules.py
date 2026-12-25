@@ -14,7 +14,7 @@ from app.core.audit import AuditActor
 from app.core.config import settings
 from app.core.errors import AppError
 from app.core.security import hash_password
-from app.modules.auth import account_email, membership, otp
+from app.modules.auth import account_email, membership, otp, recovery
 from app.modules.auth.models import OtpPurpose, Role, User
 from app.modules.members import api as members
 from app.modules.members import self_service
@@ -262,3 +262,150 @@ async def test_right_code_after_email_changed_is_refused(profile, monkeypatch):
         await account_email.verify(session, account(), "482913")
     assert caught.value.code == "E-AUTH-15"
     assert session.commits == 1  # mã đã dùng, không thử lại được
+
+
+# ------------------------------------------------------------------ quên mật khẩu: chọn đường gửi
+
+
+ZALO = ("ZALO_APP_ID", "ZALO_SECRET_KEY", "ZALO_REFRESH_TOKEN", "ZALO_TEMPLATE_OTP")
+
+
+@pytest.fixture
+def reset(monkeypatch, issued, profile):
+    """Gọi ``request_reset`` cho một tài khoản; trả (kết quả, lần phát mã, mã có được gửi?)."""
+    delivered: list = []
+
+    async def deliver(code, _phone, *, show_in_log=False):
+        delivered.append(code)
+
+    monkeypatch.setattr(otp, "deliver", deliver)
+    monkeypatch.setattr(recovery, "audit", lambda *_args: None)
+
+    async def call(user: User | None):
+        issued.clear()
+        delivered.clear()
+        result = await recovery.request_reset(StubSession(user), PHONE, None)
+        [code] = issued
+        return result, code, bool(delivered)
+
+    return call
+
+
+async def test_code_is_mailed_to_a_verified_email(reset):
+    result, code, delivered = await reset(account())
+    assert (code["user_id"], code["email"], delivered) == (1, EMAIL, True)
+    assert code["purpose"] == OtpPurpose.PASSWORD_RESET
+    assert result == recovery.ResetRequested(60, None)
+
+
+async def test_unreachable_accounts_get_the_same_answer_and_a_decoy(reset, profile):
+    """E-2: dòng mồi (``user_id`` None) – mã đúng cũng không dùng được, trả lời y hệt."""
+    reached, mailed, _ = await reset(account())
+    profile.email_verified = False
+    answers = [await reset(user) for user in (None, account(), account(role=Role.ADMIN))]
+    profile.email = None
+    answers.append(await reset(account()))
+    for result, code, delivered in answers:
+        assert result == reached
+        assert (code["user_id"], code["email"], delivered) == (None, None, False)
+        # Cùng hạn: mồi chết sớm hơn mã thật thì chờ vài phút là phân biệt được
+        assert code["ttl"] == mailed["ttl"] == settings.EMAIL_OTP_TTL_MINUTES
+
+
+async def test_daily_limit_keeps_the_answer(reset, monkeypatch):
+    reached, _, _ = await reset(account())
+
+    async def no_quota(_session) -> bool:
+        return False
+
+    monkeypatch.setattr(otp, "email_quota_left", no_quota)
+    result, code, delivered = await reset(account())
+    assert result == reached
+    assert (code["user_id"], code["email"], delivered) == (None, None, False)
+
+
+async def test_accounts_without_email_still_use_the_phone_channel(reset, profile, monkeypatch):
+    profile.email_verified = False
+    for name in ZALO:
+        monkeypatch.setattr(settings, name, "x")
+    for user in (account(), account(role=Role.STAFF)):
+        _, code, delivered = await reset(user)
+        assert (code["user_id"], code["email"], delivered) == (1, None, True)
+
+
+async def test_phone_only_setup_is_unchanged(reset, monkeypatch):
+    monkeypatch.setattr(settings, "SMTP_PASSWORD", "")
+    for name in ZALO:
+        monkeypatch.setattr(settings, name, "x")
+    _, code, delivered = await reset(account())
+    assert (code["user_id"], code["email"], delivered) == (1, None, True)
+    assert code["ttl"] == settings.OTP_TTL_MINUTES
+
+
+async def test_test_mode_still_returns_the_code_and_mails_it(reset, monkeypatch):
+    monkeypatch.setattr(settings, "OTP_TEST_MODE", True)
+    result, code, delivered = await reset(account())
+    assert result.test_otp == "482913"
+    assert (code["email"], delivered) == (EMAIL, True)
+
+
+async def test_no_channel_at_all(reset, monkeypatch):
+    monkeypatch.setattr(settings, "SMTP_PASSWORD", "")
+    with pytest.raises(AppError) as caught:
+        await recovery.request_reset(StubSession(account()), PHONE, None)
+    assert caught.value.code == "E-AUTH-23"
+
+
+# ------------------------------------------------------------------ đặt lại xong (E-6)
+
+
+@pytest.fixture
+def confirm(monkeypatch, profile):
+    """``confirm_reset`` với dòng mã cho sẵn; trả số lần gọi R1 (nâng thành hội viên)."""
+    enrolled: list = []
+
+    async def enroll_account(_session, user):
+        enrolled.append(user)
+
+    async def replace_password(_session, user, hashed):
+        user.hashed_password = hashed
+        user.token_version += 1
+        return 0
+
+    monkeypatch.setattr(recovery.enroll, "enroll", enroll_account)
+    monkeypatch.setattr(recovery.sessions, "replace_password", replace_password)
+    monkeypatch.setattr(recovery, "audit", lambda *_args: None)
+
+    async def call(user: User, email: str | None) -> int:
+        async def redeem(*_args, **_kwargs):
+            return SimpleNamespace(user_id=1, phone=PHONE, email=email)
+
+        monkeypatch.setattr(otp, "redeem", redeem)
+        await recovery.confirm_reset(StubSession(user), "token", password_hash())
+        return len(enrolled)
+
+    return call
+
+
+async def test_email_reset_does_not_prove_the_phone(confirm):
+    user = account(phone_verified_at=None, must_change_password=True)
+    assert await confirm(user, EMAIL) == 0
+    assert user.phone_verified_at is None
+    assert user.must_change_password is False  # không bắt đổi mật khẩu ban đầu nữa
+    assert user.token_version == 1  # phiên cũ hết hiệu lực
+
+
+async def test_phone_reset_still_proves_the_phone(confirm):
+    user = account(phone_verified_at=None)
+    assert await confirm(user, None) == 1
+    assert user.phone_verified_at is not None
+
+
+async def test_reset_dies_when_the_recovery_email_changed(confirm, profile):
+    """Khách gỡ email bị lộ khỏi hồ sơ thì mã đã gửi tới đó không đặt lại mật khẩu được nữa."""
+    user = account()
+    profile.email = "moi@gmail.com"
+    with pytest.raises(AppError) as caught:
+        await confirm(user, EMAIL)
+    assert caught.value.code == "E-AUTH-16"
+    assert user.token_version == 0

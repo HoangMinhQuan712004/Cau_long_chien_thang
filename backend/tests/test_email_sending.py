@@ -80,6 +80,7 @@ def test_email_needs_user_and_password():
     assert Settings(_env_file=None, SMTP_PASSWORD=PASSWORD).email_configured is False
     config = Settings(_env_file=None, SMTP_USER=USER, SMTP_PASSWORD=PASSWORD)
     assert config.email_configured is True
+    assert PASSWORD not in repr(config)
     assert (config.SMTP_HOST, config.SMTP_PORT) == ("smtp.gmail.com", 587)
 
 

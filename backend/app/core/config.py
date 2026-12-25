@@ -4,7 +4,7 @@ from functools import lru_cache
 from typing import Literal
 from zoneinfo import ZoneInfo
 
-from pydantic import field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -130,7 +130,7 @@ class Settings(BaseSettings):
     SMTP_HOST: str = "smtp.gmail.com"
     SMTP_PORT: int = 587  # STARTTLS bắt buộc; 465 = TLS ngay từ đầu
     SMTP_USER: str = ""  # cũng là địa chỉ gửi
-    SMTP_PASSWORD: str = ""
+    SMTP_PASSWORD: str = Field(default="", repr=False)
     SMTP_FROM_NAME: str = ""  # tên người gửi; trống -> tên sân trong Cài đặt
     EMAIL_OTP_TTL_MINUTES: int = 10  # thư có thể đến chậm
     # Gmail thường giới hạn khoảng 500 thư / ngày; vượt thì Google khóa gửi

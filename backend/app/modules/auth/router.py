@@ -167,7 +167,8 @@ async def me(user: CustomerAnyState, session: SessionDep):
     "/password-reset/request", response_model=OtpSentOut, status_code=status.HTTP_202_ACCEPTED
 )
 async def password_reset_request(data: PhoneIn, session: SessionDep):
-    """Gửi mã (SĐT không có tài khoản cũng trả y hệt). 429 E-AUTH-13 · 503 E-AUTH-23."""
+    """Gửi mã tới email đã xác minh của tài khoản, không có thì tới SĐT nếu có kênh. SĐT không có
+    tài khoản / tài khoản không nhận được mã cũng trả y hệt. 429 E-AUTH-13 · 503 E-AUTH-23."""
     result = await recovery.request_reset(session, data.phone, client_ip())
     return OtpSentOut(resend_after=result.resend_after, test_otp=result.test_otp)
 
