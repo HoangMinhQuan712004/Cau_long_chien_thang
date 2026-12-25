@@ -17,6 +17,17 @@ import {
 // Nhớ mã đang chờ nhập thuộc số nào, kênh nào. Hai kênh dùng chung giới hạn gửi: đổi kênh quá sớm bị 429 trong khi mã
 // trước nằm ở kênh KIA ⇒ chỉ được sang màn nhập mã với chữ của đúng kênh đã gửi mã đó.
 
+export const CHANNELS: readonly ResetChannel[] = ["email", "phone"];
+
+/** `?kenh=` trên đường dẫn: kênh chọn sẵn ở màn chọn cách nhận mã; giá trị lạ / không có ⇒ null (mặc định Email). */
+export const CHANNEL_PARAM = "kenh";
+export const parseChannel = (raw: string | null): ResetChannel | null =>
+  CHANNELS.find((channel) => channel === raw) ?? null;
+
+/** Gắn kênh chọn sẵn (nếu có) vào đường dẫn. */
+export const withChannel = (href: string, channel: ResetChannel | null) =>
+  channel ? `${href}?${CHANNEL_PARAM}=${channel}` : href;
+
 /** Ghi SĐT của bước 1. Số khác lần trước ⇒ quên mã của số cũ. */
 export function rememberPhone(phone: string) {
   if (readResetValue(RESET_PHONE_KEY) !== phone) {

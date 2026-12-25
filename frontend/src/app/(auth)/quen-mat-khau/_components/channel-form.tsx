@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { HotlineText } from "@/components/auth/hotline-text";
 import { Alert } from "@/components/ui/alert";
@@ -12,9 +12,8 @@ import { cn } from "@/lib/cn";
 import { formatWait } from "@/lib/format";
 import { AuthTextLink } from "../../_components/auth-card";
 import { type ForgotFormProps, maskPhone } from "./forgot-forms";
-import { resumeCode, sendCode } from "./reset-flow";
+import { CHANNEL_PARAM, CHANNELS, parseChannel, resumeCode, sendCode, withChannel } from "./reset-flow";
 
-const CHANNELS: readonly ResetChannel[] = ["email", "phone"];
 const CODE_HREF = "/quen-mat-khau/xac-minh";
 
 // Màn 2 (chỉ khi web gửi được qua cả hai kênh): chọn nhận mã qua email hay SĐT ⇒ gửi mã ⇒ màn nhập mã.
@@ -22,7 +21,10 @@ const CODE_HREF = "/quen-mat-khau/xac-minh";
 export function ChannelForm({ t, hotline }: ForgotFormProps) {
   const router = useRouter();
   const phone = useResetValue(RESET_PHONE_KEY);
-  const [channel, setChannel] = useState<ResetChannel>("email");
+  // Trang Tài khoản dẫn sang để xác minh SĐT ⇒ chọn sẵn Số điện thoại; còn lại mặc định Email
+  const preset = parseChannel(useSearchParams().get(CHANNEL_PARAM));
+  const [picked, setPicked] = useState<ResetChannel | null>(null);
+  const channel = picked ?? preset ?? "email";
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Bị chặn gửi mã mới tới mốc này; `previous`: kênh của mã đã xin mà vẫn nhập được
@@ -37,7 +39,7 @@ export function ChannelForm({ t, hotline }: ForgotFormProps) {
   }
   useResetOnHide(() => {
     setIsPending(false);
-    setChannel("email");
+    setPicked(null);
     clear();
   });
 
@@ -105,7 +107,7 @@ export function ChannelForm({ t, hotline }: ForgotFormProps) {
               name="channel"
               value={c}
               checked={channel === c}
-              onChange={() => setChannel(c)}
+              onChange={() => setPicked(c)}
               className="mt-0.5 size-4.5 shrink-0 cursor-[inherit] accent-sidebar focus-ring"
             />
             <span className="flex min-w-0 flex-col gap-0.5">
@@ -124,7 +126,7 @@ export function ChannelForm({ t, hotline }: ForgotFormProps) {
             ? t.channel.submitIn.replace("{time}", formatWait(remaining))
             : t.channel.submit}
       </Button>
-      <AuthTextLink href="/quen-mat-khau">{t.channel.changePhone}</AuthTextLink>
+      <AuthTextLink href={withChannel("/quen-mat-khau", preset)}>{t.channel.changePhone}</AuthTextLink>
       <p className="border-t border-border pt-4 text-ui text-muted">
         <HotlineText text={t.channel.contact} hotline={hotline} />
       </p>

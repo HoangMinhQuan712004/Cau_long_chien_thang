@@ -23,7 +23,14 @@ import {
 } from "@/lib/api/auth";
 import { isValidPhone, normalizePhone } from "@/lib/phone";
 import { AuthTextLink } from "../../_components/auth-card";
-import { rememberPhone, resumeCode, sendCode } from "./reset-flow";
+import {
+  CHANNEL_PARAM,
+  parseChannel,
+  rememberPhone,
+  resumeCode,
+  sendCode,
+  withChannel,
+} from "./reset-flow";
 
 export type ForgotFormProps = {
   t: Dictionary["forgot"];
@@ -51,7 +58,8 @@ export function RequestForm({
   const router = useRouter();
   const hasChoice = channels.length > 1;
   // `?sdt=` (từ trang Đăng ký: SĐT đã có tài khoản hội viên) ⇒ điền sẵn
-  const presetPhone = normalizePhone(useSearchParams().get("sdt") ?? "");
+  const params = useSearchParams();
+  const presetPhone = normalizePhone(params.get("sdt") ?? "");
   const [phone, setPhone] = useState(isValidPhone(presetPhone) ? presetPhone : "");
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -74,7 +82,8 @@ export function RequestForm({
     if (!isValidPhone(normalized)) return setError(t.errors.invalid);
     if (hasChoice) {
       rememberPhone(normalized);
-      return router.push(CHANNEL_HREF);
+      // `?kenh=` (từ trang Tài khoản) ⇒ mang theo để màn sau chọn sẵn
+      return router.push(withChannel(CHANNEL_HREF, parseChannel(params.get(CHANNEL_PARAM))));
     }
     setIsPending(true);
     const channel = channels[0] ?? null;
