@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Field, fieldErrorId } from "@/components/ui/field";
 import { Modal } from "@/components/ui/modal";
 import { PasswordInput } from "@/components/ui/password-input";
-import { type OtpFailure, otpErrorText, otpResendAt, requestEmailVerify, verifyEmail } from "@/lib/api/auth";
+import { EMAIL_CODE_SECONDS, type OtpFailure, otpErrorText, otpResendAt, requestEmailVerify, verifyEmail } from "@/lib/api/auth";
 import { formatWait } from "@/lib/format";
 
 // Xác minh email hồ sơ: mật khẩu hiện tại ⇒ mã 6 số gửi tới email đang lưu ⇒ xong.
@@ -33,12 +33,15 @@ const ERRORS = {
 
 const WRONG_PASSWORD = "E-AUTH-28";
 /** Nhập lại trong hộp cũng vô ích: hết phiên, không còn là hội viên, tài khoản chỉ dùng Google, hồ sơ không còn email /
- *  email đã xác minh ở nơi khác ⇒ đóng hộp để màn hồ sơ xử lý. */
-const LEAVE_CODES = new Set(["E-AUTH-1", "E-HV-8", "E-AUTH-35", "E-AUTH-36", "E-AUTH-37"]);
+ *  email đã xác minh hoặc đã đổi ở nơi khác ⇒ đóng hộp để màn hồ sơ tải lại và nói rõ. */
+const LEAVE_CODES = new Set(["E-AUTH-1", "E-HV-8", "E-AUTH-35", "E-AUTH-36", "E-AUTH-37", "E-AUTH-39"]);
 
 function errorTextOf(failure: OtpFailure): string {
   if (failure.code === "E-SEC-5") {
     return `Bạn đã thử quá nhiều lần. Vui lòng thử lại sau ${formatWait(failure.retryAfter ?? 600)}.`;
+  }
+  if (failure.code === "otp_rate_limited" && (failure.retryAfter ?? 0) > EMAIL_CODE_SECONDS) {
+    return `Bạn đã xin mã quá nhiều lần. Vui lòng thử lại sau ${formatWait(failure.retryAfter ?? 0)}.`;
   }
   return otpErrorText(ERRORS, failure);
 }
@@ -81,14 +84,14 @@ function EmailVerifySteps({ email, passwordRef, onVerified, onLeave }: StepsProp
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  // Gửi / gửi lại mã; 429 E-AUTH-13 vẫn sang bước nhập mã vì mã trước còn dùng được
+  // Gửi / gửi lại mã; 429 E-AUTH-13 ngắn vẫn sang bước nhập mã vì mã trước còn dùng được, dài hơn hạn mã thì ở lại
   async function send() {
     if (isPending) return;
     if (!password) return setPasswordError("Vui lòng nhập mật khẩu hiện tại.");
     setIsPending(true);
     setError(null);
     setNotice(null);
-    const result = await requestEmailVerify(password);
+    const result = await requestEmailVerify(password, email);
     setIsPending(false);
     if (!result.ok) {
       if (LEAVE_CODES.has(result.code)) return onLeave(result);
@@ -101,7 +104,7 @@ function EmailVerifySteps({ email, passwordRef, onVerified, onLeave }: StepsProp
       }
       setError(errorTextOf(result));
     }
-    const at = otpResendAt(result);
+    const at = otpResendAt(result, EMAIL_CODE_SECONDS);
     if (at === null) return;
     setResendAt(at);
     setIsSent(true);

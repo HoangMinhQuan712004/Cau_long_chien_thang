@@ -138,9 +138,10 @@ export const requestPhoneVerify = (phone: string) =>
 export const verifyPhone = (phone: string, otp: string) =>
   callOtpApi(() => api.POST("/api/v1/auth/phone/verify", { body: { phone, otp } }));
 
-// Xác minh email hồ sơ (hội viên): gửi mã tới email **đang lưu**, cần mật khẩu hiện tại; mã đúng ⇒ 204
-export const requestEmailVerify = (currentPassword: string) =>
-  callOtpApi(() => api.POST("/api/v1/auth/email/request", { body: { current_password: currentPassword } }));
+// Xác minh email hồ sơ (hội viên): gửi mã tới email **đang lưu**, cần mật khẩu hiện tại; mã đúng ⇒ 204.
+// `email`: địa chỉ đang hiện trên màn hình; hồ sơ đã đổi ở nơi khác ⇒ E-AUTH-39, không gửi mã
+export const requestEmailVerify = (currentPassword: string, email: string) =>
+  callOtpApi(() => api.POST("/api/v1/auth/email/request", { body: { current_password: currentPassword, email } }));
 export const verifyEmail = (otp: string) => callOtpApi(() => api.POST("/api/v1/auth/email/verify", { body: { otp } }));
 
 // Đăng ký 2 bước (T-021): gửi mã OTP tới SĐT (chưa tạo tài khoản) ⇒ nhập đúng mã thì tạo tài khoản + hội viên + đăng nhập luôn
@@ -149,10 +150,17 @@ export const registerRequest = (body: { full_name: string; phone: string; passwo
 export const registerVerify = (phone: string, otp: string) =>
   callOtpApi(() => api.POST("/api/v1/auth/register/verify", { body: { phone, otp } }));
 
-// Mốc (ms) được bấm "Gửi lại mã"; 429 vẫn có mốc vì mã trước còn dùng được; lỗi khác ⇒ null
-export function otpResendAt(result: { ok: true; resend_after: number } | OtpFailure): number | null {
+/** Hạn của mã gửi qua email (quên mật khẩu, xác minh email). */
+export const EMAIL_CODE_SECONDS = 600;
+
+/**
+ * Mốc (ms) được bấm "Gửi lại mã"; 429 vẫn có mốc vì mã trước còn dùng được; lỗi khác ⇒ null.
+ * `codeSeconds`: phải chờ lâu hơn hạn của mã thì mã trước cũng đã chết ⇒ null, đừng sang bước nhập mã.
+ */
+export function otpResendAt(result: { ok: true; resend_after: number } | OtpFailure, codeSeconds = Infinity): number | null {
   if (result.ok) return Date.now() + result.resend_after * 1000;
-  if (result.code === "otp_rate_limited") return Date.now() + (result.retryAfter ?? 60) * 1000;
+  const wait = result.retryAfter ?? 60;
+  if (result.code === "otp_rate_limited" && wait <= codeSeconds) return Date.now() + wait * 1000;
   return null;
 }
 

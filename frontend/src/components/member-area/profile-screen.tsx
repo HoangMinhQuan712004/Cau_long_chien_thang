@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dropdown } from "@/components/ui/dropdown";
 import { Input } from "@/components/ui/input";
 import { RadioGroup } from "@/components/ui/radio-group";
+import { useResetOnHide } from "@/hooks/use-reset-on-hide";
 import type { OtpFailure } from "@/lib/api/auth";
 import { errorText } from "@/lib/api/write";
 import { cn } from "@/lib/cn";
@@ -144,6 +145,8 @@ function ProfileForm({ base, onReload }: { base: MemberMe; onReload: () => Promi
   const [busy, setBusy] = useState(false);
   const [reloading, setReloading] = useState(false);
   const [verifying, setVerifying] = useState(false);
+  // Rời màn (Back) khi hộp đang mở: Next giữ màn ở trạng thái ẩn ⇒ đóng hộp để không giữ mật khẩu đang nhập
+  useResetOnHide(() => setVerifying(false));
   const set = <K extends keyof Values>(k: K, val: Values[K]) => setV((s) => ({ ...s, [k]: val }));
 
   const saved = toValues(base);
@@ -446,14 +449,15 @@ function ProfileForm({ base, onReload }: { base: MemberMe; onReload: () => Promi
   );
 }
 
-/** Nhãn đã / chưa xác minh của email **đang lưu** + nút Xác minh. Đang sửa dở (bất kỳ khối nào) thì nút khóa, kèm lý do. */
+/** Nhãn đã / chưa xác minh của email **đang lưu** + nút Xác minh. Đang sửa dở (bất kỳ khối nào) thì nút khóa, kèm lý do.
+ *  Web chưa gửi được email (`email_code_ready` = false) ⇒ chỉ còn nhãn, không mời xác minh. */
 function EmailStatus({ me, editing, onVerify }: { me: MemberMe; editing: boolean; onVerify: () => void }) {
   // Tài khoản chỉ dùng Google không có mật khẩu để xác nhận ⇒ mã quên mật khẩu gửi thẳng tới email Google
   if (!me.has_password) {
-    return me.recovery_email_ready ? <p className="mt-1 text-xs text-subtle">Khi quên mật khẩu: Mã gửi tới email Google của bạn.</p> : null;
+    return me.recovery_email_ready && me.email_code_ready ? <p className="mt-1 text-xs text-subtle">Khi quên mật khẩu: Mã gửi tới email Google của bạn.</p> : null;
   }
   if (!me.email) {
-    return editing ? <p className="mt-1 text-xs text-subtle">Lưu email rồi bấm “Xác minh email” để nhận mã khi quên mật khẩu.</p> : null;
+    return editing && me.email_code_ready ? <p className="mt-1 text-xs text-subtle">Lưu email rồi bấm “Xác minh email” để nhận mã khi quên mật khẩu.</p> : null;
   }
   if (me.email_verified) {
     return (
@@ -467,11 +471,15 @@ function EmailStatus({ me, editing, onVerify }: { me: MemberMe; editing: boolean
     <div className="mt-1.5 flex flex-col items-start gap-2">
       <div className="flex flex-wrap items-center gap-3">
         <Badge variant="warning">Chưa xác minh</Badge>
-        <Button type="button" variant="secondary" onClick={onVerify} disabled={editing}>
-          Xác minh email
-        </Button>
+        {me.email_code_ready ? (
+          <Button type="button" variant="secondary" onClick={onVerify} disabled={editing}>
+            Xác minh email
+          </Button>
+        ) : null}
       </div>
-      <p className="text-xs text-subtle">{editing ? "Lưu hoặc hủy phần đang sửa rồi mới xác minh được email." : "Xác minh để nhận mã khi quên mật khẩu."}</p>
+      {me.email_code_ready ? (
+        <p className="text-xs text-subtle">{editing ? "Lưu hoặc hủy phần đang sửa rồi mới xác minh được email." : "Xác minh để nhận mã khi quên mật khẩu."}</p>
+      ) : null}
     </div>
   );
 }

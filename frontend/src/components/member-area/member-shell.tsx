@@ -184,13 +184,13 @@ function useGo() {
 
 const PROFILE_HREF = "/hoi-vien/ho-so";
 
-/** Nhắc thêm email khi chưa có email nhận mã quên mật khẩu. Không nhắc ở chính màn Hồ sơ, và khi tài khoản không có mật
- *  khẩu (chỉ Google): không xác minh email hồ sơ được nên nhắc cũng vô ích. */
+/** Nhắc thêm email khi chưa có email nhận mã quên mật khẩu. Không nhắc ở chính màn Hồ sơ, và khi không xác minh được nên
+ *  nhắc cũng vô ích: web chưa gửi được email, hoặc tài khoản không có mật khẩu (chỉ Google). */
 function EmailReminder() {
   const { me } = useMember();
   const go = useGo();
   const onProfile = usePathname().startsWith(PROFILE_HREF);
-  if (me.recovery_email_ready || !me.has_password || onProfile) return null;
+  if (me.recovery_email_ready || !me.email_code_ready || !me.has_password || onProfile) return null;
   return <RecoveryReminder href={PROFILE_HREF} onClick={go(PROFILE_HREF)} />;
 }
 

@@ -10,6 +10,7 @@ import { Alert } from "@/components/ui/alert";
 import { useResetOnHide } from "@/hooks/use-reset-on-hide";
 import type { Dictionary } from "@/i18n/dictionaries";
 import {
+  EMAIL_CODE_SECONDS,
   otpErrorText,
   otpResendAt,
   RESET_PHONE_KEY,
@@ -32,10 +33,12 @@ type ForgotFormProps = {
   hotline: string;
 };
 
-// Chưa có kênh gửi mã (E-AUTH-23) hoặc máy chủ không trả lời ⇒ không tự lấy lại mật khẩu được, chỉ còn gọi sân
-const NEEDS_VENUE = new Set(["E-AUTH-23", "unavailable"]);
+// Chưa có kênh gửi mã (E-AUTH-23), máy chủ không trả lời, hoặc hết lượt xin mã trong nhiều phút / nhiều giờ
+// ⇒ không tự lấy lại mật khẩu ngay được, chỉ còn gọi sân
+const NEEDS_VENUE = new Set(["E-AUTH-23", "unavailable", "otp_rate_limited"]);
 
-// Màn 1: nhập SĐT ⇒ gửi mã qua email ⇒ sang màn nhập mã (429 vẫn sang vì mã trước còn dùng được).
+// Màn 1: nhập SĐT ⇒ gửi mã qua email ⇒ sang màn nhập mã. 429 ngắn vẫn sang vì mã trước còn dùng được; phải chờ lâu hơn
+// hạn mã thì ở lại, báo hết lượt.
 // Câu chữ ở cả hai màn giống hệt nhau cho mọi số: không để lộ số nào có tài khoản hay có email.
 // TODO(zalo-zns): web chỉ có kênh Zalo mà chưa có email thì câu "gửi tới email" sai, cần đổi theo kênh.
 export function RequestForm({ t, hotline }: ForgotFormProps) {
@@ -57,7 +60,7 @@ export function RequestForm({ t, hotline }: ForgotFormProps) {
     setError(null);
     setNeedsVenue(false);
     const result = await requestReset(value);
-    const at = otpResendAt(result);
+    const at = otpResendAt(result, EMAIL_CODE_SECONDS);
     if (at === null) {
       setIsPending(false);
       if (!result.ok) {
@@ -151,7 +154,7 @@ export function VerifyForm({ t, hotline }: ForgotFormProps) {
     setNotice(null);
     const result = await requestReset(phone);
     if (!result.ok) setError(otpErrorText(t.errors, result));
-    const at = otpResendAt(result);
+    const at = otpResendAt(result, EMAIL_CODE_SECONDS);
     if (at === null) return;
     saveResetValue(RESET_RESEND_KEY, String(at));
     setResendAt(at);

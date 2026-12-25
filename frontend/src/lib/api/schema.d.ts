@@ -285,10 +285,12 @@ export interface paths {
         put?: never;
         /**
          * Email Verify Request
-         * @description Gửi mã tới email đang có trong hồ sơ; cần mật khẩu hiện tại (tối đa 5 lần / 10 phút).
+         * @description Gửi mã tới email đang có trong hồ sơ; cần mật khẩu hiện tại (tối đa 5 lần / 10 phút, chung
+         *     với ``/auth/password/change``).
          *
          *     Lỗi: 400 E-AUTH-28 (mật khẩu sai) · 403 E-HV-8 · 409 E-AUTH-35 (chỉ dùng Google) / E-AUTH-36
-         *     (hồ sơ chưa có email) / E-AUTH-37 (đã xác minh) · 429 E-SEC-5 / E-AUTH-13 · 503 E-AUTH-38.
+         *     (hồ sơ chưa có email) / E-AUTH-37 (đã xác minh) / E-AUTH-39 (email đang lưu khác ``email``)
+         *     · 429 E-SEC-5 / E-AUTH-13 · 503 E-AUTH-38.
          */
         post: operations["email_verify_request_api_v1_auth_email_request_post"];
         delete?: never;
@@ -309,7 +311,7 @@ export interface paths {
         /**
          * Email Verify
          * @description Mã đúng -> email hồ sơ đã xác minh. 400 E-AUTH-14 (``attempts_left``) / E-AUTH-15 (hết hạn,
-         *     hoặc email hồ sơ đã đổi sau khi gửi mã) · 403 E-HV-8.
+         *     hoặc email hồ sơ đã đổi sau khi gửi mã) · 401 E-AUTH-1 (sân vừa đặt lại mật khẩu) · 403 E-HV-8.
          */
         post: operations["email_verify_api_v1_auth_email_verify_post"];
         delete?: never;
@@ -332,8 +334,8 @@ export interface paths {
          * @description Đổi mật khẩu; đang bắt đổi lần đầu thì không cần ``current_password``.
          *
          *     Xong: bỏ cờ, JWT cũ hết hiệu lực, cấp cookie mới ngay. Lỗi: 400 E-AUTH-28 (mật khẩu hiện tại
-         *     sai) · 422 ``weak_password`` / E-AUTH-26 (trùng SĐT) · 429 E-SEC-5 (> 5 lần / 10 phút; đổi lần
-         *     đầu không tính vì không hỏi mật khẩu cũ).
+         *     sai) · 422 ``weak_password`` / E-AUTH-26 (trùng SĐT) · 429 E-SEC-5 (> 5 lần / 10 phút, chung
+         *     với ``/auth/email/request``; đổi lần đầu không tính vì không hỏi mật khẩu cũ).
          */
         post: operations["change_password_api_v1_auth_password_change_post"];
         delete?: never;
@@ -4392,11 +4394,16 @@ export interface components {
         };
         /**
          * EmailCodeIn
-         * @description Địa chỉ lấy từ hồ sơ, không nhận từ client; luôn cần mật khẩu hiện tại.
+         * @description Mã luôn gửi tới email **đang lưu**; ``email`` chỉ để so với địa chỉ người dùng đang thấy.
          */
         EmailCodeIn: {
             /** Current Password */
             current_password: string;
+            /**
+             * Email
+             * @description Email hồ sơ đang hiện trên màn hình; khác email đang lưu -> 409 E-AUTH-39
+             */
+            email: string;
         };
         /** EmailOtpIn */
         EmailOtpIn: {
@@ -5303,6 +5310,11 @@ export interface components {
              * @description false = chỉ đăng nhập bằng Google: không xác minh email hồ sơ (E-AUTH-35)
              */
             has_password: boolean;
+            /**
+             * Email Code Ready
+             * @description Web gửi được mã xác minh email; false -> ẩn nút Xác minh và dải nhắc
+             */
+            email_code_ready: boolean;
             /**
              * Phone
              * @description Đầy đủ 0xxxxxxxxx – FE nhóm 4-3-3
