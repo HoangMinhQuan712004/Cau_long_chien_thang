@@ -3,7 +3,7 @@
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { RecordPanel } from "@/components/member-area/record-card";
 import { LoopPlayer } from "@/components/records/loop-player";
-import { getRecordBreaks, type RecordBreakItem } from "@/components/records/requests";
+import { getRecordBreak, getTvRecordBreak, type LiveRecordBreak, type RecordBreakItem } from "@/components/records/requests";
 import { cn } from "@/lib/cn";
 import { vnDate } from "@/lib/format";
 import type { LiveRecord } from "@/lib/live-records";
@@ -16,10 +16,11 @@ import { videoYoutubeId, youtubeEmbed } from "@/lib/video";
 //   video (.mp4 / .webm) phát PLAYS lần rồi tự đóng về bảng xếp hạng, chờ kỷ lục kế tiếp; không phát được ⇒ đóng luôn.
 // Đóng bằng nút ✕ hoặc Esc. Giảm chuyển động ⇒ CSS tắt hiệu ứng (globals.css), số hiện ngay giá trị cuối.
 // Lúc phát video: chia đôi như toàn màn hình ở Video & kỷ lục (người dùng 14/12) – video trái, cột thông tin kín chiều cao
-// bên phải (màn dọc: dưới). Tin trực tiếp chỉ có km/h / tên / sân ⇒ khi mở, tải "Các lần phá kỷ lục" lấy dòng của cú này
-// (chênh lệch, kỷ lục trước, tỷ lệ thắng, vợt…); không phải lần phá kỷ lục chung / chưa tải được ⇒ cột chỉ có phần tin trực tiếp.
+// bên phải (màn dọc: dưới). Tin trực tiếp chỉ có km/h / tên / sân ⇒ khi mở, tải dòng "phá kỷ lục" của cú này ở kỳ rộng nhất
+// mà nó phá (mọi thời gian, năm, tháng, tuần – người dùng 25/12): chênh lệch, kỷ lục trước, tỷ lệ thắng, vợt… + nhãn theo kỳ;
+// không phá kỷ lục kỳ nào / chưa tải được ⇒ cột chỉ có phần tin trực tiếp.
 // Màn hình TV (`unattended`, 23/12): không ai bấm ⇒ không có nút ✕ / dòng nhắc phím / thanh điều khiển video, tự đóng khi video
-// không về sau CLIP_TIMEOUT_MS; dòng thông tin do màn TV đưa vào (API công khai) thay vì tải từ API hội viên.
+// không về sau CLIP_TIMEOUT_MS; dòng thông tin tải từ API công khai bằng mã trong link.
 // Điện thoại (21/12): màn ngang cũng có cột bên phải như máy tính; màn dọc hẹp thì video chiếm phần lớn màn hình, khung thông tin gọn bên dưới.
 
 const COUNT_MS = 1200;
@@ -28,7 +29,7 @@ const PLAYS = 4; // số lần phát video cú đập trước khi tự đóng
 const CLIP_TIMEOUT_MS = 60_000; // chỉ `unattended`: video không về thì tự đóng
 const PANEL_W = "clamp(20rem,28vw,34rem)";
 
-/** Dòng cho cột thông tin khi cú đập không có trong "Các lần phá kỷ lục": chỉ phần tin trực tiếp có. */
+/** Dòng cho cột thông tin khi cú đập không phá kỷ lục kỳ nào / chưa tải được: chỉ phần tin trực tiếp có. */
 function fromLive(r: LiveRecord): RecordBreakItem {
   return {
     id: r.record_id,
@@ -51,6 +52,14 @@ function fromLive(r: LiveRecord): RecordBreakItem {
     play_stats: null,
   };
 }
+/** Nhãn cột thông tin theo kỳ mà cú đập phá kỷ lục. */
+function breakLabel({ period, item }: LiveRecordBreak): string {
+  const day = vnDate(item.measured_at);
+  if (period === "month") return `Kỷ lục mới tháng ${day.slice(5, 7)}/${day.slice(0, 4)}`;
+  if (period === "year") return `Kỷ lục mới năm ${day.slice(0, 4)}`;
+  return period === "week" ? "Kỷ lục mới trong tuần" : "Kỷ lục mới";
+}
+
 // Pháo giấy: vị trí / độ trễ / màu cố định (không random lúc render ⇒ không lệch giữa các lần dựng)
 const CONFETTI = Array.from({ length: 36 }, (_, i) => ({
   left: (i * 37) % 100,
@@ -98,8 +107,8 @@ export function LiveRecordTakeover({
 }: {
   record: LiveRecord;
   onClose: () => void;
-  /** Màn hình TV: `item` = dòng "phá kỷ lục" của cú này, null khi không có / chưa tải được */
-  unattended?: { item: RecordBreakItem | null };
+  /** Màn hình TV: mã trong link */
+  unattended?: { code: string };
 }) {
   const closeBtn = useRef<HTMLButtonElement>(null);
   const plays = useRef(0);
@@ -109,23 +118,22 @@ export function LiveRecordTakeover({
   const video = held ? null : record.video;
   const ytId = video?.kind === "youtube" ? videoYoutubeId(video) : null;
   // Dòng "phá kỷ lục" của cú này (tải một lần lúc mở, trong lúc ảnh kỷ lục còn hiện); null = không có / lỗi
-  const [loaded, setFound] = useState<RecordBreakItem | null>(null);
-  const found = unattended ? unattended.item : loaded;
+  const [found, setFound] = useState<LiveRecordBreak | null>(null);
   const recordId = record.record_id;
+  const code = unattended?.code;
   const isUnattended = unattended !== undefined;
   useEffect(() => {
-    if (isUnattended) return;
     let off = false;
-    void getRecordBreaks("all")
+    void (code === undefined ? getRecordBreak(recordId) : getTvRecordBreak(code, recordId))
       .then((res) => {
-        if (!off && res.ok) setFound(res.data.items.find((i) => i.id === recordId) ?? null);
+        if (!off && res.ok) setFound(res.data);
       })
       .catch(() => undefined);
     return () => {
       off = true;
     };
-  }, [recordId, isUnattended]);
-  const panelItem = found ? { ...found, video: record.video } : fromLive(record);
+  }, [recordId, code]);
+  const panelItem = found ? { ...found.item, video: record.video } : fromLive(record);
 
   const waiting = isUnattended && record.video === null;
   useEffect(() => {
@@ -190,7 +198,7 @@ export function LiveRecordTakeover({
           </div>
           {/* Điện thoại dựng dọc hẹp: khung thông tin gọn theo nội dung dưới video (video chiếm phần lớn màn hình) */}
           <aside aria-label="Thông tin cú đập" className="relative min-h-0 overflow-hidden border-cta h-auto portrait:border-t-4 sm:portrait:h-1/2 landscape:shrink-0 landscape:w-(--panel-w) landscape:border-l-4" style={{ "--panel-w": PANEL_W } as CSSProperties}>
-            <RecordPanel item={panelItem} label={found ? "Kỷ lục mới" : "Cú đập mới"} showDelta={found !== null} hint={unattended ? null : "Esc hoặc nút ✕ để đóng"} />
+            <RecordPanel item={panelItem} label={found ? breakLabel(found) : "Cú đập mới"} showDelta={found !== null} hint={unattended ? null : "Esc hoặc nút ✕ để đóng"} />
           </aside>
         </div>
       ) : (

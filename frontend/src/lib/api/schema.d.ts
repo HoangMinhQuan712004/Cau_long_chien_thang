@@ -2425,11 +2425,32 @@ export interface paths {
          * Record Breaks
          * @description Các lần phá kỷ lục toàn cụm (T-048), mới nhất trước, gồm cả lần chưa có video.
          *
-         *     Kỳ tuần T2→CN / tháng / năm (giờ VN) chứa hôm nay chỉ lọc theo ngày đo: ``delta_kmh``,
-         *     ``previous_kmh``, ``held_days`` vẫn tính trên toàn chuỗi. Mốc đầu chỉ có ở ``all``. Ẩn danh như
-         *     Bảng xếp hạng (video vẫn phát). ``period`` sai -> 422.
+         *     Kỳ tuần T2→CN / tháng / năm (giờ VN) chứa ``date`` là một chuỗi **riêng**: đầu kỳ tính lại, lần
+         *     đầu là mốc đầu, ``delta_kmh``, ``previous_kmh``, ``held_days``, ``is_current`` đều trong kỳ. Ẩn
+         *     danh như Bảng xếp hạng (video vẫn phát). ``period`` / ``date`` sai -> 422.
          */
         get: operations["record_breaks_api_v1_member_area_record_breaks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/member-area/record-breaks/{record_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Record Break
+         * @description Dòng của **một cú** ở kỳ rộng nhất mà nó phá kỷ lục (mọi thời gian, năm, tháng, tuần) – cột
+         *     thông tin của màn "Kỷ lục mới". Cú không phá kỷ lục kỳ nào -> 404.
+         */
+        get: operations["record_break_api_v1_member_area_record_breaks__record_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2503,7 +2524,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/tv/records": {
+    "/api/v1/tv/ranking": {
         parameters: {
             query?: never;
             header?: never;
@@ -2511,14 +2532,33 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Tv Records
-         * @description Các lần phá kỷ lục **có video**, mới nhất trước, tối đa 20 (màn hình TV, không đăng nhập);
-         *     ``board``: 8 lần phá mới nhất, có hay chưa có video, cho màn chờ.
-         *
-         *     ``delta_kmh``, ``previous_kmh``, ``held_days`` tính trên toàn chuỗi như
-         *     ``/member-area/record-breaks``. Người tắt "Hiện trên kỷ lục" luôn ẩn danh.
+         * Tv Ranking
+         * @description Bảng xếp hạng của màn hình TV (không đăng nhập): cùng dữ liệu ``/member-area/speed-ranking``
+         *     như một khách lạ nhìn – ``me`` luôn null, ``is_me`` false, người tắt "Hiện trên kỷ lục" luôn ẩn
+         *     danh, ảnh gọi theo id số đo.
          */
-        get: operations["tv_records_api_v1_tv_records_get"];
+        get: operations["tv_ranking_api_v1_tv_ranking_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tv/record-breaks/{record_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tv Record Break
+         * @description Dòng của một cú **vừa đo** (24 giờ) ở kỳ rộng nhất mà nó phá kỷ lục, cho màn chúc mừng;
+         *     cú cũ hơn hoặc không phá kỷ lục kỳ nào -> 404.
+         */
+        get: operations["tv_record_break_api_v1_tv_record_breaks__record_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2536,8 +2576,9 @@ export interface paths {
         };
         /**
          * Tv Avatar
-         * @description Ảnh đại diện của người có số đo đang lên TV (trong danh sách, trong bảng, hoặc vừa đo
-         *     trong 24 giờ); số đo khác, người đang ẩn danh, chưa có ảnh -> 404. ``v`` = etag để phá cache.
+         * @description Ảnh đại diện của người có số đo lên được TV (một dòng Bảng xếp hạng của kỳ nào đó, hoặc vừa
+         *     đo trong 24 giờ); số đo khác, người đang ẩn danh, chưa có ảnh -> 404.
+         *     ``v`` = etag để phá cache.
          */
         get: operations["tv_avatar_api_v1_tv_records__record_id__avatar_get"];
         put?: never;
@@ -4802,6 +4843,20 @@ export interface components {
             team_b: number[];
             /** Version */
             version: number;
+        };
+        /**
+         * LiveRecordBreak
+         * @description Dòng "phá kỷ lục" của một cú vừa đo, cho màn “Kỷ lục mới”.
+         */
+        LiveRecordBreak: {
+            /**
+             * Period
+             * @description Kỳ rộng nhất mà cú này phá kỷ lục (all, year, month, week – chứa ngày đo)
+             * @enum {string}
+             */
+            period: "week" | "month" | "year" | "all";
+            /** @description Chênh lệch, kỷ lục trước… tính trong kỳ đó */
+            item: components["schemas"]["RecordBreakItem"];
         };
         /**
          * LookupEvent
@@ -7338,27 +7393,27 @@ export interface components {
             speed_kmh: number;
             /**
              * Delta Kmh
-             * @description Hơn kỷ lục trước bao nhiêu km/h; null = mốc đầu
+             * @description Hơn kỷ lục trước trong kỳ mấy km/h; null = mốc đầu
              */
             delta_kmh: number | null;
             /**
              * Previous Kmh
-             * @description Kỷ lục ngay trước; null = mốc đầu
+             * @description Kỷ lục ngay trước trong kỳ; null = mốc đầu
              */
             previous_kmh: number | null;
             /**
              * Is Current
-             * @description Đang giữ kỷ lục của cả cụm
+             * @description Đang giữ kỷ lục của kỳ (kỳ đã qua: giữ tới hết kỳ)
              */
             is_current: boolean;
             /**
              * Is Baseline
-             * @description Số đo đầu tiên của chuỗi; chỉ có khi period = all
+             * @description Số đo đầu tiên của chuỗi của kỳ (mốc đầu)
              */
             is_baseline: boolean;
             /**
              * Held Days
-             * @description Số ngày giữ kỷ lục theo ngày giờ VN: lần sau − lần này; đang giữ: hôm nay − lần này. 0 = dưới 1 ngày
+             * @description Số ngày giữ kỷ lục theo ngày giờ VN: lần sau − lần này; đang giữ: hôm nay (kỳ đã qua: ngày cuối kỳ) − lần này. 0 = dưới 1 ngày
              */
             held_days: number;
             /**
@@ -9313,19 +9368,6 @@ export interface components {
              * @description Đường dẫn kèm mã, FE ghép tên miền đang mở: /tv?ma=…
              */
             path: string;
-        };
-        /** TvRecordList */
-        TvRecordList: {
-            /**
-             * Items
-             * @description Lần phá kỷ lục có video, mới nhất trước, tối đa 20; `is_me` luôn false
-             */
-            items: components["schemas"]["RecordBreakItem"][];
-            /**
-             * Board
-             * @description Bảng kỷ lục trên màn chờ: lần phá kỷ lục mới nhất trước, có hay chưa có video, tối đa 8
-             */
-            board: components["schemas"]["RecordBreakItem"][];
         };
         /** UncollectibleIn */
         UncollectibleIn: {
@@ -13830,6 +13872,8 @@ export interface operations {
         parameters: {
             query?: {
                 period?: "week" | "month" | "year" | "all";
+                /** @description Ngày bất kỳ trong kỳ, mặc định hôm nay */
+                date?: string | null;
             };
             header?: never;
             path?: never;
@@ -13845,6 +13889,44 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RecordBreakList"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_break_api_v1_member_area_record_breaks__record_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveRecordBreak"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -13945,9 +14027,12 @@ export interface operations {
             };
         };
     };
-    tv_records_api_v1_tv_records_get: {
+    tv_ranking_api_v1_tv_ranking_get: {
         parameters: {
             query?: {
+                period?: "week" | "month" | "year";
+                /** @description Ngày bất kỳ trong kỳ, mặc định hôm nay */
+                date?: string | null;
                 /** @description Mã trong link màn hình TV */
                 ma?: string | null;
             };
@@ -13963,8 +14048,49 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TvRecordList"];
+                    "application/json": components["schemas"]["SpeedRanking"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    tv_record_break_api_v1_tv_record_breaks__record_id__get: {
+        parameters: {
+            query?: {
+                /** @description Mã trong link màn hình TV */
+                ma?: string | null;
+            };
+            header?: never;
+            path: {
+                record_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveRecordBreak"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

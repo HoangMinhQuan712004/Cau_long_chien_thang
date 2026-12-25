@@ -519,13 +519,13 @@ Lấy link ở **Quản trị → Kỷ lục → Màn hình TV** (dạng `https:
 
 - **Đổi mã** (link lọt ra ngoài): tăng `TV_LINK_VERSION` (mặc định `1`), rồi lấy link mới cho tivi. Trên server sửa ở `$DEPLOY_PATH/.env` và chạy `docker compose up -d api` (`restart` không đọc lại `.env`); máy dev sửa ở `backend/.env` và chạy lại API. Mã suy ra từ `SECRET_KEY` nên đổi `SECRET_KEY` cũng đổi mã.
 
-- **Phát gì:** các lần phá kỷ lục có video, mới nhất trước, tối đa 20; tắt tiếng, mỗi video 2 lượt rồi sang video kế. Video lỗi hoặc đứng hình 15 giây thì bỏ qua. Chưa có video nào (hoặc mọi video đang lỗi) thì hiện màn chờ: logo, tên sân và bảng 8 lần phá kỷ lục gần nhất.
-- **Cập nhật:** hỏi lại danh sách mỗi 30 giây, không cắt video đang chạy; video kỷ lục mới được phát kế tiếp. Mất mạng thì giữ danh sách đang có.
-- **Kỷ lục mới từ máy đo:** màn chúc mừng như khu hội viên; video của cú đó không về sau 60 giây thì tự đóng.
+- **Hiện gì:** thường trực là **Bảng xếp hạng** như khu hội viên (bục top 3 + hạng 4–10), vừa trọn một màn hình ngang hoặc dọc, không bấm được dòng nào. Chọn **Tuần / Tháng / Năm** và kỳ trước / sau bằng chuột hoặc điều khiển (phím mũi tên, Enter); mặc định Tháng, TV nhớ lựa chọn. Đang xem kỳ cũ mà 10 phút không ai bấm thì tự về kỳ hiện tại.
+- **Cập nhật:** hỏi lại bảng mỗi 30 giây và khi có tin từ máy đo; hạng đổi thì dòng trượt tới chỗ mới. Mất mạng thì giữ bảng đang có.
+- **Kỷ lục mới từ máy đo:** màn chúc mừng như khu hội viên, có video thì phát 4 lượt rồi quay về bảng. Video không về sau 60 giây thì tự đóng; video về muộn (cú đo trong 10 phút gần nhất) thì mở lại để phát, mỗi video một lần.
 - **Riêng tư:** API `/api/v1/tv/*` luôn coi người xem là khách lạ (chi tiết: `docs/booking-engine-api.md` mục 13.8). Hội viên đã bật "Hiện trên Video & kỷ lục" thì họ tên, ảnh, vợt, tỷ lệ thắng của họ ai có link cũng thấy.
 - **Chạy nhiều ngày:** giữ màn hình sáng nếu trình duyệt cho phép, tự tải lại lúc 04:00 giờ Việt Nam để nhận bản mới.
 - **Trình duyệt:** như các trang khác của web, cần Chrome / Edge 111 trở lên hoặc tương đương. Trình duyệt có sẵn trong tivi đời cũ thường cũ hơn; khi đó dùng đầu phát Android TV hoặc máy tính nhỏ cắm HDMI.
-- **`TV_LIVE_MAX_CONNECTIONS`** (server: `$DEPLOY_PATH/.env`, máy dev: `backend/.env`; mặc định `20`): số màn hình TV nghe tin trực tiếp cùng lúc của mỗi tiến trình API; `TV_LIVE_MAX_PER_IP` (mặc định `5`): trong đó của một IP (các TV chung mạng của sân là một IP). Quá trần thì TV vẫn chạy danh sách, chỉ không có màn chúc mừng.
+- **`TV_LIVE_MAX_CONNECTIONS`** (server: `$DEPLOY_PATH/.env`, máy dev: `backend/.env`; mặc định `20`): số màn hình TV nghe tin trực tiếp cùng lúc của mỗi tiến trình API; `TV_LIVE_MAX_PER_IP` (mặc định `5`): trong đó của một IP (các TV chung mạng của sân là một IP). Quá trần thì TV vẫn cập nhật bảng, chỉ không có màn chúc mừng.
 
 ## Thông báo đẩy Web Push (T-076, chưa vào `dev`)
 

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PageBanner } from "@/components/member-area/page-banner";
+import { type Period, PeriodStepper, PeriodTabs, PERIODS, periodPhrase } from "@/components/member-area/period-nav";
 import { type Clip, Podium } from "@/components/member-area/ranking-parts";
 import { MyRank, RankRows } from "@/components/member-area/ranking-table";
 import { RecordPlayer } from "@/components/records/record-player";
@@ -9,8 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
-import { cn } from "@/lib/cn";
-import { addDaysIso, formatDayMonthYear, vnDate } from "@/lib/format";
+import { formatDayMonthYear, vnDate } from "@/lib/format";
 import { LiveRecordTakeover } from "@/components/member-area/live-record-takeover";
 import { type LiveRecord, useLiveRecords } from "@/lib/live-records";
 
@@ -19,21 +19,6 @@ import { type LiveRecord, useLiveRecords } from "@/lib/live-records";
 // T-049: dòng / bục / thẻ "Hạng của tôi" có video thì bấm được và mở popup với trình phát của T-048 (không tự phát); không có video thì giữ nguyên, không bấm được.
 
 type Ranking = components["schemas"]["SpeedRanking"];
-type Period = Ranking["period"];
-
-const PERIODS: { key: Period; label: string; noun: string }[] = [
-  { key: "week", label: "Tuần", noun: "tuần" },
-  { key: "month", label: "Tháng", noun: "tháng" },
-  { key: "year", label: "Năm", noun: "năm" },
-];
-const dm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
-
-/** Nhãn kỳ: "Tháng 10/2026" · "Năm 2026" · "01/10 – 07/10/2026". */
-function periodTitle(r: Pick<Ranking, "period" | "start" | "end">) {
-  if (r.period === "month") return `Tháng ${r.start.slice(5, 7)}/${r.start.slice(0, 4)}`;
-  if (r.period === "year") return `Năm ${r.start.slice(0, 4)}`;
-  return `${dm(r.start)} – ${dm(r.end)}/${r.end.slice(0, 4)}`;
-}
 
 /** Popup xem video của một cú đập (T-049 AC2–AC4): dựng khi mở, gỡ khi đóng nên video dừng; <dialog> gốc trả focus về nút vừa bấm. */
 function ClipDialog({ clip, onClose }: { clip: Clip; onClose: () => void }) {
@@ -99,46 +84,18 @@ export function RankingScreen() {
     <>
       <PageBanner
         title="Bảng xếp hạng"
-        subtitle={data ? `Top 10 cú đập nhanh nhất · ${noun} ${periodTitle(data).replace(/^(Tháng|Năm) /, "")}` : "Top 10 cú đập nhanh nhất"}
+        subtitle={data ? `Top 10 cú đập nhanh nhất · ${periodPhrase(data)}` : "Top 10 cú đập nhanh nhất"}
         aside={
           // Điện thoại: tab kỳ + chọn kỳ chung một hàng (nút nhỏ lại); từ sm như cũ
           <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:flex-wrap sm:justify-start">
-            <div role="tablist" aria-label="Kỳ xếp hạng" className="flex shrink-0 rounded-full bg-surface/15 p-1">
-              {PERIODS.map((x) => (
-                <button
-                  key={x.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={period === x.key}
-                  onClick={() => {
-                    setPeriod(x.key);
-                    setAnchor(undefined);
-                  }}
-                  className={cn("h-8 rounded-full px-2.5 text-xs font-semibold focus-ring sm:h-9 sm:px-4 sm:text-sm", period === x.key ? "bg-surface text-primary-hover" : "text-surface/80 hover:text-surface")}
-                >
-                  {x.label}
-                </button>
-              ))}
-            </div>
-            {data ? (
-              <div role="group" aria-label="Chọn kỳ" className="flex shrink-0 items-center gap-0.5 rounded-full bg-surface/15 p-1 sm:gap-1">
-                <button type="button" aria-label="Kỳ trước" onClick={() => setAnchor(addDaysIso(data.start, -1))} className="grid size-7 place-items-center rounded-full hover:bg-surface/20 focus-ring sm:size-9">
-                  <span aria-hidden>‹</span>
-                </button>
-                <span className="min-w-20 text-center text-xs font-semibold sm:min-w-28 sm:text-sm" aria-live="polite">
-                  {periodTitle(data)}
-                </span>
-                <button
-                  type="button"
-                  aria-label="Kỳ sau"
-                  disabled={!canNext}
-                  onClick={() => setAnchor(addDaysIso(data.end, 1))}
-                  className="grid size-7 place-items-center rounded-full hover:bg-surface/20 focus-ring disabled:opacity-40 disabled:hover:bg-transparent sm:size-9"
-                >
-                  <span aria-hidden>›</span>
-                </button>
-              </div>
-            ) : null}
+            <PeriodTabs
+              period={period}
+              onPeriod={(p) => {
+                setPeriod(p);
+                setAnchor(undefined);
+              }}
+            />
+            {data ? <PeriodStepper range={data} canNext={canNext} onStep={setAnchor} /> : null}
           </div>
         }
       >
@@ -161,7 +118,7 @@ export function RankingScreen() {
         ) : data.top.length === 0 ? (
           // Kỳ trống: server báo ngày của cú đập gần nhất ⇒ một nút nhảy thẳng tới kỳ đó (khỏi bấm "‹" từng kỳ)
           <div className="rounded-card bg-surface p-8 text-center shadow-card sm:p-10">
-            <p className="font-semibold">Chưa có cú đập nào trong {noun} {periodTitle(data).replace(/^(Tháng|Năm) /, "")}</p>
+            <p className="font-semibold">Chưa có cú đập nào trong {periodPhrase(data)}</p>
             {data.latest_day ? (
               <>
                 <p className="mt-1 text-sm text-muted">Cú đập gần nhất được ghi ngày {formatDayMonthYear(data.latest_day)}.</p>

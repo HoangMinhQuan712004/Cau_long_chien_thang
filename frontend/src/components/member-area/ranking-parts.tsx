@@ -76,9 +76,9 @@ export function NameText({ name, tappable, className }: { name: string; tappable
   );
 }
 
-export const play = (r: Row, onPlay: (c: Clip) => void) => () => {
+export const play = (r: Row, onPlay?: (c: Clip) => void) => () => {
   const c = clipOf(r.display_name, r.speed_kmh, r.measured_at, r.video);
-  if (c) onPlay(c);
+  if (c) onPlay?.(c);
 };
 
 // "Lên ngôi": khối mọc lên lần lượt hạng 3 → 2 → 1 rồi nội dung bật lên, hạng 1 cuối cùng + vương miện rơi xuống (ms)
@@ -101,14 +101,15 @@ const PODIUM: Record<1 | 2 | 3, { order: string; ring: string; block: string; h:
   3: { order: "order-3", ring: "ring-medal-bronze", block: "from-[color-mix(in_srgb,var(--medal-bronze)_60%,white)] to-medal-bronze", h: "h-9 sm:h-14", avatar: 56, avatarSm: 40 },
 };
 
-function PodiumPlace({ row, place, onPlay }: { row: Row; place: 1 | 2 | 3; onPlay: (c: Clip) => void }) {
+function PodiumPlace({ row, place, onPlay }: { row: Row; place: 1 | 2 | 3; onPlay?: (c: Clip) => void }) {
+  const video = onPlay ? row.video : null;
   const p = PODIUM[place];
   const first = place === 1;
   const t = ENTER[place];
   return (
     <li className={cn("flex min-w-0 flex-1 flex-col items-center", p.order)} aria-label={`Hạng ${place}: ${row.display_name}, ${row.speed_kmh} ki-lô-mét một giờ${row.is_me ? ", là bạn" : ""}`}>
       <Playable
-        video={row.video}
+        video={video}
         label={`Hạng ${place}: ${row.display_name}, ${row.speed_kmh} ki-lô-mét một giờ. Xem video`}
         onPlay={play(row, onPlay)}
         className="flex w-full min-w-0 flex-col items-center rounded-lg"
@@ -145,7 +146,7 @@ function PodiumPlace({ row, place, onPlay }: { row: Row; place: 1 | 2 | 3; onPla
         </span>
         {/* Tên dài: xuống tối đa 2 dòng (căn giữa) thay vì cắt cụt; quá 2 dòng thì chạm để mở hết (dòng không có video) */}
         <span className="mt-1.5 max-w-full px-0.5 text-center text-xs leading-tight font-bold sm:mt-2 sm:px-1 sm:text-base">
-          <NameText name={row.display_name} tappable={!row.video} />
+          <NameText name={row.display_name} tappable={Boolean(onPlay) && !video} />
           {/* Điện thoại ẩn "(Bạn)" cho tên khỏi bị cắt */}
           {row.is_me ? <span className="ml-1 hidden text-xs font-normal text-surface/80 sm:inline">(Bạn)</span> : null}
         </span>
@@ -162,7 +163,7 @@ function PodiumPlace({ row, place, onPlay }: { row: Row; place: 1 | 2 | 3; onPla
           {row.speed_kmh}
           <span className="text-[0.5625rem] font-medium opacity-80 sm:text-xs">km/h</span>
           {/* Điện thoại ẩn nút ▶ trong viên (cả cột vẫn bấm được để xem video) */}
-          {row.video ? (
+          {video ? (
             <span className="hidden sm:inline-flex">
               <PlayBadge />
             </span>
@@ -177,8 +178,8 @@ function PodiumPlace({ row, place, onPlay }: { row: Row; place: 1 | 2 | 3; onPla
   );
 }
 
-/** Bục top 3 trong banner, có đèn rọi sân khấu. */
-export function Podium({ top3, onPlay }: { top3: Row[]; onPlay: (c: Clip) => void }) {
+/** Bục top 3 trong banner, có đèn rọi sân khấu. Không đưa `onPlay` (màn hình TV): không bấm được gì. */
+export function Podium({ top3, onPlay }: { top3: Row[]; onPlay?: (c: Clip) => void }) {
   return (
     <div className="relative">
       <StageLights />
