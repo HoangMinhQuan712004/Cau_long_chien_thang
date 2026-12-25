@@ -16,8 +16,16 @@ from app.core.audit import AuditActor
 from app.core.config import settings
 from app.core.errors import AppError
 from app.core.security import hash_password
-from app.modules.auth import account_email, account_router, membership, otp, recovery
+from app.modules.auth import (
+    account_email,
+    account_router,
+    membership,
+    otp,
+    recovery,
+    registration,
+)
 from app.modules.auth import api as auth_api
+from app.modules.auth import phone as phone_link
 from app.modules.auth import router as auth_router
 from app.modules.auth.models import OtpPurpose, Role, User
 from app.modules.auth.schemas import PasswordChangeIn, user_out
@@ -232,6 +240,18 @@ async def test_code_goes_to_the_profile_email(profile, issued):
     ]
 
 
+@pytest.mark.parametrize(("smtp_password", "shown"), [("x", None), ("", "482913")])
+async def test_test_mode_shows_the_verify_code_only_without_smtp(
+    profile, issued, monkeypatch, smtp_password, shown
+):
+    profile.email_verified = False
+    monkeypatch.setattr(settings, "OTP_TEST_MODE", True)
+    monkeypatch.setattr(settings, "SMTP_PASSWORD", smtp_password)
+    sent = await account_email.request_code(StubSession(), account(), PASSWORD, EMAIL, None)
+    assert sent.test_otp == shown
+    assert issued[0]["email"] == EMAIL
+
+
 async def test_request_is_refused_without_issuing_a_code(profile, issued, monkeypatch):
     profile.email_verified = False
     assert await refused(account(), "SaiMatKhau1") == "E-AUTH-28"
@@ -365,11 +385,47 @@ async def test_phone_only_setup_is_unchanged(reset, monkeypatch):
     assert code["ttl"] == settings.OTP_TTL_MINUTES
 
 
-async def test_test_mode_still_returns_the_code_and_mails_it(reset, monkeypatch):
+@pytest.mark.parametrize("channel", [None, "email"])
+async def test_test_mode_hides_a_code_that_was_really_mailed(reset, monkeypatch, channel):
+    """Link dev đã gửi được thư thật: mã chỉ nằm trong hộp thư, không hiện trên màn hình."""
     monkeypatch.setattr(settings, "OTP_TEST_MODE", True)
-    result, code, delivered = await reset(account())
-    assert result.test_otp == "482913"
+    result, code, delivered = await reset(account(), channel)
+    assert result.test_otp is None
     assert (code["email"], delivered) == (EMAIL, True)
+
+
+async def test_test_mode_still_shows_a_code_sent_to_the_phone(reset, profile, monkeypatch):
+    monkeypatch.setattr(settings, "OTP_TEST_MODE", True)
+    result, code, _ = await reset(account(), "phone")
+    assert (result.test_otp, code["email"]) == ("482913", None)
+    profile.email_verified = False  # đường tự chọn: không có email nhận mã thì mã tới SĐT
+    result, code, _ = await reset(account())
+    assert (result.test_otp, code["email"]) == ("482913", None)
+
+
+async def test_test_mode_email_channel_answers_the_same_for_every_number(
+    reset, profile, monkeypatch
+):
+    monkeypatch.setattr(settings, "OTP_TEST_MODE", True)
+    reached, _, delivered = await reset(account(), "email")
+    assert delivered and reached.test_otp is None
+    profile.email_verified = False
+    for user in (None, account(), account(role=Role.ADMIN), account(role=Role.STAFF)):
+        result, _, delivered = await reset(user, "email")
+        assert (result, delivered) == (reached, False)
+
+
+async def test_test_mode_shows_other_phone_codes_when_mail_is_on(issued, monkeypatch):
+    """Đăng ký, gắn SĐT, đặt online: mã luôn tới SĐT nên không phụ thuộc cấu hình email."""
+    monkeypatch.setattr(settings, "OTP_TEST_MODE", True)
+    google_user = account(phone=None)
+    sent = [
+        await registration.request(StubSession(), "Lan", PHONE, PASSWORD, None),
+        await phone_link.request_code(StubSession(), google_user, PHONE, None),
+        await auth_api.send_booking_phone_code(StubSession(), PHONE, None),
+    ]
+    assert [code.test_otp for code in sent] == ["482913"] * 3
+    assert [code["email"] for code in issued] == [None] * 3
 
 
 async def test_no_channel_at_all(reset, monkeypatch):

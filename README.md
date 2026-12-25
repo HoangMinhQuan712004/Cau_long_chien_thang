@@ -281,6 +281,7 @@ Các hạn mức (số lần sai, thời gian khóa, hạn OTP…) có mặc đ�
 Đặt `OTP_TEST_MODE=true` trong `backend/.env` rồi chạy lại API.
 
 - **Khách** (đặt online, xác minh SĐT, quên mật khẩu, và đăng ký từ T-021): sau khi bấm **Gửi mã**, màn hình hiện hộp vàng **"Mã thử (chỉ link dev): 123456"**. Nhập mã đó vào 6 ô rồi bấm **Xác nhận**.
+- **Mã đi qua email** (quên mật khẩu chọn Email, xác minh email hồ sơ): đã dán `SMTP_USER` và `SMTP_PASSWORD` thì thư được gửi thật và màn hình **không** hiện mã thử nữa, hãy đọc mã trong hộp thư. Chưa dán thì vẫn hiện như trên. Mã tới số điện thoại luôn hiện.
 - **Admin/nhân viên quên mật khẩu:** mã tới số điện thoại **cũng hiện** trên màn hình như khách (quyết định 02/12, vì chưa có Zalo). Mã còn được ghi vào log API, SĐT đã che:
   - Máy dev: terminal đang chạy `uvicorn` / `npm run dev`.
   - Link dev: `docker compose -p caulong-dev logs api --tail 50` trên VPS.

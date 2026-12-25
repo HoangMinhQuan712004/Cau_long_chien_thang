@@ -87,10 +87,10 @@ async def request_reset(
         return ResetRequested(issued.resend_after, None)
     is_staff = user.role in sessions.ADMIN_ROLES
     await otp.deliver(issued, phone, show_in_log=is_staff)
-    # Chế độ thử (chỉ link dev; production cấm bật): trả mã của mọi tài khoản, kể cả Admin / NV
-    # (người dùng chốt 02/12 – chưa có Zalo; trước đó AC29 chỉ ghi mã Admin / NV ra log server)
-    test_otp = issued.otp if settings.OTP_TEST_MODE else None
-    return ResetRequested(issued.resend_after, test_otp)
+    # Chế độ thử (chỉ link dev; production cấm bật): trả mã tới SĐT của mọi tài khoản, kể cả
+    # Admin / NV (người dùng chốt 02/12 – chưa có Zalo; trước đó AC29 chỉ ghi mã Admin / NV ra log
+    # server)
+    return ResetRequested(issued.resend_after, otp.code_on_screen(issued))
 
 
 async def verify_reset(session: AsyncSession, phone: str, code: str) -> str:

@@ -1078,6 +1078,8 @@ Chỉ cho máy dev và link dev, khi chưa có Zalo.
 | `true` | Có trong response (`test_otp`); giao diện hiện hộp vàng "Mã thử (chỉ link dev): 123456". SĐT không có tài khoản: `test_otp: null` | Có trong response và trên màn hình như khách (quyết định 02/12, vì chưa có Zalo); còn ghi log server mức cảnh báo (SĐT đã che; xem bằng `docker logs`) |
 | `false` (mặc định) | Không bao giờ có trong response hay log | Như khách |
 
+Mã đi **email** (`email_verify`, `password_reset` gửi tới email): đã cấu hình `SMTP_*` thì `test_otp` luôn `null` kể cả khi `true`, nên quên mật khẩu với `channel=email` trả lời giống hệt cho mọi số. Chưa cấu hình `SMTP_*` thì có `test_otp` như bảng trên.
+
 `OTP_TEST_MODE=true` cùng `ENV=production` → API **không khởi động**.
 
 ### 11.6 Mã lỗi (T-013)

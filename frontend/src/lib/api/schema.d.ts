@@ -6282,7 +6282,7 @@ export interface components {
             resend_after: number;
             /**
              * Test Otp
-             * @description Chỉ khi OTP_TEST_MODE (link dev; production cấm bật), mọi tài khoản
+             * @description Chỉ khi OTP_TEST_MODE (link dev; production cấm bật), mọi tài khoản; mã đi email mà đã cấu hình SMTP thì null
              */
             test_otp?: string | null;
         };

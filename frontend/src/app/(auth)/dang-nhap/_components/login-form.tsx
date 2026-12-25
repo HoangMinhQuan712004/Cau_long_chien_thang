@@ -126,8 +126,9 @@ export function LoginForm({ t, canRestore }: { t: Dictionary["login"]; canRestor
             {expiredLogin !== null && (
               <>
                 {" "}
+                {/* Nhóm này thường chưa có email nhận mã ⇒ chọn sẵn Số điện thoại */}
                 <Link
-                  href={`/quen-mat-khau?sdt=${encodeURIComponent(expiredLogin)}`}
+                  href={`/quen-mat-khau?sdt=${encodeURIComponent(expiredLogin)}&kenh=phone`}
                   className="font-semibold underline focus-ring"
                 >
                   {t.forgotPassword}
