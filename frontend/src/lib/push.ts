@@ -3,6 +3,7 @@
 
 import { api, errorMessage } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
+import { isIOSDevice, isStandaloneApp } from "@/lib/device";
 
 export type PushConfig = components["schemas"]["PushConfig"];
 
@@ -15,14 +16,11 @@ export type PushSupport = "ok" | "ios-install" | "unsupported";
 export function pushSupport(): PushSupport {
   if (typeof window === "undefined") return "unsupported";
   const ua = navigator.userAgent;
-  // iPadOS 13+ báo là "Macintosh" nhưng có cảm ứng
-  const isIOS = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
   const hasApi = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
-  if (isIOS) {
-    const standalone = window.matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  if (isIOSDevice(ua, navigator.maxTouchPoints)) {
     const m = ua.match(/OS (\d+)_(\d+)/);
     const tooOld = m ? Number(m[1]) * 100 + Number(m[2]) < 1604 : false;
-    return standalone && !tooOld && hasApi ? "ok" : "ios-install";
+    return isStandaloneApp() && !tooOld && hasApi ? "ok" : "ios-install";
   }
   return hasApi ? "ok" : "unsupported";
 }

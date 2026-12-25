@@ -385,6 +385,21 @@ body:has([data-pending-float]):not(:has([data-bottom-bar])):not(:has([data-membe
   }
 }
 
+/* Thanh mời cài app (components/install): nhường thanh đặt sân, thẻ chờ thanh toán và bước thanh toán */
+body:has([data-bottom-bar], [data-pending-float], [data-no-install]) [data-install-bar] {
+  display: none;
+}
+/* Còn hiện thì chừa cuối trang (nền footer) để thanh không che nội dung; khu hội viên trên điện thoại chừa bằng khối đệm
+   cuối trang (member-shell). Thêm ở đáy nên không làm nhảy bố cục đang xem. */
+body:has([data-install-bar]):not(:has([data-member-nav])) [data-site-footer] {
+  padding-bottom: 5.5rem;
+}
+@media (min-width: 64rem) {
+  body:has([data-install-bar]) [data-site-footer] {
+    padding-bottom: 5.5rem;
+  }
+}
+
 body {
   background: var(--background);
   color: var(--foreground);
