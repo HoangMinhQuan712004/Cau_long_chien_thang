@@ -8,7 +8,9 @@
 - Mã mới làm mã cũ cùng SĐT + mục đích hết hiệu lực. Sai ``OTP_MAX_ATTEMPTS`` lần -> mã chết.
 - Đúng -> token dùng tiếp (DB lưu SHA-256): đặt lại mật khẩu / ``phone_token`` đặt online.
 - Mã qua email: dòng có ``email`` (địa chỉ nhận); vẫn đếm giới hạn theo SĐT / IP như mã qua SĐT,
-  thêm trần ``EMAIL_MAX_PER_DAY`` thư mỗi 24 giờ cho cả web.
+  thêm trần ``EMAIL_MAX_PER_DAY`` thư mỗi 24 giờ cho cả web. Khi web có kênh email, mỗi SĐT tối đa
+  ``OTP_MAX_PER_DAY`` mã quên mật khẩu + xác minh email mỗi 24 giờ, đếm cả dòng mồi (số nào cũng
+  hết lượt như nhau -> không lộ số nào có email).
 Hàm ở đây **commit** (lần nhập sai cũng phải được ghi).
 """
 
@@ -31,6 +33,9 @@ from app.modules.auth.models import OtpCode, OtpPurpose
 from app.modules.auth.sessions import hash_token
 
 logger = logging.getLogger(__name__)
+
+# Mã có thể gửi qua email
+MAILED_PURPOSES = (OtpPurpose.PASSWORD_RESET, OtpPurpose.EMAIL_VERIFY)
 
 
 @dataclass(frozen=True)
@@ -78,11 +83,14 @@ def channel_unavailable() -> AppError:
 
 
 async def lock_phone(session: AsyncSession, phone: str) -> None:
-    """Khóa theo SĐT tới hết transaction (gửi mã, gắn SĐT, đăng ký)."""
+    """Khóa theo SĐT tới hết transaction (gửi mã, gắn SĐT, đăng ký, sân đặt mật khẩu). Lấy **trước**
+    khóa dòng hồ sơ / tài khoản, nếu không hai đường có thể chờ nhau."""
     await session.execute(select(func.pg_advisory_xact_lock(func.hashtext(f"otp:{phone}"))))
 
 
-async def _check_limits(session: AsyncSession, phone: str, ip: str | None, now: datetime) -> None:
+async def _check_limits(
+    session: AsyncSession, phone: str, ip: str | None, now: datetime, purpose: OtpPurpose
+) -> None:
     hour_ago = now - timedelta(hours=1)
     count, oldest, latest = (
         await session.execute(
@@ -106,6 +114,18 @@ async def _check_limits(session: AsyncSession, phone: str, ip: str | None, now: 
         ).one()
         if ip_count >= settings.OTP_IP_MAX_PER_HOUR:
             waits.append(ip_oldest + timedelta(hours=1))
+    if purpose in MAILED_PURPOSES and settings.email_configured:
+        day_count, day_oldest = (
+            await session.execute(
+                select(func.count(), func.min(OtpCode.created_at)).where(
+                    OtpCode.phone == phone,
+                    OtpCode.purpose.in_(MAILED_PURPOSES),
+                    OtpCode.created_at > now - timedelta(days=1),
+                )
+            )
+        ).one()
+        if day_count >= settings.OTP_MAX_PER_DAY:
+            waits.append(day_oldest + timedelta(days=1))
     until = max((w for w in waits if w > now), default=None)
     if until is not None:
         raise rate_limited(_seconds_until(until, now))
@@ -144,7 +164,7 @@ async def issue(
     ``email``: gửi mã tới địa chỉ này thay cho SĐT; ``ttl_minutes`` None = ``OTP_TTL_MINUTES``."""
     now = datetime.now(UTC)
     await lock_phone(session, phone)
-    await _check_limits(session, phone, ip, now)
+    await _check_limits(session, phone, ip, now, purpose)
     # Mã mới -> mã cũ cùng SĐT + mục đích hết hiệu lực (giữ dòng để đếm giới hạn)
     await session.execute(
         update(OtpCode)

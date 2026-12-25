@@ -4,8 +4,9 @@ import logging
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 
+from app.core.audit import AuditLog
 from app.core.config import settings
 from app.core.db import SessionLocal
 from app.modules.auth import otp as otp_service
@@ -18,6 +19,7 @@ from tests.conftest import (
     _client,
     age_otp_codes,
     extra_admin,
+    idem,
     new_customer,
     sign_in,
     unique_phone,
@@ -134,6 +136,47 @@ async def test_code_dies_when_the_email_is_removed(admin, anon, smtp_only):
         assert r.status_code == 400 and r.json()["detail"]["code"] == "E-AUTH-16"
 
 
+async def test_admin_password_reset_cuts_off_the_verified_email(admin, anon, smtp_only):
+    """E-13: người từng vào tài khoản gắn email của họ -> sân đặt lại mật khẩu là họ hết đường."""
+    async with linked_member(admin) as (c, customer_id, code, phone):
+        email = new_email()
+        await verified_member_email(c, phone, email)
+        smtp_only()
+        await request_code(anon, phone)
+        token = (await verify_code(anon, phone, mailed_code())).json()["reset_token"]
+        await age_otp_codes(phone)
+        ENQUEUED_JOBS.clear()
+        await request_code(anon, phone)
+        pending = mailed_code()  # mã thứ hai còn chưa nhập
+
+        r = await admin.post(
+            f"{API}/members/{code}/password", json={"password": "MatKhauSan1"}, headers=idem()
+        )
+        assert r.status_code == 200, r.text
+        async with SessionLocal() as s:
+            profile = await s.get(Customer, customer_id)
+            log = await s.scalar(
+                select(AuditLog)
+                .where(AuditLog.action == "member.password_reset", AuditLog.entity_code == code)
+                .order_by(AuditLog.id.desc())
+                .limit(1)
+            )
+        assert (profile.email, profile.email_verified_at) == (email, None)  # chỉ gỡ dấu, giữ email
+        assert "Xác minh email" in [x["field"] for x in log.detail["changes"]]
+        assert email not in str(log.detail)
+
+        # Token và mã đã gửi tới email đó không đặt lại được mật khẩu nữa
+        assert (await confirm(anon, token)).json()["detail"]["code"] == "E-AUTH-16"
+        r = await verify_code(anon, phone, pending)
+        r = await confirm(anon, r.json()["reset_token"])
+        assert r.json()["detail"]["code"] == "E-AUTH-16"
+        # Xin mã mới: trả lời như thường nhưng không gửi thư
+        await age_otp_codes(phone)
+        ENQUEUED_JOBS.clear()
+        assert (await request_code(anon, phone)).status_code == 202
+        assert ENQUEUED_JOBS == []
+
+
 # ------------------------------------------------------------------ không dò được tài khoản (E-2)
 
 
@@ -206,12 +249,41 @@ async def test_daily_limit_sends_nothing_but_answers_the_same(
         await verified_member_email(c, phone, email)
         smtp_only()
         monkeypatch.setattr(settings, "EMAIL_MAX_PER_DAY", 1)  # mã xác minh ở trên đã tính một thư
+        caplog.clear()
         with caplog.at_level(logging.WARNING):
             limited = await request_code(anon, phone)
         assert ENQUEUED_JOBS == []
-        assert "EMAIL_MAX_PER_DAY" in caplog.text
-        assert email not in caplog.text and phone not in caplog.text
+        # Chỉ log của app: httpx của chính test ghi cả URL có SĐT
+        logged = "\n".join(r.getMessage() for r in caplog.records if r.name.startswith("app."))
+        assert "EMAIL_MAX_PER_DAY" in logged
+        assert email not in logged and phone not in logged
         assert answer(limited) == answer(await request_code(anon, unique_phone()))
+
+
+async def test_daily_limit_per_phone_is_the_same_for_every_kind(
+    admin, anon, smtp_only, monkeypatch
+):
+    """E-14: đếm cả dòng mồi – hết lượt không cho biết số nào có email."""
+    async with linked_member(admin) as (c, _, _, phone):
+        await verified_member_email(c, phone, new_email())
+        async with SessionLocal() as s:  # hai số bắt đầu như nhau: chưa có mã nào
+            await s.execute(delete(OtpCode).where(OtpCode.phone == phone))
+            await s.commit()
+        smtp_only()
+        monkeypatch.setattr(settings, "OTP_RESEND_SECONDS", 0)
+        monkeypatch.setattr(settings, "OTP_MAX_PER_HOUR", 1000)
+        monkeypatch.setattr(settings, "OTP_MAX_PER_DAY", 3)
+        seen = []
+        for number in (phone, unique_phone()):
+            for _ in range(3):
+                assert (await request_code(anon, number)).status_code == 202
+            r = await request_code(anon, number)
+            detail = r.json()["detail"]
+            assert 86_000 < detail.pop("retry_after") <= 86_400
+            seen.append((r.status_code, detail))
+        assert seen[0] == seen[1]
+        assert (seen[0][0], seen[0][1]["code"]) == (429, "E-AUTH-13")
+        assert len(ENQUEUED_JOBS) == 3
 
 
 async def test_quota_counts_only_mail_of_the_last_24_hours(admin, monkeypatch):

@@ -4,7 +4,7 @@ Chạy riêng: ``pytest --noconftest tests/test_email_rules.py``. Luồng API th
 ``test_email_verify.py`` và ``test_password_reset_email.py``.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from functools import cache
 from types import SimpleNamespace
 
@@ -20,7 +20,7 @@ from app.modules.auth import api as auth_api
 from app.modules.auth.models import OtpPurpose, Role, User
 from app.modules.auth.schemas import PasswordChangeIn, user_out
 from app.modules.members import api as members
-from app.modules.members import self_service
+from app.modules.members import manage, self_service
 from app.modules.members.models import Customer
 from tests.stub_session import StubSession
 
@@ -477,3 +477,95 @@ async def test_first_password_change_is_not_limited(change):
     """Đổi lần đầu không hỏi mật khẩu cũ nên không có gì để dò."""
     first = account(must_change_password=True)
     assert [await change(first) for _ in range(8)] == ["E-AUTH-28"] * 8
+
+
+# ------------------------------------------------------------------ sân đặt lại mật khẩu (E-13)
+
+
+@pytest.fixture
+def admin_reset(monkeypatch):
+    """``manage.set_password``; ghi lại thứ tự khóa và nhật ký."""
+    order: list[str] = []
+    changes: list = []
+
+    async def call(c: Customer) -> tuple[list[str], list[str]]:
+        async def by_ref(_session, _code):
+            return c
+
+        async def lock_phone(_session, phone):
+            assert phone == PHONE
+            order.append("SĐT")
+
+        async def set_member_password(*_args):
+            order.append("tài khoản")
+            return SimpleNamespace(created=False, signed_out=True, active=True)
+
+        class Session(StubSession):
+            async def refresh(self, row, *, with_for_update=False):
+                assert row is c and with_for_update
+                order.append("hồ sơ")
+
+        monkeypatch.setattr(manage, "by_ref", by_ref)
+        monkeypatch.setattr(manage.auth, "lock_phone", lock_phone)
+        monkeypatch.setattr(manage.auth, "set_member_password", set_member_password)
+        monkeypatch.setattr(manage, "audit", lambda *args: changes.extend(args[-1]["changes"]))
+        await manage.set_password(Session(), ACTOR, "HV0005", "MatKhauSan1")
+        return order, changes
+
+    return call
+
+
+async def test_admin_reset_drops_the_email_verification(admin_reset):
+    c = customer()
+    order, changes = await admin_reset(c)
+    assert (c.email, c.email_verified_at) == (EMAIL, None)
+    assert [x["field"] for x in changes] == ["Mật khẩu", "Xác minh email"]
+    assert EMAIL not in str(changes)
+    # Cùng thứ tự với xác minh SĐT / đăng ký (SĐT trước) và sửa hồ sơ (hồ sơ trước tài khoản)
+    assert order == ["SĐT", "hồ sơ", "tài khoản"]
+
+
+async def test_admin_reset_logs_only_a_real_removal(admin_reset):
+    _, changes = await admin_reset(customer(email_verified_at=None))
+    assert [x["field"] for x in changes] == ["Mật khẩu"]
+
+
+# ------------------------------------------------------------------ trần theo ngày, mỗi SĐT (E-14)
+
+
+class LimitSession(StubSession):
+    """Trả lần lượt (số mã, cũ nhất, mới nhất) của giờ qua rồi (số mã, cũ nhất) của ngày qua."""
+
+    def __init__(self, day_count: int) -> None:
+        super().__init__()
+        self.queries = 0
+        self.day_count = day_count
+
+    async def execute(self, _statement):
+        self.queries += 1
+        oldest = datetime.now(UTC) - timedelta(hours=20)
+        row = (0, None, None) if self.queries == 1 else (self.day_count, oldest)
+        return SimpleNamespace(one=lambda: row)
+
+
+async def limit_of(purpose: OtpPurpose, day_count: int) -> int | None:
+    try:
+        await otp._check_limits(LimitSession(day_count), PHONE, None, datetime.now(UTC), purpose)
+    except AppError as e:
+        assert (e.status_code, e.code) == (429, "E-AUTH-13")
+        return e.detail["retry_after"]
+    return None
+
+
+@pytest.mark.parametrize("purpose", [OtpPurpose.PASSWORD_RESET, OtpPurpose.EMAIL_VERIFY])
+async def test_ten_codes_a_day_per_phone(issued, purpose):
+    assert settings.OTP_MAX_PER_DAY == 10
+    assert await limit_of(purpose, 9) is None
+    assert abs(await limit_of(purpose, 10) - 4 * 3600) <= 5  # mã cũ nhất đủ 24 giờ
+
+
+async def test_daily_limit_does_not_touch_other_codes_or_phone_only_setups(issued, monkeypatch):
+    for purpose in (OtpPurpose.REGISTER, OtpPurpose.BOOKING_PHONE, OtpPurpose.PHONE_VERIFY):
+        assert await limit_of(purpose, 99) is None
+    monkeypatch.setattr(settings, "SMTP_PASSWORD", "")
+    assert await limit_of(OtpPurpose.PASSWORD_RESET, 99) is None

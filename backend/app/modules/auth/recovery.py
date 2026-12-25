@@ -101,6 +101,8 @@ async def confirm_reset(session: AsyncSession, reset_token: str, hashed_password
     if row is None or row.user_id is None:
         await session.rollback()
         raise token_invalid()
+    # Khóa SĐT trước tài khoản như sân đặt mật khẩu / xác minh SĐT: R1 bên dưới khóa thêm hồ sơ
+    await otp.lock_phone(session, row.phone)
     user = await session.scalar(
         select(User).where(User.id == row.user_id, User.is_active).with_for_update()
     )

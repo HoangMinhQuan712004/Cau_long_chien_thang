@@ -135,6 +135,9 @@ class Settings(BaseSettings):
     EMAIL_OTP_TTL_MINUTES: int = 10  # thư có thể đến chậm
     # Gmail thường giới hạn khoảng 500 thư / ngày; vượt thì Google khóa gửi
     EMAIL_MAX_PER_DAY: int = 400
+    # Mỗi SĐT, quên mật khẩu + xác minh email cộng lại, chỉ khi đã cấu hình email: một số không làm
+    # hết trần chung và không dội thư vào hộp thư người khác
+    OTP_MAX_PER_DAY: int = 10
     # Client ID Google (công khai); trống -> tắt đăng nhập Google
     GOOGLE_CLIENT_ID: str = ""
     # Thông báo đẩy Web Push (T-076, ADR-015). Thiếu khóa -> /push/config enabled=false.

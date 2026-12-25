@@ -35,6 +35,7 @@ from app.modules.members.schemas import (
     MemberUpdateIn,
     TempCreateIn,
 )
+from app.modules.members.self_service import mask_email
 from app.modules.members.service import check_birth_date, clean_name, clean_phone
 
 
@@ -127,15 +128,22 @@ async def set_password(
     """Admin đặt mật khẩu cho tài khoản web của hội viên (theo SĐT hồ sơ). Không commit – router
     chạy qua ``Idempotency.run``. Chỉ hội viên (mã HV): mã sai / hồ sơ tạm -> 404 E-NOT-FOUND.
 
-    Không khóa dòng hồ sơ (không sửa hồ sơ); phần tài khoản khóa theo SĐT bên module Xác thực.
-    Nhật ký không ghi mật khẩu, không ghi SĐT."""
+    Gỡ dấu xác minh email (giữ email): người từng vào được tài khoản có thể đã gắn email của họ để
+    lấy lại mật khẩu mãi. Hội viên thật xác minh lại sau.
+    Khóa SĐT -> hồ sơ -> tài khoản, cùng thứ tự với xác minh SĐT, đăng ký, sửa hồ sơ.
+    Nhật ký không ghi mật khẩu, SĐT; email che."""
     if not CODE_RE.match(code):
         raise not_found()
     c = await by_ref(session, code)
     if c.kind != "member":
         raise not_found()
+    await auth.lock_phone(session, c.phone)  # SĐT hồ sơ không đổi được
+    await session.refresh(c, with_for_update=True)
     result = await auth.set_member_password(session, c.phone, c.full_name, password, c.is_active)
     changes = [audit_change("Mật khẩu", None, "Đã đặt lại")]
+    if c.email_verified_at is not None:
+        c.email_verified_at = None
+        changes.append(audit_change("Xác minh email", mask_email(c.email), None))
     if result.created:
         changes.append(audit_change("Tài khoản web", None, "Đã tạo"))
     detail = audit_detail(c.member_code, c.full_name, changes)

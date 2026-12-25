@@ -194,6 +194,11 @@ async def create_member_account(
     return await member_accounts.create_customer_account(session, phone, full_name, active)
 
 
+async def lock_phone(session: AsyncSession, phone: str) -> None:
+    """Khóa theo SĐT tới hết transaction; lấy trước khi khóa dòng hồ sơ hội viên."""
+    await otp.lock_phone(session, phone)
+
+
 MemberPasswordSet = member_accounts.MemberPasswordSet
 # Mật khẩu mới theo quy tắc chung (≥ 8 ký tự, 1 in hoa, 1 số / ký tự đặc biệt) cho module khác
 NewPassword = schemas.NewPassword

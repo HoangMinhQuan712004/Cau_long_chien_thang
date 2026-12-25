@@ -270,7 +270,7 @@ Khai báo ở `backend/.env` (máy dev) và `.env` trên server. Danh sách đ�
 | `ZALO_APP_ID`, `ZALO_SECRET_KEY`, `ZALO_REFRESH_TOKEN`, `ZALO_TEMPLATE_OTP` | Gửi OTP qua Zalo | **Chưa dùng được** (làm sau). Secret |
 | `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM_NAME` | Gửi mã quên mật khẩu và xác minh email từ Gmail của sân | Để trống thì tắt. `SMTP_PASSWORD` là **mật khẩu ứng dụng** Google, không phải mật khẩu Gmail. Xem mục "Quên mật khẩu bằng mã qua email". **Secret** |
 | `SMTP_HOST`, `SMTP_PORT` | `smtp.gmail.com`, `587` | 587 = STARTTLS (bắt buộc mã hóa), 465 = TLS ngay từ đầu |
-| `EMAIL_MAX_PER_DAY`, `EMAIL_OTP_TTL_MINUTES` | `400`, `10` | Trần số thư mỗi 24 giờ (Gmail thường khoảng 500) và hạn của mã |
+| `EMAIL_MAX_PER_DAY`, `OTP_MAX_PER_DAY`, `EMAIL_OTP_TTL_MINUTES` | `400`, `10`, `10` | Trần số thư mỗi 24 giờ của cả web (Gmail thường khoảng 500), trần số mã mỗi 24 giờ của một SĐT, và hạn của mã |
 | `GOOGLE_CLIENT_ID` | Đăng nhập Google (backend) | Để trống thì nút Google hiện "đang được cấu hình" |
 | `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | Nút Google (frontend) | Client ID là thông tin công khai. Deploy lấy từ biến repo `GOOGLE_CLIENT_ID` (Settings → Secrets and variables → Variables), build vào image web |
 
@@ -295,6 +295,12 @@ Thử đặt online trên máy dev (thay bước 3 của mục "Thử trên máy
 Khách vẫn nhập SĐT; mã 6 số (hạn 10 phút) gửi tới email **đã xác minh** trong Hồ sơ của tôi, không có thì tới email của Google đang liên kết. Mọi SĐT nhận cùng một trả lời, kể cả khi không có tài khoản hoặc chưa có email.
 
 - **Bật:** đăng nhập Gmail của sân, bật xác minh 2 bước, tạo **mật khẩu ứng dụng**, rồi dán `SMTP_USER` và `SMTP_PASSWORD` vào `.env` trên server (không gửi qua chat, không ghi vào repo) và khởi động lại **cả API và worker**. VPS phải mở cổng ra 587 hoặc 465.
+- **Thứ tự khi lên bản:** cho bản mới chạy hẳn trước, rồi mới dán `SMTP_*`. API bản cũ mà nhận mã qua email thì ghi nhầm là đã xác minh SĐT.
+- **Lùi về bản cũ** (bản chưa có phần này), làm đúng thứ tự:
+  1. Xóa `SMTP_USER`, `SMTP_PASSWORD` trong `.env`, khởi động lại API và worker.
+  2. Chạy trên DB của môi trường đó: `DELETE FROM otp_codes WHERE email IS NOT NULL;` và `UPDATE customer SET email_verified_at = NULL;`
+  3. Lùi bản. Hội viên phải xác minh email lại khi lên bản mới. Bỏ bước 2 thì email đổi trong lúc chạy bản cũ vẫn bị coi là đã xác minh.
+- **Hội viên bị người khác vào tài khoản:** Admin đặt lại mật khẩu ở màn Hội viên. Việc này đăng xuất mọi thiết bị và gỡ dấu xác minh email, nên email người kia đã gắn không nhận mã được nữa.
 - **Không mở theo:** đăng ký, xác minh SĐT và đặt online vẫn cần Zalo hoặc chế độ thử. Đặt lại mật khẩu bằng email không tính là đã xác minh SĐT.
 - **Admin, nhân viên** không nhận mã qua email: Admin đặt lại cho nhân viên, Admin dùng lệnh ở mục dưới.
 - **Không gửi được:** xem log worker. "máy chủ thư từ chối đăng nhập" là sai mật khẩu ứng dụng; chạm `EMAIL_MAX_PER_DAY` thì log API có cảnh báo và ngừng gửi tới khi đủ 24 giờ. Log không có mã, địa chỉ đầy đủ hay mật khẩu.

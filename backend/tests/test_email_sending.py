@@ -22,7 +22,7 @@ from app.workers import worker
 from tests.fake_smtp import FakeSmtp, make_cert
 
 USER = "san.cau.long@gmail.com"
-PASSWORD = "abcdefghijklmnop"
+PASSWORD = "qzxwvkjhgfdsmnbt"  # không trùng chuỗi con của SECRET_KEY ở CI
 TO = "khach.hang@example.com"
 OTP = "482913"
 SITE = "Sân Cầu Lông Chiến Thắng"
@@ -86,7 +86,7 @@ def test_email_needs_user_and_password():
 
 def test_app_password_spaces_are_removed():
     config = Settings(
-        _env_file=None, SMTP_USER=f" {USER} ", SMTP_PASSWORD=" abcd efgh ijkl\xa0mnop "
+        _env_file=None, SMTP_USER=f" {USER} ", SMTP_PASSWORD=" qzxw vkjh gfds\xa0mnbt "
     )
     assert (config.SMTP_USER, config.SMTP_PASSWORD) == (USER, PASSWORD)
 

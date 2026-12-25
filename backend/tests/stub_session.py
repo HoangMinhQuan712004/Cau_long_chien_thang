@@ -16,6 +16,10 @@ class StubSession:
     def add(self, row) -> None:
         self.added.append(row)
 
+    async def execute(self, _statement) -> None: ...
+
+    async def refresh(self, _row, **_options) -> None: ...
+
     async def flush(self) -> None: ...
 
     async def commit(self) -> None:
