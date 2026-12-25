@@ -130,7 +130,7 @@ const TINTS = [
 const tintOf = (name: string) => TINTS[[...name].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % TINTS.length];
 
 /** Bảng hạng 4–10 (không hàng tiêu đề): hạng · hội viên · thanh tốc độ (xanh → vàng, tính từ mốc `floor`) · km/h. */
-export function RankRows({ rows, best, floor, onPlay, kiosk }: { rows: Row[]; best: number; floor: number; onPlay?: (c: Clip) => void; /** Màn hình TV: dòng thấp hơn, cột tên rộng (đủ 10 người không phải cuộn), tên không bấm để mở */ kiosk?: boolean }) {
+export function RankRows({ rows, best, floor, onPlay, kiosk }: { rows: Row[]; best: number; floor: number; onPlay?: (c: Clip) => void; /** Màn hình TV: dòng thấp hơn, cột tên rộng, tên một hàng (đủ 10 người không phải cuộn) */ kiosk?: boolean }) {
   const list = useFlip<HTMLOListElement>(rows.map(rowKey).join());
   // Hiệu ứng vào (trượt vào, thanh chạy dài) chỉ cho lần hiện đầu: di chuyển dòng trong DOM làm trình duyệt chạy lại
   // animation CSS ⇒ gỡ class sau khi vào xong để lúc đổi hạng không bị mờ / chạy lại
@@ -160,8 +160,12 @@ export function RankRows({ rows, best, floor, onPlay, kiosk }: { rows: Row[]; be
                 <span className="flex min-w-0 items-center gap-2.5 text-sm font-medium">
                   <Avatar url={r.avatar_url} name={r.display_name} size={30} className={r.avatar_url ? "" : tintOf(r.display_name)} />
                   <span className="min-w-0">
-                    {/* Tên dài xuống tối đa 2 dòng; quá thì chạm để mở hết (dòng không có video) */}
-                    <NameText name={r.display_name} tappable={Boolean(onPlay) && !video && !kiosk} className="block text-left leading-tight" />
+                    {/* Tên dài xuống tối đa 2 dòng; quá thì chạm để mở hết (dòng không có video). TV: một hàng rồi "…" cho chữ cả bảng to hơn */}
+                    {kiosk ? (
+                      <span className="block truncate leading-tight">{r.display_name}</span>
+                    ) : (
+                      <NameText name={r.display_name} tappable={Boolean(onPlay) && !video} className="block text-left leading-tight" />
+                    )}
                     <span className="block truncate text-xs font-normal text-muted tabular-nums">{hitText(r)}</span>
                   </span>
                   {r.is_me ? <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-xs font-semibold ring-1 ring-border">Bạn</span> : null}
