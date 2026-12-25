@@ -7,9 +7,11 @@ import { RecordPlayer } from "@/components/records/record-player";
 import { getMemberVideos, getRecordBreaks, type MemberRecordVideo, type RecordBreakItem, type VideoPeriod } from "@/components/records/requests";
 import { errorText } from "@/lib/api/write";
 import { cn } from "@/lib/cn";
+import { vnDate } from "@/lib/format";
 import { type LiveRecord, useLiveRecords } from "@/lib/live-records";
 import { LiveRecordTakeover } from "./live-record-takeover";
 import { PageBanner } from "./page-banner";
+import { PeriodStepper, periodPhrase, PERIODS as RANGE_PERIODS, type Range } from "./period-nav";
 import { AllVideos } from "./record-videos";
 
 // /hoi-vien/video-ky-luc (T-048, thay AC4 của T-046). 25/11 (người dùng): số đo chỉ đến từ camera AI – bỏ "Gửi cú đập" / "Của tôi";
@@ -17,6 +19,7 @@ import { AllVideos } from "./record-videos";
 // vùng banner = trình phát + thẻ kỷ lục của lần đang chọn, bên dưới là 2 tab: "Phá kỷ lục" (dòng thời gian các lần phá kỷ lục chung)
 // và "Tất cả video" (mọi cú đập có video trong kỳ, người dùng 27/11).
 // Tên / biệt danh / trình độ / vợt theo quy tắc ẩn danh T-030 (server quyết định).
+// Người dùng 25/12: Tuần / Tháng / Năm có kỳ trước / sau như Bảng xếp hạng (cả hai tab), mỗi kỳ là một chuỗi kỷ lục riêng.
 
 const PERIODS: { key: VideoPeriod; label: string }[] = [
   { key: "week", label: "Tuần" },
@@ -31,6 +34,9 @@ const seg = (on: boolean) => cn("h-11 shrink-0 rounded-full px-4 text-sm font-se
 
 export function VideoScreen() {
   const [period, setPeriod] = useState<VideoPeriod>("all");
+  const [anchor, setAnchor] = useState<string | undefined>(undefined); // một ngày trong kỳ đang xem; undefined = kỳ hiện tại
+  const [shownRange, setRange] = useState<Range | null>(null);
+  const [today, setToday] = useState("");
   const [items, setItems] = useState<RecordBreakItem[] | null>(null);
   const [selectedId, setSelectedId] = useState<number | undefined>();
   const [error, setError] = useState("");
@@ -43,30 +49,34 @@ export function VideoScreen() {
   const seq = useRef(0);
   const stage = useRef<HTMLDivElement>(null);
 
-  const load = useCallback(async (p: VideoPeriod, quiet = false) => {
+  const load = useCallback(async (p: VideoPeriod, date: string | undefined, quiet = false) => {
     const n = ++seq.current;
     if (!quiet) {
       setItems(null);
       setSelectedId(undefined); // đổi kỳ thì chọn lại lần mới nhất của kỳ đó (AC8)
     }
     setError("");
-    const res = await getRecordBreaks(p);
+    const res = await getRecordBreaks(p, date);
     if (n !== seq.current) return; // chỉ nhận kết quả của lần gọi mới nhất
-    if (res.ok) setItems(res.data.items);
-    else setError(errorText(res.error));
+    if (res.ok) {
+      const { start, end } = res.data;
+      setItems(res.data.items);
+      setRange(p !== "all" && start && end ? { period: p, start, end } : null);
+      setToday(vnDate(new Date().toISOString()));
+    } else setError(errorText(res.error));
   }, []);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- tải lại khi đổi kỳ
-    void load(period);
-  }, [load, period]);
+    void load(period, anchor);
+  }, [load, period, anchor]);
 
   // Tab "Tất cả video": tải khi mở tab / đổi kỳ (chỉ nhận kết quả của lần gọi mới nhất)
-  const loadVideos = useCallback(async (p: VideoPeriod, quiet = false) => {
+  const loadVideos = useCallback(async (p: VideoPeriod, date: string | undefined, quiet = false) => {
     const n = ++videoSeq.current;
     if (!quiet) setVideos(null);
     setVideosError("");
-    const res = await getMemberVideos(p);
+    const res = await getMemberVideos(p, date);
     if (n !== videoSeq.current) return;
     if (res.ok) setVideos(res.data.items);
     else setVideosError(errorText(res.error));
@@ -74,19 +84,24 @@ export function VideoScreen() {
   useEffect(() => {
     if (tab !== "videos") return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- tải khi mở tab hoặc đổi kỳ
-    void loadVideos(period);
-  }, [loadVideos, period, tab]);
+    void loadVideos(period, anchor);
+  }, [loadVideos, period, anchor, tab]);
 
   // Máy đo: kỷ lục mới ⇒ màn toàn màn hình + tải lại; video cắt ghép về ⇒ màn đó phát video, danh sách tải lại (giữ lựa chọn đang xem)
   useLiveRecords((e) => {
     if (e.event === "record.new") setCheer(e.record);
     else setCheer((c) => (c && c.record_id === e.record.record_id ? e.record : c));
-    void load(period, true);
-    if (tab === "videos") void loadVideos(period, true);
+    void load(period, anchor, true);
+    if (tab === "videos") void loadVideos(period, anchor, true);
   });
 
   const selected = items?.find((r) => r.id === selectedId) ?? items?.[0];
-  const breaks = items?.filter((r) => !r.is_baseline).length ?? 0; // dòng phụ không tính mốc đầu
+  // Đổi loại kỳ thì chờ server trả đúng kỳ mới rồi mới hiện nhãn
+  const range = shownRange?.period === period ? shownRange : null;
+  const noun = RANGE_PERIODS.find((p) => p.key === period)?.noun;
+  // Trong một kỳ, lần đầu cũng là một lần lập kỷ lục của kỳ; "Mọi thời gian" không tính mốc đầu (như cũ)
+  const breaks = items?.filter((r) => period !== "all" || !r.is_baseline).length ?? 0;
+  const currentLabel = range && selected?.is_current ? `Kỷ lục ${periodPhrase(range)}` : undefined;
 
   function pick(r: RecordBreakItem) {
     setSelectedId(r.id); // không tự phát: trình phát dựng lại theo `key`, video cũ dừng
@@ -102,12 +117,24 @@ export function VideoScreen() {
         title="Video & kỷ lục"
         subtitle="Cú cầu nhanh nhất cụm sân · video chỉ đăng khi có kỷ lục mới"
         aside={
-          <div className="flex max-w-full gap-1 overflow-x-auto rounded-full bg-surface/10 p-1" role="group" aria-label="Kỳ kỷ lục">
-            {PERIODS.map((p) => (
-              <button key={p.key} type="button" aria-pressed={period === p.key} onClick={() => setPeriod(p.key)} className={seg(period === p.key)}>
-                {p.label}
-              </button>
-            ))}
+          <div className="flex max-w-full flex-wrap items-center gap-2">
+            <div className="flex max-w-full gap-1 overflow-x-auto rounded-full bg-surface/10 p-1" role="group" aria-label="Kỳ kỷ lục">
+              {PERIODS.map((p) => (
+                <button
+                  key={p.key}
+                  type="button"
+                  aria-pressed={period === p.key}
+                  onClick={() => {
+                    setPeriod(p.key);
+                    setAnchor(undefined);
+                  }}
+                  className={seg(period === p.key)}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+            {range ? <PeriodStepper range={range} canNext={range.end < today} onStep={setAnchor} /> : null}
           </div>
         }
       >
@@ -115,7 +142,7 @@ export function VideoScreen() {
           {error ? (
             <div role="alert" className="space-y-2 rounded-2xl bg-surface/10 px-6 py-10 text-center text-sm">
               <p>{error}</p>
-              <button type="button" onClick={() => void load(period)} className="h-11 rounded-lg border border-surface/60 px-4 font-semibold hover:bg-surface/15 focus-ring-inverse">
+              <button type="button" onClick={() => void load(period, anchor)} className="h-11 rounded-lg border border-surface/60 px-4 font-semibold hover:bg-surface/15 focus-ring-inverse">
                 Thử lại
               </button>
             </div>
@@ -125,13 +152,13 @@ export function VideoScreen() {
             </p>
           ) : !selected ? (
             <div className="grid place-items-center rounded-2xl bg-surface/10 px-6 py-14 text-center">
-              <h2 className="text-lg font-bold">{period === "all" ? "Chưa có kỷ lục nào" : "Chưa có lần phá kỷ lục trong kỳ này"}</h2>
-              <p className="mt-1 max-w-sm text-sm text-surface/80">{period === "all" ? "Kỷ lục sẽ hiện ở đây khi cụm sân ghi nhận cú đập đầu tiên." : "Thử chọn kỳ dài hơn."}</p>
+              <h2 className="text-lg font-bold">{period === "all" ? "Chưa có kỷ lục nào" : `Chưa có cú đập nào trong ${range ? periodPhrase(range) : "kỳ này"}`}</h2>
+              <p className="mt-1 max-w-sm text-sm text-surface/80">{period === "all" ? "Kỷ lục sẽ hiện ở đây khi cụm sân ghi nhận cú đập đầu tiên." : "Mỗi kỳ tính kỷ lục riêng, cú đập đầu tiên của kỳ sẽ hiện ở đây. Thử chọn kỳ trước."}</p>
             </div>
           ) : (
             <div className="grid gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
-              <RecordPlayer key={selected.id} video={selected.video} speed={selected.speed_kmh} name={selected.display_name} panel={<RecordPanel item={selected} />} />
-              <RecordCard item={selected} />
+              <RecordPlayer key={selected.id} video={selected.video} speed={selected.speed_kmh} name={selected.display_name} panel={<RecordPanel item={selected} label={currentLabel} />} />
+              <RecordCard item={selected} label={currentLabel} />
             </div>
           )}
         </div>
@@ -163,9 +190,9 @@ export function VideoScreen() {
           </div>
 
           {tab === "breaks" ? (
-            items && items.length > 0 ? <BreakTimeline items={items} selectedId={selected?.id} onSelect={pick} /> : null
+            items && items.length > 0 ? <BreakTimeline items={items} selectedId={selected?.id} onSelect={pick} periodNoun={noun} /> : null
           ) : (
-            <AllVideos items={videos} error={videosError} onRetry={() => void loadVideos(period)} />
+            <AllVideos items={videos} error={videosError} onRetry={() => void loadVideos(period, anchor)} />
           )}
         </section>
       </div>

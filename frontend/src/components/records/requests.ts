@@ -34,11 +34,11 @@ export const sendRemoveRecordVideo = (key: string, id: number) => looseApi.DELET
 /** Video ở màn hội viên "Video & kỷ lục": chỉ số đo có video, tối đa 60; tên theo quy tắc ẩn danh T-030. */
 export type MemberRecordVideo = components["schemas"]["RecordVideoCard"];
 
-// ---- T-048: dòng thời gian phá kỷ lục (kiểu sinh từ schema.d.ts). Không đưa `date`: kỳ chứa hôm nay ----
+// ---- T-048: dòng thời gian phá kỷ lục (kiểu sinh từ schema.d.ts). `date`: một ngày trong kỳ muốn xem, không đưa = hôm nay ----
 export type RecordBreakItem = components["schemas"]["RecordBreakItem"];
 export type RecordBreakList = components["schemas"]["RecordBreakList"];
 export type LiveRecordBreak = components["schemas"]["LiveRecordBreak"];
-export const getRecordBreaks = (period: VideoPeriod) => read<RecordBreakList>(() => looseApi.GET(`${P}/member-area/record-breaks`, { params: { query: { period } } }));
+export const getRecordBreaks = (period: VideoPeriod, date?: string) => read<RecordBreakList>(() => looseApi.GET(`${P}/member-area/record-breaks`, { params: { query: { period, ...(date ? { date } : {}) } } }));
 /** Dòng của một cú ở kỳ rộng nhất mà nó phá (màn "Kỷ lục mới"); 404 khi không phá kỷ lục kỳ nào. */
 export const getRecordBreak = (id: number) => read<LiveRecordBreak>(() => looseApi.GET(`${P}/member-area/record-breaks/{record_id}`, { params: { path: { record_id: id } } }));
 
@@ -57,7 +57,7 @@ export const TV_BAD_CODE = "E-TV-1";
 /** Link màn hình TV cho Admin (kèm mã); chỉ API này trả mã. */
 export const getTvLink = () => read<components["schemas"]["TvLink"]>(() => api.GET("/api/v1/admin/speed-records/tv-link"));
 export type VideoPeriod = "week" | "month" | "year" | "all";
-export const getMemberVideos = (period: VideoPeriod) => read<components["schemas"]["RecordVideoList"]>(() => looseApi.GET(`${P}/member-area/record-videos`, { params: { query: { period } } }));
+export const getMemberVideos = (period: VideoPeriod, date?: string) => read<components["schemas"]["RecordVideoList"]>(() => looseApi.GET(`${P}/member-area/record-videos`, { params: { query: { period, ...(date ? { date } : {}) } } }));
 
 // ---- T-047: duyệt / xóa số đo (Admin). 25/11: bỏ nhập tay – số đo chỉ đến từ camera AI ----
 export type AdminRecordRow = AdminSpeedRecord;

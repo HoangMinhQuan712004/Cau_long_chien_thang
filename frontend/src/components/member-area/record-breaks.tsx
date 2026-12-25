@@ -58,7 +58,7 @@ export function VideoThumb({ video: v }: { video: RecordBreakItem["video"] }) {
   );
 }
 
-function Row({ item, selected, onSelect }: { item: RecordBreakItem; selected: boolean; onSelect: () => void }) {
+function Row({ item, selected, periodNoun, onSelect }: { item: RecordBreakItem; selected: boolean; periodNoun?: string; onSelect: () => void }) {
   const day = vnDate(item.measured_at);
   const meta = [item.racket, item.resource_name, formatTime(item.measured_at)].filter(Boolean).join(" · ");
   return (
@@ -78,7 +78,8 @@ function Row({ item, selected, onSelect }: { item: RecordBreakItem; selected: bo
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <b className="text-lg tabular-nums">{item.speed_kmh} km/h</b>
             {item.delta_kmh !== null ? <span className="rounded-full bg-primary-softer px-2 py-0.5 text-xs font-semibold text-primary tabular-nums">+{item.delta_kmh} km/h</span> : null}
-            {item.is_current ? <span className="rounded-full bg-cta px-2 py-0.5 text-xs font-bold text-cta-fg">Đang giữ kỷ lục</span> : null}
+            {item.is_baseline ? <span className="rounded-full bg-primary-softer px-2 py-0.5 text-xs font-semibold text-primary">Mốc đầu</span> : null}
+            {item.is_current ? <span className="rounded-full bg-cta px-2 py-0.5 text-xs font-bold text-cta-fg">{periodNoun ? `Kỷ lục ${periodNoun}` : "Đang giữ kỷ lục"}</span> : null}
           </span>
           <span className="block truncate text-sm font-semibold">
             {item.display_name}
@@ -102,7 +103,7 @@ function Row({ item, selected, onSelect }: { item: RecordBreakItem; selected: bo
   );
 }
 
-/** Mốc đầu: dòng gọn ở cuối, chỉ có ở "Mọi thời gian"; vẫn bấm được để xem thẻ. */
+/** Mốc đầu của "Mọi thời gian": dòng gọn ở cuối; vẫn bấm được để xem thẻ. */
 function BaselineRow({ item, selected, onSelect }: { item: RecordBreakItem; selected: boolean; onSelect: () => void }) {
   const day = vnDate(item.measured_at);
   return (
@@ -126,11 +127,13 @@ function BaselineRow({ item, selected, onSelect }: { item: RecordBreakItem; sele
   );
 }
 
-export function BreakTimeline({ items, selectedId, onSelect }: { items: RecordBreakItem[]; selectedId: number | undefined; onSelect: (item: RecordBreakItem) => void }) {
+/** `periodNoun` ("tuần" / "tháng" / "năm"): đang xem một kỳ. Khi đó mốc đầu là cú đầu tiên của kỳ, hiện như dòng thường
+ * (tên, video) kèm nhãn "Mốc đầu"; dòng gọn chỉ dành cho "Mọi thời gian". */
+export function BreakTimeline({ items, selectedId, periodNoun, onSelect }: { items: RecordBreakItem[]; selectedId: number | undefined; periodNoun?: string; onSelect: (item: RecordBreakItem) => void }) {
   return (
     <ol className="mt-3 space-y-1">
       {items.map((r) =>
-        r.is_baseline ? <BaselineRow key={r.id} item={r} selected={r.id === selectedId} onSelect={() => onSelect(r)} /> : <Row key={r.id} item={r} selected={r.id === selectedId} onSelect={() => onSelect(r)} />,
+        r.is_baseline && !periodNoun ? <BaselineRow key={r.id} item={r} selected={r.id === selectedId} onSelect={() => onSelect(r)} /> : <Row key={r.id} item={r} selected={r.id === selectedId} periodNoun={periodNoun} onSelect={() => onSelect(r)} />,
       )}
     </ol>
   );
