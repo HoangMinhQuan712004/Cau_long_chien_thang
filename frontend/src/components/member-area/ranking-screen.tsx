@@ -71,7 +71,6 @@ export function RankingScreen() {
   });
 
   const today = nowMs ? vnDate(new Date(nowMs).toISOString()) : "";
-  const canNext = Boolean(data && today && data.end < today);
   const noun = PERIODS.find((x) => x.key === period)?.noun ?? "";
   const top3 = (data?.top ?? []).slice(0, 3);
   const rest = (data?.top ?? []).slice(3, 10);
@@ -95,7 +94,7 @@ export function RankingScreen() {
                 setAnchor(undefined);
               }}
             />
-            {data ? <PeriodStepper range={data} canNext={canNext} onStep={setAnchor} /> : null}
+            {data ? <PeriodStepper range={data} anchor={anchor} today={today} onStep={setAnchor} /> : null}
           </div>
         }
       >

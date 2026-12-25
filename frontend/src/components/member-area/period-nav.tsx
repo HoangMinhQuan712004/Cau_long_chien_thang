@@ -1,6 +1,6 @@
 import type { components } from "@/lib/api/schema";
 import { cn } from "@/lib/cn";
-import { addDaysIso } from "@/lib/format";
+import { stepPeriod } from "@/lib/period";
 
 // Thanh chọn kỳ Tuần / Tháng / Năm và kỳ trước / sau – dùng chung cho Bảng xếp hạng, màn hình TV và Video & kỷ lục.
 
@@ -44,11 +44,14 @@ export function PeriodTabs({ period, onPeriod }: { period: Period; onPeriod: (p:
   );
 }
 
-/** ‹ Tháng 10/2026 ›. `onStep` nhận một ngày bất kỳ trong kỳ muốn xem; `canNext` false khi đang ở kỳ hiện tại. */
-export function PeriodStepper({ range, canNext, onStep }: { range: Range; canNext: boolean; onStep: (date: string) => void }) {
+/** ‹ Tháng 10/2026 ›. `onStep` nhận một ngày trong kỳ muốn xem. `anchor`: kỳ đang nhắm tới (có thể chưa tải xong, nhãn vẫn
+ * là `range`); `today` (giờ VN, "" khi chưa biết) để không đi quá kỳ hiện tại. */
+export function PeriodStepper({ range, anchor, today, onStep }: { range: Range; anchor: string | undefined; today: string; onStep: (date: string) => void }) {
+  const at = anchor ?? range.start;
+  const next = stepPeriod(range.period, at, 1);
   return (
     <div role="group" aria-label="Chọn kỳ" className="flex shrink-0 items-center gap-0.5 rounded-full bg-surface/15 p-1 sm:gap-1">
-      <button type="button" aria-label="Kỳ trước" onClick={() => onStep(addDaysIso(range.start, -1))} className="grid size-7 place-items-center rounded-full hover:bg-surface/20 focus-ring sm:size-9">
+      <button type="button" aria-label="Kỳ trước" onClick={() => onStep(stepPeriod(range.period, at, -1))} className="grid size-7 place-items-center rounded-full hover:bg-surface/20 focus-ring sm:size-9">
         <span aria-hidden>‹</span>
       </button>
       <span className="min-w-20 text-center text-xs font-semibold sm:min-w-28 sm:text-sm" aria-live="polite">
@@ -57,8 +60,8 @@ export function PeriodStepper({ range, canNext, onStep }: { range: Range; canNex
       <button
         type="button"
         aria-label="Kỳ sau"
-        disabled={!canNext}
-        onClick={() => onStep(addDaysIso(range.end, 1))}
+        disabled={next > today}
+        onClick={() => onStep(next)}
         className="grid size-7 place-items-center rounded-full hover:bg-surface/20 focus-ring disabled:opacity-40 disabled:hover:bg-transparent sm:size-9"
       >
         <span aria-hidden>›</span>

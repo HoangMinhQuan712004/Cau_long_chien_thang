@@ -93,10 +93,11 @@ export function TvRanking({ name, logoUrl, code, onDenied }: { name: string; log
 
   const top3 = (data?.top ?? []).slice(0, 3);
   const rest = (data?.top ?? []).slice(3, 10);
-  const canNext = Boolean(data && nowMs && data.end < vnDate(new Date(nowMs).toISOString()));
+  const today = nowMs ? vnDate(new Date(nowMs).toISOString()) : "";
+  const past = Boolean(data && today && data.end < today);
   const runKey = data ? `${data.period}-${data.start}` : "";
   const noun = PERIODS.find((x) => x.key === data?.period)?.noun;
-  const empty = canNext && data ? periodPhrase(data) : `${noun} ${data?.period === "year" ? "nay" : "này"}`;
+  const empty = past && data ? periodPhrase(data) : `${noun} ${data?.period === "year" ? "nay" : "này"}`;
 
   return (
     <>
@@ -111,15 +112,26 @@ export function TvRanking({ name, logoUrl, code, onDenied }: { name: string; log
             </p>
             <h1 className="text-xl font-bold">Bảng xếp hạng · Top 10 cú đập nhanh nhất</h1>
             <div className="flex flex-wrap items-center justify-center gap-2">
+              {/* Tab đang chọn theo bảng đang hiện: đổi kỳ mà chưa tải được thì không nói một kỳ, hiện kỳ khác */}
               <PeriodTabs
-                period={period}
+                period={data?.period ?? period}
                 onPeriod={(p) => {
                   setPeriod(p);
                   setAnchor(undefined);
                   savePeriod(p);
                 }}
               />
-              {data ? <PeriodStepper range={data} canNext={canNext} onStep={setAnchor} /> : null}
+              {data ? (
+                <PeriodStepper
+                  range={data}
+                  anchor={data.period === period ? anchor : undefined}
+                  today={today}
+                  onStep={(date) => {
+                    setPeriod(data.period); // bước từ kỳ đang thấy, kể cả khi vừa bấm kỳ khác mà chưa tải được
+                    setAnchor(date);
+                  }}
+                />
+              ) : null}
             </div>
           </header>
           <div className="relative flex min-h-0 flex-1 flex-col justify-center">

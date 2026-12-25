@@ -134,7 +134,7 @@ export function VideoScreen() {
                 </button>
               ))}
             </div>
-            {range ? <PeriodStepper range={range} canNext={range.end < today} onStep={setAnchor} /> : null}
+            {range ? <PeriodStepper range={range} anchor={anchor} today={today} onStep={setAnchor} /> : null}
           </div>
         }
       >
