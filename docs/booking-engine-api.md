@@ -1697,7 +1697,7 @@ Giới hạn gửi: tối đa **5 lượt hợp lệ mỗi 24 giờ** (cửa s�
 
 > Đối chiếu với code backend `be/T-048-video-timeline` @ `2a35245` (cục bộ, tạo từ `dev` `01feeb7`). BACKEND đã chạy trên DB thật: ruff, `alembic check` (một head `a4c91e7d2f58`), migration up / down / up, và 55 test của nhóm T-048. **Chưa chạy xong cả bộ test** (dừng ở khoảng 12%); phần còn lại chờ CI. Giao diện chưa kiểm. Không biến cấu hình mới.
 
-**`GET /member-area/record-breaks?period=week|month|year|all`** (điều kiện chung của mục 13). Mặc định `period=all`. `period` sai → 422. `Cache-Control: no-store`. **Không có tham số `date`:** kỳ là kỳ chứa hôm nay theo giờ VN (tuần T2 → CN, tháng và năm dương lịch).
+**`GET /member-area/record-breaks?period=week|month|year|all&date=`** (điều kiện chung của mục 13). Mặc định `period=all`. Kỳ là kỳ chứa `date` (mặc định hôm nay) theo giờ VN: tuần T2 → CN, tháng và năm dương lịch. `period` hoặc `date` sai (ngoài 2000–2100) → 422. `Cache-Control: no-store`.
 
 ```json
 { "period": "all", "start": null, "end": null,
@@ -1712,16 +1712,18 @@ Giới hạn gửi: tối đa **5 lượt hợp lệ mỗi 24 giờ** (cửa s�
 
 - `items` mới nhất trước, **không phân trang** (km/h là số nguyên 50 đến 500 và chuỗi tăng ngặt nên tối đa 451 dòng). `start` và `end` là `null` khi `all`.
 - **Chuỗi:** dùng chung `club_record_breaks` của "Kỷ lục mới" (T-036): chỉ số đo `approved` và hội viên đủ điều kiện như Bảng xếp hạng. Số đo `pending` / `rejected` không vào chuỗi.
-- **Kỳ chỉ lọc dòng theo ngày đo (giờ VN).** `delta_kmh`, `previous_kmh`, `held_days` tính trên **toàn chuỗi**, không tính lại trong kỳ. Dòng đầu tiên trong kỳ vẫn có `delta_kmh`; `held_days` của nó tính tới lần phá kế tiếp dù lần đó nằm ngoài kỳ.
-- `delta_kmh`, `previous_kmh`: hơn kỷ lục ngay trước bao nhiêu km/h, và kỷ lục ngay trước; cả hai `null` ở mốc đầu.
-- **Mốc đầu** (`is_baseline = true`, số đo đầu tiên của chuỗi) **chỉ có ở `all`**. Các kỳ khác không trả dòng này, kể cả khi mốc đầu nằm trong kỳ.
-- `is_current = true` cho đúng **một** dòng của cả chuỗi (lần đang giữ kỷ lục). Kỳ không chứa lần đó thì không dòng nào `true`.
-- `held_days`: số ngày theo ngày giờ VN, lần sau trừ lần này; đang giữ kỷ lục thì hôm nay trừ lần này. Không âm (số đo được lệch tương lai tới 1 phút). `0` = dưới 1 ngày.
+- **Mỗi kỳ là một chuỗi riêng** (nhánh `feat/tv-ranking`, chưa vào `dev`): tuần / tháng / năm chỉ tính số đo trong kỳ, đầu kỳ tính lại. Ví dụ tháng 1 có 300, 299, 400 rồi tháng 2 có 250, 200, 150, 260 (theo thời gian): tháng 2 trả 250 (mốc đầu) và 260; cả năm trả 300 (mốc đầu) và 400. `all` là chuỗi của toàn bộ số đo, như trước.
+- `delta_kmh`, `previous_kmh`: hơn kỷ lục ngay trước **trong kỳ** bao nhiêu km/h, và kỷ lục đó; cả hai `null` ở mốc đầu.
+- **Mốc đầu** (`is_baseline = true`): số đo đầu tiên của chuỗi, ở mọi kỳ đều có.
+- `is_current = true` cho đúng một dòng của chuỗi đang xem (người đang giữ kỷ lục của kỳ; kỳ đã qua là người giữ tới hết kỳ).
+- `held_days`: số ngày theo ngày giờ VN, lần sau trừ lần này; đang giữ thì hôm nay trừ lần này, kỳ đã qua thì **ngày cuối kỳ** trừ lần này. Không âm (số đo được lệch tương lai tới 1 phút). `0` = dưới 1 ngày.
 - **`label_date`:** ngày giờ VN của `video_set_at` (lần **dán link** mới nhất, không phải ngày đo). Chưa có video thì lấy ngày đo. Giao diện ghi "Kỷ lục ngày dd/mm" cho lần cũ.
 - `racket` là vợt **hiện tại** trong hồ sơ, không phải vợt lúc đo.
 - **`play_stats` (thẻ kỷ lục có thắng/thua; đã vào `dev`, PR ngoài nhóm `fix/ui-ux`):** `{matches, wins, losses}` = **tổng mọi thời gian** các trận `finished` mà người đó ở đội A hoặc B, cùng cách đếm Lịch sử chơi (mục 13.5; 2 vs 2 cả hai người đội thắng đều được tính; gồm cả phòng đã rời hoặc buổi bị hủy sau đó). `losses = matches − wins`. **`null`** khi người đó đang ẩn danh (cùng quy tắc tên và ảnh) hoặc chưa có trận nào đã lưu. Đây là số **tính lúc đọc**, **không** phải thành tích của buổi phá kỷ lục và không gắn với sân hay buổi của lần đo (đúng ý người dùng ở PR #88: thẻ hiện số thắng / tổng trận; nhãn trên giao diện ghi "trong Lịch sử chơi").
 - **Đã bỏ nhập tay:** bản đầu (`b8e2066`) cho hội viên nhập số trận thắng/thua khi gửi và sửa số đo (`wins`, `losses`, mã `E-REC-9`) rồi thêm cột `speed_record.wins/losses`; bản sau (PR #70, `53841d3`) **gỡ hết** và dùng tổng ở trên. Không còn trường `wins`/`losses` trong body số đo, không còn `E-REC-9`; `play_stats` cũng không còn `start_at`/`end_at`.
 - `video`: khối như mục 13.7; `null` khi chưa có video (giao diện ghi "Chưa có video"; dòng vẫn có mặt để chuỗi không đứt). Video vẫn phát khi người đó ẩn danh.
+
+**`GET /member-area/record-breaks/{record_id}`** → `{period, item}` cho cột thông tin của màn "Kỷ lục mới": dòng của đúng cú đó ở **kỳ rộng nhất mà nó phá** (`all`, rồi `year`, `month`, `week` chứa ngày đo); `item` cùng kiểu với `items` ở trên, số liệu tính trong kỳ `period`. Cú không phá kỷ lục kỳ nào, chưa duyệt, hoặc không có → 404. `no-store`.
 
 **Tên: khác các API hội viên khác.** Theo quyết định của người dùng ngày 06/11, chỉ API này:
 
@@ -1741,9 +1743,9 @@ Tổng quan, Bảng xếp hạng (mục 13.6) và `GET /record-videos` vẫn tr�
 
 **Migration `a4c91e7d2f58`** (nối sau `d5cf1587486a`, **production phải chạy**): thêm `speed_record.video_set_at timestamptz NULL`. Dòng cũ có `video_url` được điền bằng thời điểm audit `record.video_set` mới nhất của số đo đó, không có thì `created_at`; sau đó mới thêm check ở trên. Downgrade bỏ check và cột, giữ nguyên các dòng. RELEASE kiểm lại chỉ còn **một head** Alembic trước khi gộp (nhánh khác có thể thêm migration).
 
-#### Màn hình TV `/tv` (nhánh `feat/man-hinh-tv`, chưa vào `dev`)
+#### Màn hình TV `/tv` (nhánh `feat/tv-ranking`, chưa vào `dev`)
 
-Ba đường **không đăng nhập** cho màn hình chiếu ở sân, đều cần mã trong link: tham số `ma` (không phân biệt hoa thường). Thiếu hoặc sai → 403 `E-TV-1`, websocket bị từ chối bắt tay. Sai quá 20 lần trong 10 phút từ một IP → 429 `E-TV-1`; **mã đúng thì IP đó vẫn dùng bình thường** (TV và khách chung Wi-Fi của sân). Vì vậy lớp bảo vệ là **độ dài của mã** (31^8, khoảng 8,5×10^11 khả năng), không phải việc chặn theo IP: người đoán vẫn thử tiếp được, chỉ là đoán trúng trong thực tế không khả thi.
+Các đường **không đăng nhập** cho màn hình ở sân, đều cần mã trong link: tham số `ma` (không phân biệt hoa thường). Thiếu hoặc sai → 403 `E-TV-1`, websocket bị từ chối bắt tay. Sai quá 20 lần trong 10 phút từ một IP → 429 `E-TV-1`; **mã đúng thì IP đó vẫn dùng bình thường** (TV và khách chung Wi-Fi của sân). Vì vậy lớp bảo vệ là **độ dài của mã** (31^8, khoảng 8,5×10^11 khả năng), không phải việc chặn theo IP: người đoán vẫn thử tiếp được, chỉ là đoán trúng trong thực tế không khả thi.
 
 Mã gồm 8 ký tự, suy ra từ `SECRET_KEY` và `TV_LINK_VERSION` (mặc định 1), không lưu DB. Tăng `TV_LINK_VERSION` rồi khởi động lại API thì link cũ hết dùng. Admin lấy link ở `GET /admin/speed-records/tv-link` → `{path: "/tv?ma=…"}` (quyền `RECORDS_VIDEO_MANAGE`, `no-store`); không API nào khác trả mã, log che tham số `ma`.
 
@@ -1751,9 +1753,12 @@ Người xem luôn là khách lạ: ẩn danh như bảng trên, `is_me` luôn `
 
 | Đường | Ghi chú |
 |---|---|
-| `GET /tv/records` | `{items: RecordBreakItem[], board: RecordBreakItem[]}`. `board` (bảng trên màn chờ): 8 lần phá kỷ lục mới nhất, **có hay chưa có video**. `items`: các lần phá kỷ lục **có video**, mới nhất trước, tối đa 20 (gồm mốc đầu nếu có video). `delta_kmh`, `previous_kmh`, `held_days`, `is_current` vẫn tính trên toàn chuỗi. `no-store`; 60 lượt/phút/IP → 429 `E-SEC-5` |
-| `GET /tv/records/{id}/avatar?v={etag}` | Ảnh đại diện theo **id số đo** (link ảnh của khu hội viên mang `customer_id` nên không dùng ở đây); `avatar_url` trong danh sách và trong tin trực tiếp đã kèm `ma`. Chỉ số đo **đang lên TV**: có trong `items` hoặc `board`, hoặc đo trong 24 giờ gần đây (màn chúc mừng). Số đo khác, người đang ẩn danh, chưa có ảnh, id sai → cùng một 404. `Cache-Control: private, max-age=3600`; 120 lượt/phút/IP |
+| `GET /tv/ranking?period=week\|month\|year&date=` | Cùng dữ liệu `GET /member-area/speed-ranking` (mục 13.6) như một khách lạ nhìn: `me` luôn `null`, `is_me` `false`, `avatar_url` gọi theo id số đo. Mặc định tháng hiện tại. `no-store`; 60 lượt/phút/IP → 429 `E-SEC-5` |
+| `GET /tv/record-breaks/{id}` | Như `GET /member-area/record-breaks/{id}` (người xem là khách lạ), **chỉ với cú đo trong 24 giờ gần đây**; cũ hơn → 404. `no-store`; 60 lượt/phút/IP |
+| `GET /tv/records/{id}/avatar?v={etag}` | Ảnh đại diện theo **id số đo** (link ảnh của khu hội viên mang `customer_id` nên không dùng ở đây); `avatar_url` trong bảng, dòng kỷ lục và tin trực tiếp đã kèm `ma`. Chỉ số đo **lên được TV**: nằm trong top 10 của tuần hoặc tháng (nên cả năm) chứa ngày đo, hoặc đo trong 24 giờ gần đây. Số đo khác, người đang ẩn danh, chưa có ảnh, id sai → cùng một 404. `Cache-Control: private, max-age=3600`; 120 lượt/phút/IP |
 | Websocket `/tv/records/live` | Cùng tin `record.new` / `record.video` như `/member-area/records/live`, vẫn kiểm Origin, không đọc cookie. Mỗi tiến trình API nhận tối đa `TV_LIVE_MAX_CONNECTIONS` (mặc định 20) kết nối cùng lúc, trong đó mỗi IP tối đa `TV_LIVE_MAX_PER_IP` (mặc định 5); quá trần thì từ chối bắt tay (trình duyệt thấy mã 1006). Client gửi bất cứ tin gì → đóng, mã 1008 |
+
+Đã bỏ `GET /tv/records` (danh sách video chiếu lặp và bảng màn chờ). Trang TV bản cũ còn mở lúc lên bản sẽ nhận 404 (không phải `E-TV-1`) nên giữ nội dung đang có cho tới khi tự tải lại lúc 04:00.
 
 ### 13.9 Theo dõi sân: Admin xem mọi phòng chơi theo ngày (T-069, chưa vào `dev`)
 
