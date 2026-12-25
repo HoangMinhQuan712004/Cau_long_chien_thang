@@ -37,6 +37,7 @@ def short_name(full_name: str) -> str:
 async def to_out(
     session: AsyncSession, member: auth.LinkedMember, p: members.SelfProfile
 ) -> MemberMeOut:
+    recovery = await auth.recovery_state(session, member.user_id)
     return MemberMeOut(
         member_code=p.member_code,
         full_name=p.full_name,
@@ -44,7 +45,8 @@ async def to_out(
         nickname=p.nickname,
         email=p.email,
         email_verified=p.email_verified,
-        recovery_email_ready=await auth.recovery_email_ready(session, member.user_id),
+        recovery_email_ready=recovery.email_ready,
+        has_password=recovery.has_password,
         phone=p.phone,
         joined_at=p.joined_at.astimezone(settings.tz).date(),
         tier=p.tier,

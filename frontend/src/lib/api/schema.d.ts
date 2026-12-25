@@ -181,7 +181,8 @@ export interface paths {
         put?: never;
         /**
          * Password Reset Request
-         * @description Gửi mã (SĐT không có tài khoản cũng trả y hệt). 429 E-AUTH-13 · 503 E-AUTH-23.
+         * @description Gửi mã tới email đã xác minh của tài khoản, không có thì tới SĐT nếu có kênh. SĐT không có
+         *     tài khoản / tài khoản không nhận được mã cũng trả y hệt. 429 E-AUTH-13 · 503 E-AUTH-23.
          */
         post: operations["password_reset_request_api_v1_auth_password_reset_request_post"];
         delete?: never;
@@ -273,6 +274,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/email/request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Email Verify Request
+         * @description Gửi mã tới email đang có trong hồ sơ; cần mật khẩu hiện tại (tối đa 5 lần / 10 phút).
+         *
+         *     Lỗi: 400 E-AUTH-28 (mật khẩu sai) · 403 E-HV-8 · 409 E-AUTH-35 (chỉ dùng Google) / E-AUTH-36
+         *     (hồ sơ chưa có email) / E-AUTH-37 (đã xác minh) · 429 E-SEC-5 / E-AUTH-13 · 503 E-AUTH-38.
+         */
+        post: operations["email_verify_request_api_v1_auth_email_request_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/email/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Email Verify
+         * @description Mã đúng -> email hồ sơ đã xác minh. 400 E-AUTH-14 (``attempts_left``) / E-AUTH-15 (hết hạn,
+         *     hoặc email hồ sơ đã đổi sau khi gửi mã) · 403 E-HV-8.
+         */
+        post: operations["email_verify_api_v1_auth_email_verify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/password/change": {
         parameters: {
             query?: never;
@@ -287,7 +332,8 @@ export interface paths {
          * @description Đổi mật khẩu; đang bắt đổi lần đầu thì không cần ``current_password``.
          *
          *     Xong: bỏ cờ, JWT cũ hết hiệu lực, cấp cookie mới ngay. Lỗi: 400 E-AUTH-28 (mật khẩu hiện tại
-         *     sai) · 422 ``weak_password`` / E-AUTH-26 (trùng SĐT).
+         *     sai) · 422 ``weak_password`` / E-AUTH-26 (trùng SĐT) · 429 E-SEC-5 (> 5 lần / 10 phút; đổi lần
+         *     đầu không tính vì không hỏi mật khẩu cũ).
          */
         post: operations["change_password_api_v1_auth_password_change_post"];
         delete?: never;
@@ -4345,6 +4391,19 @@ export interface components {
             revenue: number;
         };
         /**
+         * EmailCodeIn
+         * @description Địa chỉ lấy từ hồ sơ, không nhận từ client; luôn cần mật khẩu hiện tại.
+         */
+        EmailCodeIn: {
+            /** Current Password */
+            current_password: string;
+        };
+        /** EmailOtpIn */
+        EmailOtpIn: {
+            /** Otp */
+            otp: string;
+        };
+        /**
          * EventCard
          * @description Thẻ sự kiện sắp tới (T-045) – không danh sách người mua.
          */
@@ -5229,6 +5288,21 @@ export interface components {
             nickname: string | null;
             /** Email */
             email: string | null;
+            /**
+             * Email Verified
+             * @description Email hồ sơ đã xác minh; đổi / xóa email -> false
+             */
+            email_verified: boolean;
+            /**
+             * Recovery Email Ready
+             * @description Đã có email nhận mã quên mật khẩu (email hồ sơ đã xác minh, hoặc email của Google đang liên kết); false -> nhắc thêm / xác minh email
+             */
+            recovery_email_ready: boolean;
+            /**
+             * Has Password
+             * @description false = chỉ đăng nhập bằng Google: không xác minh email hồ sơ (E-AUTH-35)
+             */
+            has_password: boolean;
             /**
              * Phone
              * @description Đầy đủ 0xxxxxxxxx – FE nhóm 4-3-3
@@ -9334,6 +9408,11 @@ export interface components {
              * @default false
              */
             is_member: boolean;
+            /**
+             * Phone Otp Ready
+             * @description Web đang có kênh gửi mã tới SĐT; false -> không xác minh SĐT online được
+             */
+            phone_otp_ready: boolean;
         };
         /** ValidationError */
         ValidationError: {
@@ -9868,6 +9947,70 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PhoneVerifyOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    email_verify_request_api_v1_auth_email_request_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailCodeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OtpSentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    email_verify_api_v1_auth_email_verify_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailOtpIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

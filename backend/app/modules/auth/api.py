@@ -314,10 +314,18 @@ async def is_member(session: AsyncSession, user: User) -> bool:
     return await membership.member_profile_id(session, user) is not None
 
 
-async def recovery_email_ready(session: AsyncSession, user_id: int) -> bool:
-    """Tài khoản đã có email nhận mã quên mật khẩu (email hồ sơ đã xác minh hoặc email Google)."""
+@dataclass(frozen=True)
+class RecoveryState:
+    email_ready: bool  # có email nhận mã quên mật khẩu (email hồ sơ đã xác minh / email Google)
+    has_password: bool  # False = chỉ đăng nhập bằng Google, không xác minh email hồ sơ được
+
+
+async def recovery_state(session: AsyncSession, user_id: int) -> RecoveryState:
     user = await session.get(User, user_id)
-    return user is not None and await account_email.recovery_email(session, user) is not None
+    if user is None:
+        return RecoveryState(email_ready=False, has_password=False)
+    email = await account_email.recovery_email(session, user)
+    return RecoveryState(email is not None, user.hashed_password is not None)
 
 
 async def set_full_name(session: AsyncSession, user_id: int, full_name: str) -> None:

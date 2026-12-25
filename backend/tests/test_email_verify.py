@@ -68,6 +68,7 @@ async def test_member_verifies_profile_email(admin):
         email = new_email()
         me = await set_email(c, email)
         assert (me["email_verified"], me["recovery_email_ready"]) == (False, False)
+        assert me["has_password"] is True
         await age_otp_codes(phone)
         r = await request_code(c)
         assert r.status_code == 202, r.text
@@ -183,6 +184,7 @@ async def test_google_only_account_uses_its_google_email(admin):
             await s.commit()
         me = await set_email(c, new_email())
         assert (me["email_verified"], me["recovery_email_ready"]) == (False, True)
+        assert me["has_password"] is False
         r = await request_code(c)
         assert r.status_code == 409 and code_of(r) == "E-AUTH-35"
 

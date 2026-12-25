@@ -10,12 +10,15 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.core import ratelimit
 from app.core.audit import AuditActor
 from app.core.config import settings
 from app.core.errors import AppError
 from app.core.security import hash_password
-from app.modules.auth import account_email, membership, otp, recovery
+from app.modules.auth import account_email, account_router, membership, otp, recovery
+from app.modules.auth import api as auth_api
 from app.modules.auth.models import OtpPurpose, Role, User
+from app.modules.auth.schemas import PasswordChangeIn, user_out
 from app.modules.members import api as members
 from app.modules.members import self_service
 from app.modules.members.models import Customer
@@ -409,3 +412,68 @@ async def test_reset_dies_when_the_recovery_email_changed(confirm, profile):
         await confirm(user, EMAIL)
     assert caught.value.code == "E-AUTH-16"
     assert user.token_version == 0
+
+
+# ------------------------------------------------------------------ cờ cho giao diện
+
+
+async def test_account_says_whether_codes_can_reach_a_phone(monkeypatch):
+    """Có email không mở kênh SĐT (E-7): giao diện không mời xác minh SĐT."""
+    monkeypatch.setattr(settings, "SMTP_USER", "san@gmail.com")
+    monkeypatch.setattr(settings, "SMTP_PASSWORD", "x")
+    monkeypatch.setattr(settings, "OTP_TEST_MODE", False)
+    assert user_out(account()).phone_otp_ready is False
+    monkeypatch.setattr(settings, "OTP_TEST_MODE", True)
+    assert user_out(account()).phone_otp_ready is True
+
+
+@pytest.mark.parametrize("hashed", ["x", None])
+async def test_recovery_state_says_whether_there_is_a_password(profile, hashed):
+    profile.email_verified = False
+    user = account(hashed_password=hashed, google_sub="g", google_email=GOOGLE_EMAIL)
+    session = StubSession()
+    session.get = lambda _model, _id: _async(user)
+    state = await auth_api.recovery_state(session, 1)
+    assert (state.email_ready, state.has_password) == (True, hashed is not None)
+
+
+async def _async(value):
+    return value
+
+
+# ------------------------------------------------------------------ đổi mật khẩu: giới hạn (E-12)
+
+
+@pytest.fixture
+def change(monkeypatch):
+    """Gọi route đổi mật khẩu; đếm số lần tới được bước so mật khẩu hiện tại."""
+    monkeypatch.setattr(ratelimit, "_backend", ratelimit.MemoryBackend())
+    monkeypatch.setattr(ratelimit, "_clock", lambda: 1_000_000.0)
+    reached: list[int] = []
+
+    async def change_password(_session, user_id, _current, _new):
+        reached.append(user_id)
+        raise account_router.member_accounts.wrong_current_password()
+
+    monkeypatch.setattr(account_router.member_accounts, "change_password", change_password)
+
+    async def call(user: User) -> str:
+        data = PasswordChangeIn(new_password="MatKhauMoi9", current_password="SaiMatKhau1")
+        with pytest.raises(AppError) as caught:
+            await account_router.change_password(data, user, None, StubSession())
+        return caught.value.code
+
+    call.reached = reached
+    return call
+
+
+async def test_guessing_the_current_password_is_limited_per_account(change):
+    assert [await change(account()) for _ in range(6)] == ["E-AUTH-28"] * 5 + ["E-SEC-5"]
+    assert await change(account(id=2)) == "E-AUTH-28"  # tài khoản khác không bị vạ lây
+    assert change.reached == [1] * 5 + [2]
+
+
+async def test_first_password_change_is_not_limited(change):
+    """Đổi lần đầu không hỏi mật khẩu cũ nên không có gì để dò."""
+    first = account(must_change_password=True)
+    assert [await change(first) for _ in range(8)] == ["E-AUTH-28"] * 8

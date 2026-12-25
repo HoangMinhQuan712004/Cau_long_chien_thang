@@ -246,7 +246,9 @@ async def test_email_does_not_open_registration_or_online_booking(anon, customer
         json={"full_name": "A", "phone": unique_phone(), "password": CUSTOMER_PASSWORD},
     )
     assert r.status_code == 503 and r.json()["detail"]["code"] == "E-AUTH-23"
-    own_phone = (await customer.get(f"{API}/auth/me")).json()["phone"]
+    me = (await customer.get(f"{API}/auth/me")).json()
+    assert me["phone_otp_ready"] is False
+    own_phone = me["phone"]
     r = await customer.post(f"{API}/auth/phone/request", json={"phone": own_phone})
     assert r.status_code == 503 and r.json()["detail"]["code"] == "E-AUTH-24"
     r = await anon.post(f"{WEB}/phone/request", json={"phone": unique_phone()})
