@@ -72,6 +72,7 @@ HIDDEN_ACTIONS = {
     "checkout.cancel",
     "member.self_register",
     "member.self_update",
+    "member.email_verified",
     "member.avatar_update",
     "member.avatar_delete",
     "room.join_approved",

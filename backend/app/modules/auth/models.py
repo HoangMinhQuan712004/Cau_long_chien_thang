@@ -135,6 +135,7 @@ class OtpPurpose(enum.StrEnum):
     PHONE_VERIFY = "phone_verify"  # khách đã đăng nhập gắn / xác minh SĐT
     BOOKING_PHONE = "booking_phone"  # đặt online: xác minh SĐT trước khi giữ chỗ
     REGISTER = "register"  # đăng ký tài khoản (T-021): dữ liệu chờ ở ``registration_requests``
+    EMAIL_VERIFY = "email_verify"  # hội viên đã đăng nhập xác minh email hồ sơ
 
 
 class OtpCode(Base):
@@ -153,6 +154,8 @@ class OtpCode(Base):
         Enum(OtpPurpose, name="otp_purpose", values_callable=lambda e: [m.value for m in e])
     )
     phone: Mapped[str] = mapped_column(String(20), index=True)
+    # Địa chỉ nhận mã; NULL = mã gửi tới SĐT. Có giá trị -> mã KHÔNG chứng minh giữ SĐT
+    email: Mapped[str | None] = mapped_column(String(255))
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     code_hash: Mapped[str] = mapped_column(String(64))  # HMAC-SHA256(SECRET_KEY, mã)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

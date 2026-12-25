@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 from pydantic_core import PydanticCustomError
 
+from app.core.config import settings
 from app.modules.auth.models import AdminSession, Role
 from app.modules.auth.utils import (
     DeviceType,
@@ -82,6 +83,9 @@ class UserOut(BaseModel):
     is_member: bool = Field(
         default=False,
         description="Có hồ sơ hội viên cùng SĐT (đã xác minh) -> vào được khu hội viên (T-016)",
+    )
+    phone_otp_ready: bool = Field(
+        description="Web đang có kênh gửi mã tới SĐT; false -> không xác minh SĐT online được"
     )
 
 
@@ -207,6 +211,7 @@ def user_out(user) -> UserOut:
         role=user.role,
         is_active=user.is_active,
         must_change_password=user.must_change_password,
+        phone_otp_ready=settings.otp_channel_ready,
     )
 
 
@@ -246,6 +251,24 @@ class PasswordChangeIn(_In):
 class ResetConfirmIn(_In):
     reset_token: str = Field(min_length=1, max_length=128)
     password: NewPassword
+
+
+# ---------- Xác minh email hồ sơ ----------
+
+
+class EmailCodeIn(_In):
+    """Mã luôn gửi tới email **đang lưu**; ``email`` chỉ để so với địa chỉ người dùng đang thấy."""
+
+    current_password: str = Field(min_length=1, max_length=128)
+    email: str = Field(
+        min_length=1,
+        max_length=254,
+        description="Email hồ sơ đang hiện trên màn hình; khác email đang lưu -> 409 E-AUTH-39",
+    )
+
+
+class EmailOtpIn(_In):
+    otp: OtpDigits
 
 
 # ---------- Google, xác minh SĐT của khách ----------

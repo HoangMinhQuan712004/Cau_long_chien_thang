@@ -47,6 +47,10 @@ def same_as_phone() -> AppError:
     return AppError("E-AUTH-26", "Mật khẩu không được trùng số điện thoại.", 422)
 
 
+def wrong_current_password() -> AppError:
+    return AppError("E-AUTH-28", "Mật khẩu hiện tại không đúng.", 400)
+
+
 def initial_password_deadline(created_at: datetime) -> datetime:
     """Hạn đổi mật khẩu ban đầu của tài khoản sân tạo lúc ``created_at``."""
     return created_at + timedelta(days=settings.MEMBER_INITIAL_PASSWORD_DAYS)
@@ -176,7 +180,7 @@ async def change_password(
         and user.hashed_password
         and await in_hashing_thread(verify_password, current, user.hashed_password)
     ):
-        raise AppError("E-AUTH-28", "Mật khẩu hiện tại không đúng.", 400)
+        raise wrong_current_password()
     if user.phone and new_password == user.phone:
         raise same_as_phone()
     hashed = await in_hashing_thread(hash_password, new_password)

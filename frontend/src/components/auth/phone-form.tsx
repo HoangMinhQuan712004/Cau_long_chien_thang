@@ -13,7 +13,7 @@ type PhoneFormProps = {
   children?: React.ReactNode;
 };
 
-// Bước nhập SĐT để gửi mã OTP qua Zalo (quên mật khẩu, xác minh SĐT khi đặt sân)
+// Bước nhập SĐT để gửi mã OTP (quên mật khẩu, xác minh SĐT khi đặt sân)
 export function PhoneForm({ id, t, value, onChange, isPending, onSubmit, onEmpty, children }: PhoneFormProps) {
   return (
     <form

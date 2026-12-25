@@ -75,6 +75,8 @@ class Customer(TimestampMixin, Base):
     # Khu hội viên (T-016, ADR-009 §2): hội viên tự sửa
     nickname: Mapped[str | None] = mapped_column(String(20))
     email: Mapped[str | None] = mapped_column(String(254))  # chỉ để liên hệ, không đăng nhập
+    # Lúc hội viên nhập đúng mã gửi tới ``email``; NULL = chưa. Đổi / xóa ``email`` phải về NULL
+    email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     show_on_records: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     # Khóa lạc quan cho Hồ sơ của tôi (E-HV-12) – tăng khi hội viên tự sửa
     version: Mapped[int] = mapped_column(Integer, server_default=text("1"))

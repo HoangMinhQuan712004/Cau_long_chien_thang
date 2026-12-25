@@ -158,7 +158,8 @@
     "request": {
       "metaTitle": "Quên mật khẩu",
       "title": "Quên mật khẩu",
-      "description": "Nhập số điện thoại đã đăng ký",
+      "description": "Nhập số điện thoại đã đăng ký. Mã xác minh sẽ gửi tới email đã xác minh của tài khoản.",
+      "contact": "Cần đặt lại mật khẩu ngay, vui lòng gọi sân {hotline}.",
       "phoneLabel": "Số điện thoại",
       "phonePlaceholder": "Nhập số điện thoại đã đăng ký",
       "submit": "Gửi mã",
@@ -167,14 +168,16 @@
     "verify": {
       "metaTitle": "Nhập mã xác minh",
       "title": "Nhập mã xác minh",
-      "description": "Nhập mã OTP đã gửi qua Zalo tới {phone}.",
+      "description": "Nếu số {phone} có email đã xác minh, mã đã được gửi tới email đó. Mã dùng được trong 10 phút.",
+      "spamHint": "Không thấy thư? Hãy xem cả mục Thư rác.",
+      "noEmail": "Chưa có email đã xác minh? Gọi sân {hotline} để được đặt lại mật khẩu.",
       "otpLabel": "Mã xác minh",
       "digitLabel": "Số thứ {n} của mã",
       "submit": "Xác nhận",
       "submitting": "Đang xác nhận…",
       "resend": "Gửi lại mã",
       "resendIn": "Gửi lại mã sau {time}",
-      "resent": "Đã gửi mã mới.",
+      "resent": "Nếu số này có email đã xác minh, mã mới đã được gửi. Mã cũ không dùng được nữa.",
       "changePhone": "Đổi số"
     },
     "reset": {
@@ -243,6 +246,7 @@
     "noPhone": "Chưa có số điện thoại",
     "phoneVerified": "Đã xác minh",
     "phoneUnverified": "Chưa xác minh",
+    "phoneOtpOff": "Xác minh số điện thoại trên web đang tạm ngưng. Gọi sân {hotline} để được hỗ trợ trở thành hội viên.",
     "phoneUnverifiedHint": "Số điện thoại sẽ được xác minh bằng mã OTP khi bạn đặt sân online.",
     "username": "Tên đăng nhập: {username}"
   },

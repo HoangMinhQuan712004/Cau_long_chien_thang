@@ -34,13 +34,20 @@ def short_name(full_name: str) -> str:
     return words[-1] if words else full_name
 
 
-def to_out(p: members.SelfProfile, record_kmh: int | None = None) -> MemberMeOut:
+async def to_out(
+    session: AsyncSession, member: auth.LinkedMember, p: members.SelfProfile
+) -> MemberMeOut:
+    recovery = await auth.recovery_state(session, member.user_id)
     return MemberMeOut(
         member_code=p.member_code,
         full_name=p.full_name,
         short_name=short_name(p.full_name),
         nickname=p.nickname,
         email=p.email,
+        email_verified=p.email_verified,
+        recovery_email_ready=recovery.email_ready,
+        has_password=recovery.has_password,
+        email_code_ready=auth.email_code_ready(),
         phone=p.phone,
         joined_at=p.joined_at.astimezone(settings.tz).date(),
         tier=p.tier,
@@ -49,7 +56,7 @@ def to_out(p: members.SelfProfile, record_kmh: int | None = None) -> MemberMeOut
         racket=p.racket,
         show_on_records=p.show_on_records,
         avatar_url=members.avatar_url(p.customer_id, p.avatar_etag),
-        record_kmh=record_kmh,
+        record_kmh=await records.record_kmh(session, p.customer_id),
         version=p.version,
     )
 
@@ -70,8 +77,7 @@ def _actor(member: auth.LinkedMember, member_code: str) -> AuditActor:
 @router.get("/me", response_model=MemberMeOut, dependencies=[Depends(no_store)])
 async def get_me(member: auth.CurrentMember, session: SessionDep):
     """Hồ sơ của tôi (mỗi lần mở đọc bản mới nhất). 401 E-AUTH-1 · 403 E-HV-8 (chưa là hội viên)."""
-    profile = await _profile(session, member)
-    return to_out(profile, await records.record_kmh(session, profile.customer_id))
+    return await to_out(session, member, await _profile(session, member))
 
 
 @router.put(
@@ -107,7 +113,7 @@ async def update_me(data: MemberMeIn, member: auth.CurrentMember, session: Sessi
     if changed:
         await auth.set_full_name(session, member.user_id, profile.full_name)
         await session.commit()
-    return to_out(profile, await records.record_kmh(session, profile.customer_id))
+    return await to_out(session, member, profile)
 
 
 @router.put(

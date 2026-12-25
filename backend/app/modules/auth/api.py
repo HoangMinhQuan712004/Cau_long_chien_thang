@@ -13,6 +13,7 @@ from app.core.config import settings
 from app.core.errors import AppError
 from app.core.security import decode_token
 from app.modules.auth import (
+    account_email,
     cookies,
     demo,
     deps,
@@ -193,6 +194,11 @@ async def create_member_account(
     return await member_accounts.create_customer_account(session, phone, full_name, active)
 
 
+async def lock_phone(session: AsyncSession, phone: str) -> None:
+    """Khóa theo SĐT tới hết transaction; lấy trước khi khóa dòng hồ sơ hội viên."""
+    await otp.lock_phone(session, phone)
+
+
 MemberPasswordSet = member_accounts.MemberPasswordSet
 # Mật khẩu mới theo quy tắc chung (≥ 8 ký tự, 1 in hoa, 1 số / ký tự đặc biệt) cho module khác
 NewPassword = schemas.NewPassword
@@ -311,6 +317,25 @@ async def linked_phones(session: AsyncSession, phones: set[str]) -> set[str]:
 
 async def is_member(session: AsyncSession, user: User) -> bool:
     return await membership.member_profile_id(session, user) is not None
+
+
+@dataclass(frozen=True)
+class RecoveryState:
+    email_ready: bool  # có email nhận mã quên mật khẩu (email hồ sơ đã xác minh / email Google)
+    has_password: bool  # False = chỉ đăng nhập bằng Google, không xác minh email hồ sơ được
+
+
+def email_code_ready() -> bool:
+    """Hội viên xin được mã xác minh email (đã cấu hình gửi thư hoặc chế độ thử)."""
+    return settings.email_code_ready
+
+
+async def recovery_state(session: AsyncSession, user_id: int) -> RecoveryState:
+    user = await session.get(User, user_id)
+    if user is None:
+        return RecoveryState(email_ready=False, has_password=False)
+    email = await account_email.recovery_email(session, user)
+    return RecoveryState(email is not None, user.hashed_password is not None)
 
 
 async def set_full_name(session: AsyncSession, user_id: int, full_name: str) -> None:

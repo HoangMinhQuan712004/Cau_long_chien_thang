@@ -7,6 +7,12 @@
   (advisory lock) -> yêu cầu đồng thời chỉ phát một mã.
 - Mã mới làm mã cũ cùng SĐT + mục đích hết hiệu lực. Sai ``OTP_MAX_ATTEMPTS`` lần -> mã chết.
 - Đúng -> token dùng tiếp (DB lưu SHA-256): đặt lại mật khẩu / ``phone_token`` đặt online.
+- Mã qua email: dòng có ``email`` (địa chỉ nhận); vẫn đếm giới hạn theo SĐT / IP như mã qua SĐT,
+  thêm trần ``EMAIL_MAX_PER_DAY`` thư mỗi 24 giờ cho cả web. Khi web có kênh email, mỗi SĐT tối đa
+  ``OTP_MAX_PER_DAY`` mã quên mật khẩu mỗi 24 giờ, đếm cả dòng mồi (số nào cũng hết lượt như nhau
+  -> không lộ số nào có email); xác minh email đếm cả hai loại.
+- Mọi giới hạn theo SĐT của loại mã khác **không** đếm mã xác minh email: đếm thì người lạ thấy số
+  vừa xác minh email phải chờ / hết lượt sớm hơn số khác.
 Hàm ở đây **commit** (lần nhập sai cũng phải được ghi).
 """
 
@@ -30,12 +36,16 @@ from app.modules.auth.sessions import hash_token
 
 logger = logging.getLogger(__name__)
 
+# Mã có thể gửi qua email
+MAILED_PURPOSES = (OtpPurpose.PASSWORD_RESET, OtpPurpose.EMAIL_VERIFY)
+
 
 @dataclass(frozen=True)
 class IssuedCode:
     code_id: int
     otp: str
     resend_after: int
+    email: str | None = None  # địa chỉ nhận mã; None = mã tới SĐT
 
 
 def hash_otp(otp: str) -> str:
@@ -75,16 +85,22 @@ def channel_unavailable() -> AppError:
 
 
 async def lock_phone(session: AsyncSession, phone: str) -> None:
-    """Khóa theo SĐT tới hết transaction (gửi mã, gắn SĐT, đăng ký)."""
+    """Khóa theo SĐT tới hết transaction (gửi mã, gắn SĐT, đăng ký, sân đặt mật khẩu). Lấy **trước**
+    khóa dòng hồ sơ / tài khoản, nếu không hai đường có thể chờ nhau."""
     await session.execute(select(func.pg_advisory_xact_lock(func.hashtext(f"otp:{phone}"))))
 
 
-async def _check_limits(session: AsyncSession, phone: str, ip: str | None, now: datetime) -> None:
+async def _check_limits(
+    session: AsyncSession, phone: str, ip: str | None, now: datetime, purpose: OtpPurpose
+) -> None:
     hour_ago = now - timedelta(hours=1)
+    same_phone = [OtpCode.phone == phone]
+    if purpose != OtpPurpose.EMAIL_VERIFY:
+        same_phone.append(OtpCode.purpose != OtpPurpose.EMAIL_VERIFY)
     count, oldest, latest = (
         await session.execute(
             select(func.count(), func.min(OtpCode.created_at), func.max(OtpCode.created_at)).where(
-                OtpCode.phone == phone, OtpCode.created_at > hour_ago
+                *same_phone, OtpCode.created_at > hour_ago
             )
         )
     ).one()
@@ -103,9 +119,38 @@ async def _check_limits(session: AsyncSession, phone: str, ip: str | None, now: 
         ).one()
         if ip_count >= settings.OTP_IP_MAX_PER_HOUR:
             waits.append(ip_oldest + timedelta(hours=1))
+    if purpose in MAILED_PURPOSES and settings.email_configured:
+        day_count, day_oldest = (
+            await session.execute(
+                select(func.count(), func.min(OtpCode.created_at)).where(
+                    *same_phone,
+                    OtpCode.purpose.in_(MAILED_PURPOSES),
+                    OtpCode.created_at > now - timedelta(days=1),
+                )
+            )
+        ).one()
+        if day_count >= settings.OTP_MAX_PER_DAY:
+            waits.append(day_oldest + timedelta(days=1))
     until = max((w for w in waits if w > now), default=None)
     if until is not None:
         raise rate_limited(_seconds_until(until, now))
+
+
+async def email_quota_left(session: AsyncSession) -> bool:
+    """Còn được gửi thư trong 24 giờ qua không (mọi mục đích); hết -> ghi cảnh báo."""
+    sent = await session.scalar(
+        select(func.count()).where(
+            OtpCode.email.is_not(None), OtpCode.created_at > datetime.now(UTC) - timedelta(hours=24)
+        )
+    )
+    if sent < settings.EMAIL_MAX_PER_DAY:
+        return True
+    logger.warning(
+        "Đã phát %s mã qua email trong 24 giờ, chạm trần EMAIL_MAX_PER_DAY=%s – ngừng gửi thư",
+        sent,
+        settings.EMAIL_MAX_PER_DAY,
+    )
+    return False
 
 
 async def issue(
@@ -114,12 +159,17 @@ async def issue(
     phone: str,
     user_id: int | None,
     ip: str | None,
+    *,
+    email: str | None = None,
+    ttl_minutes: int | None = None,
 ) -> IssuedCode:
-    """Kiểm giới hạn + phát mã mới (chưa commit). ``user_id`` None: SĐT không có tài khoản
-    (quên mật khẩu – dòng "mồi" để trả lời y hệt) hoặc đặt online."""
+    """Kiểm giới hạn + phát mã mới (chưa commit). ``user_id`` None: không có tài khoản nhận được
+    mã (quên mật khẩu – dòng "mồi" để trả lời y hệt) hoặc đặt online.
+
+    ``email``: gửi mã tới địa chỉ này thay cho SĐT; ``ttl_minutes`` None = ``OTP_TTL_MINUTES``."""
     now = datetime.now(UTC)
     await lock_phone(session, phone)
-    await _check_limits(session, phone, ip, now)
+    await _check_limits(session, phone, ip, now, purpose)
     # Mã mới -> mã cũ cùng SĐT + mục đích hết hiệu lực (giữ dòng để đếm giới hạn)
     await session.execute(
         update(OtpCode)
@@ -135,25 +185,29 @@ async def issue(
     row = OtpCode(
         purpose=purpose,
         phone=phone,
+        email=email,
         user_id=user_id,
         code_hash=hash_otp(otp),
-        expires_at=now + timedelta(minutes=settings.OTP_TTL_MINUTES),
+        expires_at=now + timedelta(minutes=ttl_minutes or settings.OTP_TTL_MINUTES),
         ip=ip,
         created_at=now,
     )
     session.add(row)
     await session.flush()
-    return IssuedCode(row.id, otp, settings.OTP_RESEND_SECONDS)
+    return IssuedCode(row.id, otp, settings.OTP_RESEND_SECONDS, email)
 
 
 async def deliver(issued: IssuedCode, phone: str, *, show_in_log: bool = False) -> None:
-    """Sau commit: đẩy job gửi Zalo (tham số OTP được che). Chế độ thử + tài khoản quản trị:
-    ghi mã ra log server (không trả về response – T-013 AC29)."""
+    """Sau commit: đẩy job gửi email (mã có địa chỉ) hoặc Zalo; tham số OTP được che. Chế độ thử +
+    tài khoản quản trị: ghi mã ra log server (không trả về response – T-013 AC29)."""
     if settings.OTP_TEST_MODE and show_in_log:
         logger.warning(
             "OTP (chế độ thử) cho tài khoản quản trị %s: %s", mask_phone(phone), issued.otp
         )
-    if settings.zalo_configured:
+    if issued.email is not None:
+        if settings.email_configured:
+            await queue.enqueue("send_email_otp", issued.code_id, queue.SecretArg(issued.otp))
+    elif settings.zalo_configured:
         await queue.enqueue("send_zalo_otp", issued.code_id, queue.SecretArg(issued.otp))
 
 
@@ -168,7 +222,7 @@ async def verify(
 ) -> tuple[OtpCode, str | None]:
     """Kiểm mã mới nhất của SĐT + mục đích. Đúng -> (dòng, token nếu ``token_minutes``).
 
-    ``user_id``: chỉ xét mã phát cho tài khoản đó (xác minh SĐT của khách đã đăng nhập).
+    ``user_id``: chỉ xét mã phát cho tài khoản đó (xác minh SĐT / email của khách đã đăng nhập).
     Sai -> trừ lượt (commit) + 400 ``E-AUTH-14`` (``attempts_left``); không có / hết hạn / hết
     lượt -> 400 ``E-AUTH-15``. Dòng "mồi" (không có tài khoản) luôn coi là sai -> y hệt mã thật.
     """

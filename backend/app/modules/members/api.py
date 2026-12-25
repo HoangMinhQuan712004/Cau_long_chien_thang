@@ -46,6 +46,7 @@ __all__ = [
     "delete_avatar",
     "get_self_profile",
     "load_avatar",
+    "mark_email_verified",
     "member_id_by_phone",
     "not_member",
     "save_avatar",
@@ -124,6 +125,13 @@ async def update_self_profile(
 ) -> tuple[SelfProfile, bool]:
     """Không commit. 422 ``fields`` (E-HV-1/10/11), 409 E-HV-12. Trả (hồ sơ, có đổi?)."""
     return await self_service.update_profile(session, customer_id, data, actor)
+
+
+async def mark_email_verified(
+    session: AsyncSession, customer_id: int, email: str | None, actor: AuditActor
+) -> bool:
+    """Ghi email hồ sơ đã xác minh nếu **vẫn** đúng địa chỉ đã nhận mã. Không commit."""
+    return await self_service.mark_email_verified(session, customer_id, email, actor)
 
 
 async def save_avatar(

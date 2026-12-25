@@ -13,6 +13,7 @@ from app.core.params import path_id
 from app.core.permissions import Perm, Principal, require
 from app.core.security import decode_token, hash_password, in_hashing_thread
 from app.modules.auth import (
+    account_email,
     cookies,
     google,
     login,
@@ -36,6 +37,8 @@ from app.modules.auth.models import AdminSession, SessionEndReason, User
 from app.modules.auth.schemas import (
     AdminSignInOut,
     CustomerSignInOut,
+    EmailCodeIn,
+    EmailOtpIn,
     GoogleSignInIn,
     OtpSentOut,
     PhoneIn,
@@ -163,7 +166,8 @@ async def me(user: CustomerAnyState, session: SessionDep):
     "/password-reset/request", response_model=OtpSentOut, status_code=status.HTTP_202_ACCEPTED
 )
 async def password_reset_request(data: PhoneIn, session: SessionDep):
-    """Gửi mã (SĐT không có tài khoản cũng trả y hệt). 429 E-AUTH-13 · 503 E-AUTH-23."""
+    """Gửi mã tới email đã xác minh của tài khoản, không có thì tới SĐT nếu có kênh. SĐT không có
+    tài khoản / tài khoản không nhận được mã cũng trả y hệt. 429 E-AUTH-13 · 503 E-AUTH-23."""
     result = await recovery.request_reset(session, data.phone, client_ip())
     return OtpSentOut(resend_after=result.resend_after, test_otp=result.test_otp)
 
@@ -209,6 +213,32 @@ async def phone_verify(
         became_member=result.became_member,
         member_code=result.member_code,
     )
+
+
+# ---------------------------------------------------------------- xác minh email hồ sơ (hội viên)
+
+
+@router.post("/email/request", response_model=OtpSentOut, status_code=status.HTTP_202_ACCEPTED)
+async def email_verify_request(data: EmailCodeIn, user: CurrentCustomer, session: SessionDep):
+    """Gửi mã tới email đang có trong hồ sơ; cần mật khẩu hiện tại (tối đa 5 lần / 10 phút, chung
+    với ``/auth/password/change``).
+
+    Lỗi: 400 E-AUTH-28 (mật khẩu sai) · 403 E-HV-8 · 409 E-AUTH-35 (chỉ dùng Google) / E-AUTH-36
+    (hồ sơ chưa có email) / E-AUTH-37 (đã xác minh) / E-AUTH-39 (email đang lưu khác ``email``)
+    · 429 E-SEC-5 / E-AUTH-13 · 503 E-AUTH-38.
+    """
+    sent = await account_email.request_code(
+        session, user, data.current_password, data.email, client_ip()
+    )
+    return OtpSentOut(resend_after=sent.resend_after, test_otp=sent.test_otp)
+
+
+@router.post("/email/verify", status_code=status.HTTP_204_NO_CONTENT)
+async def email_verify(data: EmailOtpIn, user: CurrentCustomer, session: SessionDep):
+    """Mã đúng -> email hồ sơ đã xác minh. 400 E-AUTH-14 (``attempts_left``) / E-AUTH-15 (hết hạn,
+    hoặc email hồ sơ đã đổi sau khi gửi mã) · 401 E-AUTH-1 (sân vừa đặt lại mật khẩu) · 403 E-HV-8.
+    """
+    await account_email.verify(session, user, data.otp)
 
 
 # ---------------------------------------------------------------- phiên quản trị

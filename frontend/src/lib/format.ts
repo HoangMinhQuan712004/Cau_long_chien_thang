@@ -60,6 +60,10 @@ export const formatDateTime = (iso: string) => `${formatDayMonthYear(vnDate(iso)
 export const formatCountdown = (seconds: number) =>
   `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
+/** Thời gian chờ trong câu báo lỗi: dưới 1 giờ "4:05", từ 1 giờ làm tròn lên "20 giờ". */
+export const formatWait = (seconds: number) =>
+  seconds < 3600 ? formatCountdown(seconds) : `${Math.ceil(seconds / 3600)} giờ`;
+
 /** Điền biến vào câu mẫu của vi.json: fill("Tổng {n} sân", { n: 6 }); thiếu biến ⇒ giữ nguyên "{n}". */
 export const fill = (text: string, vars: Record<string, string | number>) =>
   text.replace(/\{(\w+)\}/g, (all, key: string) => (key in vars ? String(vars[key]) : all));

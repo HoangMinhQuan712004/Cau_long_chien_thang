@@ -1,8 +1,9 @@
 """ARQ worker. Chạy: arq app.workers.worker.WorkerSettings"""
 
 import logging
+from datetime import UTC, datetime
 
-from arq import cron
+from arq import Retry, cron
 from arq.connections import RedisSettings
 
 import app.models  # noqa: F401
@@ -18,12 +19,13 @@ from app.core.config import settings
 from app.core.context import setup_logging
 from app.core.db import SessionLocal
 from app.modules.auth import otp as otp_service
+from app.modules.auth import site_info
 from app.modules.auth.models import OtpCode
 from app.modules.booking_engine import api as booking_engine
 from app.modules.device_link import api as device_link
 from app.modules.member_area import handlers as member_area
 from app.modules.member_inbox import api as member_inbox
-from app.modules.notifications import zalo
+from app.modules.notifications import email, zalo
 from app.modules.play_rooms import lifecycle as play_rooms
 from app.modules.web_push import jobs as web_push
 
@@ -60,6 +62,38 @@ async def send_zalo_otp(ctx, code_id: int, otp: str) -> bool:
             return False
         phone = row.phone
     return await zalo.send_otp(phone, otp)
+
+
+EMAIL_RETRIES = 2  # số lần thử lại khi lỗi mạng / máy chủ thư bận
+
+
+async def send_email_otp(ctx, code_id: int, otp: str) -> bool:
+    """Gửi mã qua email tới địa chỉ ghi ở dòng mã; mã đã thay / đã dùng / hết hạn thì bỏ qua.
+
+    Log không có mã, địa chỉ, mật khẩu: chỉ ``code_id`` + loại lỗi."""
+    async with SessionLocal() as session:
+        row = await session.get(OtpCode, code_id)
+        if (
+            row is None
+            or row.email is None
+            or row.used_at is not None
+            or row.token_hash is not None
+            or row.expires_at <= datetime.now(UTC)
+        ):
+            return False
+        to, purpose, expires_at = row.email, row.purpose, row.expires_at
+        site_name = await site_info.site_name(session)
+    try:
+        await email.send_otp(to, otp, purpose, expires_at, site_name)
+        return True
+    except email.EmailSendError as e:
+        failure = e
+    attempt = ctx["job_try"]
+    if failure.retryable and attempt <= EMAIL_RETRIES:
+        logger.warning("Chưa gửi được email mã %s (lần %s): %s", code_id, attempt, failure)
+        raise Retry(defer=10 * attempt)
+    logger.error("Không gửi được email mã %s (lần %s): %s", code_id, attempt, failure)
+    return False
 
 
 async def purge_otp_codes(ctx) -> int:
@@ -138,6 +172,7 @@ class WorkerSettings:
         purge_audit_log,
         purge_idempotency_keys,
         send_zalo_otp,
+        send_email_otp,
         purge_otp_codes,
         play_rooms_tick,
         purge_member_notifications,

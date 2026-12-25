@@ -16,6 +16,7 @@ import { PendingCheckoutBanner } from "@/components/web-booking/pending-banner";
 import { DesktopHeader } from "./desktop-header";
 import { NotificationBell } from "./notification-bell";
 import { NotificationsProvider } from "./notifications";
+import { RecoveryReminder } from "./recovery-reminder";
 import { maskPhone, type MemberMe } from "./types";
 import { clearPending } from "@/components/web-booking/pending-checkout";
 import { PushControl } from "@/components/push/push-control";
@@ -127,7 +128,10 @@ export function MemberShell({ initial, branding, footer, children }: { initial: 
       <NotificationsProvider>
         <MemberHeader branding={branding} />
       </NotificationsProvider>
-      <main className="flex-1">{children}</main>
+      <main className="flex-1">
+        <EmailReminder />
+        {children}
+      </main>
       {/* Footer chung của web (server component, layout truyền vào) */}
       {/* Điện thoại / tablet: footer chỉ ở Tổng quan (người dùng 13/11); máy tính: mọi màn */}
       <div className={cn(!home && "max-lg:hidden")}>{footer}</div>
@@ -176,6 +180,18 @@ function useGo() {
     after?.();
     leave(() => router.push(href));
   };
+}
+
+const PROFILE_HREF = "/hoi-vien/ho-so";
+
+/** Nhắc thêm email khi chưa có email nhận mã quên mật khẩu. Không nhắc ở chính màn Hồ sơ, và khi không xác minh được nên
+ *  nhắc cũng vô ích: web chưa gửi được email, hoặc tài khoản không có mật khẩu (chỉ Google). */
+function EmailReminder() {
+  const { me } = useMember();
+  const go = useGo();
+  const onProfile = usePathname().startsWith(PROFILE_HREF);
+  if (me.recovery_email_ready || !me.email_code_ready || !me.has_password || onProfile) return null;
+  return <RecoveryReminder href={PROFILE_HREF} onClick={go(PROFILE_HREF)} />;
 }
 
 async function logout() {

@@ -581,6 +581,9 @@ Khai báo trong `backend/app/core/config.py`, mẫu ở `backend/.env.example`.
 | `OTP_RESET_TOKEN_MINUTES` · `BOOKING_PHONE_TOKEN_MINUTES` | `10` · `30` | Hạn `reset_token` (quên mật khẩu) và `phone_token` (đặt online) |
 | `OTP_TEST_MODE` | `false` | Chế độ thử OTP, mục 11.5. `true` cùng `ENV=production` → API **không khởi động** |
 | `ZALO_APP_ID` · `ZALO_SECRET_KEY` · `ZALO_REFRESH_TOKEN` · `ZALO_TEMPLATE_OTP` | trống | Gửi OTP qua Zalo ZNS. **Chưa dùng được** (client còn `TODO`). Secret – không ghi vào repo |
+| `SMTP_USER` · `SMTP_PASSWORD` · `SMTP_FROM_NAME` | trống | Gửi mã quên mật khẩu và xác minh email từ Gmail (mục 11.4). `SMTP_PASSWORD` là **mật khẩu ứng dụng**, secret – không ghi vào repo. Thiếu user hoặc mật khẩu → coi như chưa có kênh email |
+| `SMTP_HOST` · `SMTP_PORT` | `smtp.gmail.com` · `587` | 587 = STARTTLS bắt buộc; 465 = TLS ngay từ đầu |
+| `EMAIL_OTP_TTL_MINUTES` · `EMAIL_MAX_PER_DAY` · `OTP_MAX_PER_DAY` | `10` · `400` · `10` | Hạn mã qua email; trần thư mỗi 24 giờ của cả web; trần mã mỗi 24 giờ của một SĐT (chỉ khi có kênh email) |
 | `GOOGLE_CLIENT_ID` | trống | Đăng nhập Google (backend kiểm `aud`). Frontend dùng `NEXT_PUBLIC_GOOGLE_CLIENT_ID` (công khai, truyền lúc build qua biến repo `GOOGLE_CLIENT_ID`) |
 
 **Biến đánh dấu (T-013)** có trong `dev`; giá trị mặc định khớp `backend/.env.example`.
@@ -609,6 +612,7 @@ Chạy bằng `arq app.workers.worker.WorkerSettings`.
 | `play_rooms_tick` (T-017) | mỗi phút (giây thứ 10) | Tạo phòng chơi còn thiếu cho booking hôm nay và ngày mai chưa kết thúc (backfill lúc deploy, lưới an toàn khi lỡ sự kiện; idempotent theo mã booking); đóng phòng quá giờ. Mục 13.2 |
 | `purge_member_notifications` (T-017) | hằng ngày 03:40 | Xóa thông báo hội viên quá 90 ngày |
 | `send_zalo_otp` (T-013) | theo yêu cầu | Gửi OTP qua Zalo ZNS. **Hiện là stub, chưa gửi thật** |
+| `send_email_otp` | theo yêu cầu | Gửi mã qua email (SMTP). Lỗi tạm thời thử lại 2 lần; sai mật khẩu ứng dụng thì không thử lại, log rõ. Log không có mã, địa chỉ, mật khẩu |
 
 Job `expire_pending_bookings` của luồng cũ đã bỏ.
 
@@ -999,10 +1003,12 @@ Lỗi dạng `{detail:{code,message,…}}`. Mọi POST cần `Origin` hợp lệ
 | POST | `/admin/auth/logout` | Admin/nhân viên | Thu hồi phiên hiện tại |
 | POST | `/auth/password-reset/request` `{phone}` → 202 | công khai | `{resend_after}`; chế độ thử thêm `test_otp` (mục 11.5) |
 | POST | `/auth/password-reset/verify` `{phone, otp}` | công khai | `otp` đúng 6 chữ số → `{reset_token}` (hạn 10 phút) |
-| POST | `/auth/password-reset/confirm` `{reset_token, password}` → 204 | công khai | Đổi mật khẩu, thu hồi mọi phiên Admin/nhân viên, xóa khóa; SĐT coi là đã xác minh. `reset_token` dùng một lần |
+| POST | `/auth/password-reset/confirm` `{reset_token, password}` → 204 | công khai | Đổi mật khẩu, thu hồi mọi phiên Admin/nhân viên, xóa khóa. Mã gửi tới SĐT thì SĐT coi là đã xác minh; **mã gửi qua email thì không** (mục 11.4). `reset_token` dùng một lần |
 | POST | `/auth/phone/request` `{phone}` → 202 · `/auth/phone/verify` `{phone, otp}` | khách đã đăng nhập | Gắn và xác minh SĐT. Mã gắn với tài khoản yêu cầu: khách B không dùng được mã gửi cho khách A. Verify → `{merged, password_cleared, account}` và đặt lại cookie JWT (gộp: JWT của chủ SĐT). Không có kênh OTP → 503 `E-AUTH-24`. **(T-021)** Verify thêm `became_member` và `member_code` (SĐT đã xác minh là hội viên, mục 12.11); hội viên Ngừng → 403 `E-AUTH-31` |
+| POST | `/auth/email/request` `{current_password, email}` → 202 | hội viên đã đăng nhập | Gửi mã tới email **đang lưu** trong hồ sơ. `email` = địa chỉ đang hiện trên màn hình, khác địa chỉ đang lưu → 409 `E-AUTH-39`, không gửi. Trả `{resend_after, test_otp?}`. Lỗi: `E-AUTH-28`, `E-HV-8`, `E-AUTH-35…39`, `E-SEC-5`, `E-AUTH-13` |
+| POST | `/auth/email/verify` `{otp}` → 204 | hội viên đã đăng nhập | Email hồ sơ thành đã xác minh. Mã gắn với tài khoản và địa chỉ lúc gửi: email đã đổi → `E-AUTH-15` |
 
-`UserOut` = `{id, phone, phone_verified, username, full_name, google_email, role, is_active, must_change_password}` (**không còn `email`**; `role` là `member` với khách; T-016 thêm `is_member`, mục 12.6). `phone` là SĐT đầy đủ vì API chỉ trả cho chính chủ. `/auth/register/verify` (T-021; trước đó `/auth/register`) đăng nhập luôn (cookie JWT). `/auth/me` chỉ dành cho khách: phiên Admin/nhân viên gọi vào → 401.
+`UserOut` = `{id, phone, phone_verified, username, full_name, google_email, role, is_active, must_change_password}` (**không còn `email`**; `role` là `member` với khách; T-016 thêm `is_member`, mục 12.6; `phone_otp_ready`: web có kênh gửi mã tới SĐT, `false` thì không xác minh SĐT online được). `phone` là SĐT đầy đủ vì API chỉ trả cho chính chủ. `/auth/register/verify` (T-021; trước đó `/auth/register`) đăng nhập luôn (cookie JWT). `/auth/me` chỉ dành cho khách: phiên Admin/nhân viên gọi vào → 401.
 
 **Origin.** Mọi `POST` auth thiếu hoặc sai `Origin` → 403 `E-SEC-1`, kể cả khi chưa có cookie. `GET` (như `/auth/me`, `/admin/auth/me`) không cần `Origin`.
 
@@ -1055,7 +1061,12 @@ Giao diện: nút **Tạo mật khẩu ngẫu nhiên**; sau khi tạo hiện mã
 - **Chống dò tài khoản:** SĐT chưa có tài khoản vẫn nhận 202 y hệt; xác minh với SĐT đó trả lỗi y hệt "mã sai/hết hạn".
 - Đặt lại thành công: đổi mật khẩu, `token_version += 1` (JWT khách cũ hết hiệu lực), thu hồi mọi phiên Admin/nhân viên, xóa khóa, ghi `auth.password_reset_done`. `reset_token` sai hoặc hết hạn → `E-AUTH-16`.
 - Mỗi lần yêu cầu mã ghi một dòng `otp_codes` (kể cả SĐT không có tài khoản, để trả y hệt); có khóa theo SĐT nên yêu cầu đồng thời chỉ phát một mã. Mã quá 24 giờ bị worker xóa.
-- Gửi mã qua Zalo ZNS (job ARQ `send_zalo_otp`): **chưa làm**, client để `TODO(zalo-zns)`. Production thiếu cấu hình Zalo → quên mật khẩu trả `E-AUTH-23` (503), **(T-021)** đăng ký (`/auth/register/request`) cũng trả `E-AUTH-23` với câu "Đăng ký tài khoản đang tạm ngưng. Vui lòng liên hệ quầy.", và đặt online tạm ngưng (như thiếu SePay).
+- **Quên mật khẩu qua email** (khi có `SMTP_USER` + `SMTP_PASSWORD`): khách vẫn nhập SĐT. Mã gửi tới email hồ sơ **đã xác minh**, không có thì tới email Google đang liên kết; không có cả hai thì đi kênh SĐT nếu có, còn lại là dòng mồi. Mọi SĐT nhận cùng trạng thái, thân, hạn mã (10 phút cho mọi mã quên mật khẩu) và cùng số lượt. Admin/nhân viên không nhận mã qua email.
+  - Mã qua email **không** ghi SĐT đã xác minh, **không** nâng thành hội viên. Email nhận mã bị đổi hoặc gỡ sau khi gửi → bước đặt mật khẩu mới trả `E-AUTH-16`.
+  - Có email **không** mở đăng ký, `/auth/phone/*`, đặt online: các đường đó vẫn cần Zalo hoặc chế độ thử.
+  - Trần 24 giờ: cả web `EMAIL_MAX_PER_DAY` thư; mỗi SĐT `OTP_MAX_PER_DAY` mã quên mật khẩu, đếm cả dòng mồi. Mã xác minh email không tính vào giới hạn (60 giây, giờ, ngày) của các loại mã khác, còn xác minh email thì đếm cả mã quên mật khẩu: một SĐT tối đa 20 mã mỗi 24 giờ.
+- **Xác minh email hồ sơ:** nhập mật khẩu hiện tại (5 lần / 10 phút / tài khoản, **chung** với `/auth/password/change`), rồi nhập mã. Đổi hoặc xóa email (kể cả đổi hoa/thường), hoặc Admin đặt lại mật khẩu hội viên → phải xác minh lại.
+- Gửi mã qua Zalo ZNS (job ARQ `send_zalo_otp`): **chưa làm**, client để `TODO(zalo-zns)`. Production thiếu cả email lẫn Zalo → quên mật khẩu trả `E-AUTH-23` (503); thiếu Zalo thì **(T-021)** đăng ký (`/auth/register/request`) trả `E-AUTH-23` với câu "Đăng ký tài khoản đang tạm ngưng. Vui lòng liên hệ quầy.", và đặt online tạm ngưng (như thiếu SePay).
 
 ### 11.5 Chế độ thử OTP (`OTP_TEST_MODE`)
 
@@ -1089,6 +1100,11 @@ Chỉ cho máy dev và link dev, khi chưa có Zalo.
 | E-AUTH-24 | 503 | "Chức năng xác minh số điện thoại đang tạm ngưng. Vui lòng liên hệ chủ sân." (`/auth/phone/request` khi không có kênh OTP; quên mật khẩu dùng `E-AUTH-23`) |
 | E-AUTH-31 | 403 | **(T-021)** "Tài khoản hội viên đang tạm ngừng. Vui lòng liên hệ quầy." Hồ sơ hội viên cùng SĐT đang Ngừng: tài khoản bị khóa. Gặp ở `/auth/register/verify`, `/auth/phone/verify`, và cuối Quên mật khẩu (mật khẩu đã được đổi nhưng tài khoản bị khóa) |
 | E-AUTH-32 | 410 | **(T-021)** "Đăng ký cần xác minh số điện thoại. Vui lòng tải lại trang và đăng ký lại." (`POST /auth/register` cũ) |
+| E-AUTH-35 | 409 | Tài khoản không có mật khẩu (chỉ Google): dùng luôn email Google, không cần xác minh email hồ sơ |
+| E-AUTH-36 | 409 | "Vui lòng thêm email vào hồ sơ trước khi xác minh." |
+| E-AUTH-37 | 409 | "Email này đã được xác minh." |
+| E-AUTH-38 | 503 | "Chưa gửi được mã qua email. Vui lòng thử lại sau hoặc liên hệ sân." Chưa có kênh email, hoặc hết trần thư trong ngày |
+| E-AUTH-39 | 409 | "Email trong hồ sơ vừa được đổi ở nơi khác. Vui lòng xem lại email rồi xác minh lại." |
 | E-STAFF-1 | 404 | "Không tìm thấy nhân viên." (id không phải nhân viên cũng báo vậy) |
 | E-STAFF-2 | 404 | "Không tìm thấy phiên đăng nhập." |
 | E-WEB-8 | 403 | "Vui lòng xác minh số điện thoại trước khi thanh toán." (mục 10.3; T-023 đổi từ "…trước khi đặt sân.") |
@@ -1237,9 +1253,10 @@ Dành cho khách đã đăng nhập **và là hội viên**: hồ sơ của tài
 | DELETE | `/member-area/me/avatar` → 204 | Chưa có ảnh vẫn 204 |
 | GET | `/member-area/avatars/{customer_id}?v=` | Ảnh, công khai. `image/webp`, `ETag`, `Cache-Control: public, max-age=31536000, immutable`, `nosniff`, CSP `default-src 'none'; sandbox`; 304 theo `If-None-Match` |
 
-`GET /member-area/me` → `{member_code, full_name, short_name, nickname, email, phone, joined_at, tier, birth_date, racket, show_on_records, avatar_url, record_kmh, version}`:
+`GET /member-area/me` → `{member_code, full_name, short_name, nickname, email, email_verified, recovery_email_ready, has_password, email_code_ready, phone, joined_at, tier, birth_date, racket, show_on_records, avatar_url, record_kmh, version}`:
 
 - `phone` và `email` đầy đủ (chỉ chính chủ thấy). `short_name` = từ cuối của Họ tên. `joined_at` = ngày tạo hồ sơ hội viên (giờ VN).
+- `email_verified`: email hồ sơ đã xác minh. `recovery_email_ready`: đã có email nhận mã quên mật khẩu (tính cả Google). `has_password`: `false` = chỉ đăng nhập Google, không xác minh email hồ sơ được. `email_code_ready`: web gửi được mã xác minh email (đã cấu hình SMTP hoặc `OTP_TEST_MODE`); `false` thì giao diện ẩn dải nhắc và nút Xác minh.
 - `tier`: một trong 8 bậc hoặc `null` (chưa xếp hạng). `racket`: tên vợt hoặc `null`. `avatar_url` đã có `?v=`, `null` nếu chưa có ảnh. `record_kmh` luôn `null` ở đợt 1; **T-030 (đã vào `dev`)** trả kỷ lục thật, xem mục 13.6.
 
 `PUT /member-area/me` body `{full_name, nickname, email, tier, birth_date?, racket, show_on_records, version}` (chuỗi rỗng = `null`; trường lạ → 422):
@@ -1248,7 +1265,7 @@ Dành cho khách đã đăng nhập **và là hội viên**: hồ sơ của tài
 |---|---|
 | `full_name` | 1–100 ký tự (E-HV-1) |
 | `nickname` | ≤ 20 ký tự (E-HV-1). Được trùng người khác |
-| `email` | Tùy chọn, đúng định dạng (E-HV-10), không trùng hội viên khác, không phân biệt hoa thường (E-HV-11). Chỉ để liên hệ: **không** dùng để đăng nhập, quên mật khẩu hay khớp Google; không gửi mail xác minh |
+| `email` | Tùy chọn, đúng định dạng (E-HV-10), không trùng hội viên khác, không phân biệt hoa thường (E-HV-11). **Không** dùng để đăng nhập hay khớp Google. Đã xác minh (mục 11.4) thì nhận mã quên mật khẩu; đổi hoặc xóa → mất dấu xác minh |
 | `tier` | Bắt buộc là một trong 8 bậc (E-HV-1). Đang `null` thì được gửi `null` để giữ; đã có hạng thì **không** đổi về `null` |
 | `birth_date` | **(đã vào `dev`, PR ngoài nhóm `fix/ui-ux`)** Ngày sinh `YYYY-MM-DD`, từ 1900 đến hôm nay (giờ VN). **Không gửi = giữ nguyên; gửi `null` = xóa.** Sai → `fields` có `birth_date` mã `E-HV-1` "Ngày sinh không hợp lệ." |
 | `racket` | Tên vợt; chưa có trong danh mục thì tự thêm; rỗng = bỏ chọn. Lỗi tên vợt nằm trong `fields` |

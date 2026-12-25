@@ -12,8 +12,10 @@ from app.modules.auth.models import User
 from app.modules.members.models import Customer
 from tests.conftest import (
     API,
+    CUSTOMER_PASSWORD,
     _client,
     idem,
+    new_customer,
     new_registered,
     register,
     sign_in,
@@ -113,3 +115,21 @@ async def test_initial_password_expired_blocks_login_and_sessions(admin, phones)
         assert r.status_code == 401 and r.json()["detail"]["code"] == "E-AUTH-10"
     async with SessionLocal() as s:
         assert await s.scalar(select(User.failed_login_count).where(User.phone == phone)) == 1
+
+
+async def test_changing_password_limits_guesses_of_the_current_one():
+    """E-12: người cầm máy đang đăng nhập không dò được mật khẩu; mật khẩu mới yếu không tính."""
+    async with new_customer() as c, new_customer() as other:
+        change = f"{API}/auth/password/change"
+        guess = {"new_password": "MatKhauMoi9", "current_password": "SaiMatKhau1"}
+        for _ in range(3):
+            r = await c.post(change, json={**guess, "new_password": "yeu"})
+            assert r.status_code == 422
+        for _ in range(5):
+            r = await c.post(change, json=guess)
+            assert r.status_code == 400 and r.json()["detail"]["code"] == "E-AUTH-28"
+        right = {**guess, "current_password": CUSTOMER_PASSWORD}
+        r = await c.post(change, json=right)
+        assert r.status_code == 429 and r.json()["detail"]["code"] == "E-SEC-5"
+        assert int(r.headers["Retry-After"]) > 0
+        assert (await other.post(change, json=right)).status_code == 200
