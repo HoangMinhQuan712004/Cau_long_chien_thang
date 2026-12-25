@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { InstallEntry } from "@/components/install/install-prompt";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
@@ -136,7 +137,7 @@ export function MemberShell({ initial, branding, footer, children }: { initial: 
       {/* Điện thoại / tablet: footer chỉ ở Tổng quan (người dùng 13/11); máy tính: mọi màn */}
       <div className={cn(!home && "max-lg:hidden")}>{footer}</div>
       {/* Chừa chỗ cho thanh điều hướng dưới (điện thoại) sau footer – cùng nền xanh footer; màn có thanh hành động riêng chừa cao hơn */}
-      <div aria-hidden className={cn("h-24 lg:hidden [body:has([data-bottom-bar])_&]:h-32 [body:has([data-pending-float])_&]:h-40", home && "bg-appbar")} />
+      <div aria-hidden className={cn("h-24 lg:hidden [body:has([data-bottom-bar])_&]:h-32 [body:has([data-pending-float])_&]:h-40 [body:has([data-install-bar]):not(:has([data-bottom-bar],[data-pending-float],[data-no-install]))_&]:h-44", home && "bg-appbar")} />
       <PendingCheckoutBanner part="float" aboveNav />
       <BottomNav />
       <Modal
@@ -380,6 +381,9 @@ function AccountMenu({ onDark = false }: { onDark?: boolean }) {
           })}
           <div className="my-1 border-t border-border" />
           <PushControl variant="menu" audience="member" />
+          <InstallEntry role="menuitem" onClick={() => close(true)} className={row}>
+            Tải app
+          </InstallEntry>
           <div className="my-1 border-t border-border" />
           <button
             type="button"
@@ -534,6 +538,14 @@ function BottomNav() {
                 ›
               </span>
             </button>
+          </li>
+          <li className="empty:hidden">
+            <InstallEntry onClick={() => setSheet(false)} className="flex min-h-12 w-full items-center justify-between rounded-xl px-3 text-left text-sm font-medium hover:bg-primary-softer focus-ring">
+              Tải app
+              <span aria-hidden className="text-muted">
+                ›
+              </span>
+            </InstallEntry>
           </li>
         </ul>
         <div className="mx-3 my-2 border-t border-border" />
