@@ -40,7 +40,7 @@ export function RecordPlayer({ video, speed, name, rank, panel, className, kiosk
   const title = `${speed} km/h · ${name}`;
   const ytId = video && video.kind === "youtube" ? videoYoutubeId(video) : null;
   const [ytPlaying, setYtPlaying] = useState(kiosk);
-  const hideOverlay = ytPlaying; // iframe đang chạy: nhường chỗ cho điều khiển của YouTube
+  const hideOverlay = ytPlaying && ytId !== null; // iframe đang chạy: nhường chỗ cho điều khiển của YouTube
 
   return (
     <div className={cn("relative aspect-video w-full overflow-hidden rounded-2xl bg-black shadow-card ring-2 ring-cta/80", className)}>
