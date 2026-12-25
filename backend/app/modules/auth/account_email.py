@@ -112,7 +112,7 @@ async def request_code(
     phone = user.phone
     await session.commit()
     await otp.deliver(issued, phone)
-    return CodeSent(issued.resend_after, issued.otp if settings.OTP_TEST_MODE else None)
+    return CodeSent(issued.resend_after, otp.code_on_screen(issued))
 
 
 async def verify(session: AsyncSession, user: User, code: str) -> None:

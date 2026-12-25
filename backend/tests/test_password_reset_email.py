@@ -361,14 +361,60 @@ async def test_zalo_stays_the_way_for_accounts_without_email(admin, anon, smtp_o
 # ------------------------------------------------------------------ chế độ thử
 
 
-async def test_test_mode_returns_the_code_and_mails_it(admin, anon, monkeypatch):
-    async with linked_member(admin) as (c, _, _, phone):
-        await verified_member_email(c, phone, new_email())
+@pytest.fixture
+def smtp_in_test_mode(monkeypatch):
+    """Như link dev sau khi dán SMTP: gửi được thư thật mà vẫn bật chế độ thử (chưa có Zalo).
+
+    Trả hàm bật: dựng dữ liệu cần mã thử trước rồi mới gọi."""
+
+    def turn_on() -> None:
         monkeypatch.setattr(settings, "SMTP_USER", "san@gmail.com")
         monkeypatch.setattr(settings, "SMTP_PASSWORD", "x")
+        assert settings.OTP_TEST_MODE is True
         ENQUEUED_JOBS.clear()
+
+    return turn_on
+
+
+async def test_test_mode_does_not_show_a_code_that_was_mailed(admin, anon, smtp_in_test_mode):
+    async with linked_member(admin) as (c, _, _, phone):
+        await verified_member_email(c, phone, new_email())
+        smtp_in_test_mode()
         r = await request_code(anon, phone)
-        assert r.json()["test_otp"] == mailed_code()
+        assert r.status_code == 202 and r.json()["test_otp"] is None
+        assert (await verify_code(anon, phone, mailed_code())).status_code == 200
+
+
+async def test_test_mode_email_channel_answers_the_same_for_every_phone(
+    admin, anon, smtp_in_test_mode
+):
+    async with (
+        linked_member(admin) as (verified, _, _, verified_phone),
+        linked_member(admin) as (_, _, _, no_email_phone),
+        extra_admin("Admin@12345") as (_, admin_phone),
+    ):
+        await verified_member_email(verified, verified_phone, new_email())
+        smtp_in_test_mode()
+        answers, jobs = [], []
+        for phone in (verified_phone, no_email_phone, admin_phone, unique_phone()):
+            await age_otp_codes(phone)
+            ENQUEUED_JOBS.clear()
+            answers.append(answer(await request_by(anon, phone, "email")))
+            jobs.append([job for job, _ in ENQUEUED_JOBS])
+        assert answers[0][0] == 202
+        assert all(a == answers[0] for a in answers)
+        assert jobs == [["send_email_otp"], [], [], []]
+
+
+async def test_test_mode_still_shows_codes_sent_to_a_phone(admin, anon, smtp_in_test_mode):
+    async with linked_member(admin) as (c, _, _, phone):
+        await verified_member_email(c, phone, new_email())
+        smtp_in_test_mode()
+        r = await request_by(anon, phone, "phone")
+        assert (await verify_code(anon, phone, r.json()["test_otp"])).status_code == 200
+    r = await anon.post(f"{WEB}/phone/request", json={"phone": unique_phone()})
+    assert r.status_code == 202 and r.json()["test_otp"] is not None
+    assert ENQUEUED_JOBS == []
 
 
 # ------------------------------------------------------------------ khách chọn kênh (K-1 … K-5)

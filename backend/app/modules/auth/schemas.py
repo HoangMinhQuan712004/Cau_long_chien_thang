@@ -246,7 +246,8 @@ class OtpSentOut(BaseModel):
     resend_after: int = Field(description="Giây tới lúc được gửi lại mã")
     test_otp: str | None = Field(
         default=None,
-        description="Chỉ khi OTP_TEST_MODE (link dev; production cấm bật), mọi tài khoản",
+        description="Chỉ khi OTP_TEST_MODE (link dev; production cấm bật), mọi tài khoản; "
+        "mã đi email mà đã cấu hình SMTP thì null",
     )
 
 
