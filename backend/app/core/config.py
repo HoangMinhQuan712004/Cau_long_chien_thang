@@ -244,11 +244,6 @@ class Settings(BaseSettings):
         return self.email_configured or self.OTP_TEST_MODE
 
     @property
-    def reset_channel_ready(self) -> bool:
-        """Có đường gửi mã **quên mật khẩu**: email hoặc kênh SĐT. Chỉ dùng cho quên mật khẩu."""
-        return self.email_configured or self.otp_channel_ready
-
-    @property
     def device_link_enabled(self) -> bool:
         return bool(self.MQTT_HOST)
 

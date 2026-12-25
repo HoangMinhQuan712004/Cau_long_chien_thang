@@ -96,12 +96,10 @@ def test_blank_password_is_not_a_channel():
 
 
 def test_email_never_opens_the_phone_channel():
-    """E-7: có email thì đặt lại mật khẩu được, đăng ký / đặt online vẫn cần kênh SĐT."""
+    """E-7: có email thì xin mã qua email được, đăng ký / đặt online vẫn cần kênh SĐT."""
     config = Settings(_env_file=None, SMTP_USER=USER, SMTP_PASSWORD=PASSWORD)
     assert config.otp_channel_ready is False
-    assert config.reset_channel_ready is True
-    assert Settings(_env_file=None).reset_channel_ready is False
-    assert Settings(_env_file=None, OTP_TEST_MODE=True).reset_channel_ready is True
+    assert config.email_code_ready is True
 
 
 # ------------------------------------------------------------------ gửi thật tới máy chủ giả

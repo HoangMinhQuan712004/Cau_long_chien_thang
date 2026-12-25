@@ -1,11 +1,14 @@
 """Quên mật khẩu bằng OTP (T-013 AC14–AC18, AC29, AC30) – mọi vai.
 
-Đường gửi: khách có email nhận mã (``account_email.recovery_email``) -> email; còn lại -> SĐT qua
-Zalo / chế độ thử nếu có. Admin / nhân viên không bao giờ nhận mã qua email. Không có đường nào cho
-cả web -> 503 ``E-AUTH-23``.
+Đường gửi do khách chọn (``channel``), chỉ gửi đúng đường đó, không tự chuyển:
+- ``email``: tới email nhận mã của tài khoản (``account_email.recovery_email``); Admin / nhân viên
+  không có đường này.
+- ``phone``: tới SĐT qua Zalo / chế độ thử, kể cả khi tài khoản có email.
+- không gửi ``channel`` (trang bản cũ còn mở lúc lên bản): email nếu có, không thì SĐT.
+Đường không gửi được cho cả web -> 503 ``E-AUTH-23``, giống nhau cho mọi số.
 
-Chống dò tài khoản: SĐT không có tài khoản, hoặc tài khoản không nhận được mã, vẫn nhận 202 y hệt
-và có dòng mã "mồi" (``user_id`` NULL) cùng hạn, đếm lượt nhập sai như mã thật.
+Chống dò tài khoản: SĐT không có tài khoản, hoặc không nhận được mã qua đường đã chọn, vẫn nhận
+202 y hệt và có dòng mã "mồi" (``user_id`` NULL) cùng hạn, đếm lượt nhập sai như mã thật.
 
 Mã qua email chỉ chứng minh giữ hộp thư: đặt lại mật khẩu xong **không** ghi đã xác minh SĐT, không
 nâng thành hội viên.
@@ -24,6 +27,7 @@ from app.core.security import in_hashing_thread, verify_password
 from app.modules.auth import account_email, enroll, otp, sessions
 from app.modules.auth.member_accounts import same_as_phone
 from app.modules.auth.models import OtpPurpose, User
+from app.modules.auth.schemas import ResetChannel
 
 SYSTEM = AuditActor(type="system", id=None, label="Hệ thống")
 
@@ -43,23 +47,30 @@ def unavailable() -> AppError:
 
 
 async def _mail_to(session: AsyncSession, user: User) -> str | None:
-    """Địa chỉ sẽ gửi mã; None: chưa cấu hình email, tài khoản không có email nhận mã, hoặc đã
-    chạm trần thư trong ngày."""
-    if not settings.email_configured:
-        return None
+    """Địa chỉ sẽ gửi mã; None: tài khoản không có email nhận mã, hoặc đã chạm trần thư trong
+    ngày."""
     email = await account_email.recovery_email(session, user)
     return email if email and await otp.email_quota_left(session) else None
 
 
-async def request_reset(session: AsyncSession, phone: str, ip: str | None) -> ResetRequested:
-    if not settings.reset_channel_ready:
+async def request_reset(
+    session: AsyncSession, phone: str, ip: str | None, channel: ResetChannel | None = None
+) -> ResetRequested:
+    if channel == "email":  # chế độ thử cũng tính là có kênh: mã hiện trên màn hình
+        by_email, by_phone = settings.email_code_ready, False
+    elif channel == "phone":
+        by_email, by_phone = False, settings.otp_channel_ready
+    else:
+        by_email, by_phone = settings.email_configured, settings.otp_channel_ready
+    if not (by_email or by_phone):
         raise unavailable()
     user = await session.scalar(select(User).where(User.phone == phone, User.is_active))
-    email = await _mail_to(session, user) if user is not None else None
-    reachable = user is not None and (email is not None or settings.otp_channel_ready)
+    email = await _mail_to(session, user) if user is not None and by_email else None
+    reachable = user is not None and (email is not None or by_phone)
     # Một hạn cho mọi mã khi có kênh email: mã mồi / mã qua SĐT chết sớm hơn mã qua email thì chờ
     # vài phút rồi nhập thử là biết SĐT nào có email đã xác minh
-    ttl = settings.EMAIL_OTP_TTL_MINUTES if settings.email_configured else settings.OTP_TTL_MINUTES
+    long_lived = channel == "email" or settings.email_configured
+    ttl = settings.EMAIL_OTP_TTL_MINUTES if long_lived else settings.OTP_TTL_MINUTES
     issued = await otp.issue(
         session,
         OtpPurpose.PASSWORD_RESET,
