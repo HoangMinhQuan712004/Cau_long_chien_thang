@@ -94,8 +94,8 @@ async def test_ranking_is_the_member_ranking_seen_by_a_stranger(anon, people, mo
     hidden, shown = await people("Tên Bị Ẩn"), await people("Hiện Tên")
     await upload_avatar(hidden.client)
     await upload_avatar(shown.client)
-    await profile(hidden.customer_id, show_on_records=False, nickname="Bí Mật")
-    await profile(shown.customer_id, show_on_records=True)
+    await profile(hidden.customer_id, show_on_records=False, nickname="Bí Mật", racket="Vợt Ẩn")
+    await profile(shown.customer_id, show_on_records=True, tier="Khá", racket="Vợt Hiện")
     low = await record(shown.customer_id, 200, vn(2026, 3, 1, 10))
     await record(hidden.customer_id, 250, vn(2026, 3, 2, 10), url=MP4)
     member = (await hidden.client.get(f"{API}/member-area/speed-ranking?date=2026-03-01")).json()
@@ -120,6 +120,10 @@ async def test_ranking_is_the_member_ranking_seen_by_a_stranger(anon, people, mo
         assert [(x["rank"], x["speed_kmh"], x["video"]) for x in body["top"]] == [
             (x["rank"], x["speed_kmh"], x["video"]) for x in member["top"]
         ]
+        # cột thông tin cạnh video: người ẩn danh không lộ gì, kể cả khi mang cookie của chính họ
+        assert [top[k] for k in ("nickname", "tier", "racket", "play_stats")] == [None] * 4
+        assert (second["tier"], second["racket"]) == ("Khá", "Vợt Hiện")
+        assert "Vợt Ẩn" not in r.text
 
 
 async def test_ranking_month_boundary_follows_vietnam_time(anon, people):

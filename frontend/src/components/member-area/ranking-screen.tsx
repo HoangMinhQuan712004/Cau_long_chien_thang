@@ -2,32 +2,23 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PageBanner } from "@/components/member-area/page-banner";
-import { type Period, PeriodStepper, PeriodTabs, PERIODS, periodPhrase } from "@/components/member-area/period-nav";
-import { type Clip, Podium } from "@/components/member-area/ranking-parts";
+import { type Period, PeriodStepper, PeriodTabs, PERIODS, periodPhrase, rankLabel } from "@/components/member-area/period-nav";
+import { RankClip } from "@/components/member-area/rank-clip";
+import { Podium } from "@/components/member-area/ranking-parts";
 import { MyRank, RankRows } from "@/components/member-area/ranking-table";
-import { RecordPlayer } from "@/components/records/record-player";
 import { Button } from "@/components/ui/button";
-import { Modal } from "@/components/ui/modal";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { formatDayMonthYear, vnDate } from "@/lib/format";
 import { LiveRecordTakeover } from "@/components/member-area/live-record-takeover";
 import { type LiveRecord, useLiveRecords } from "@/lib/live-records";
+import type { Clip, RowClip } from "@/lib/ranking-card";
 
 // /hoi-vien/bang-xep-hang (T-030): top 10 cú đập nhanh nhất theo tuần / tháng / năm, bục top 3, hạng của tôi, hạng 4–10 có thanh tốc độ.
 // Máy đo tốc độ: kỷ lục vừa ghi ⇒ màn "Kỷ lục mới" toàn màn hình (ảnh đồ họa) + tải lại bảng; video cắt ghép xong ⇒ màn đó chuyển sang phát video (người dùng 25/11).
 // T-049: dòng / bục / thẻ "Hạng của tôi" có video thì bấm được và mở popup với trình phát của T-048 (không tự phát); không có video thì giữ nguyên, không bấm được.
 
 type Ranking = components["schemas"]["SpeedRanking"];
-
-/** Popup xem video của một cú đập (T-049 AC2–AC4): dựng khi mở, gỡ khi đóng nên video dừng; <dialog> gốc trả focus về nút vừa bấm. */
-function ClipDialog({ clip, onClose }: { clip: Clip; onClose: () => void }) {
-  return (
-    <Modal open onClose={onClose} size="wide" title={clip.name} subtitle={`${clip.speed} km/h${clip.measuredAt ? ` · đạt ${formatDayMonthYear(vnDate(clip.measuredAt))}` : ""}`}>
-      <RecordPlayer video={clip.video} speed={clip.speed} name={clip.name} />
-    </Modal>
-  );
-}
 
 export function RankingScreen() {
   const [period, setPeriod] = useState<Period>("month");
@@ -76,6 +67,7 @@ export function RankingScreen() {
   const rest = (data?.top ?? []).slice(3, 10);
   // Đổi kỳ (Tuần / Tháng / Năm, kỳ trước / sau) ⇒ dựng lại các khối ⇒ chạy lại hiệu ứng "lên ngôi"
   const runKey = data ? `${data.period}-${data.start}` : "";
+  const openClip = (c: RowClip) => setClip(data ? { ...c, label: rankLabel(c.rank, data) } : null);
   const best = data?.top[0]?.speed_kmh ?? 0;
   const floor = data?.bar_floor_kmh ?? 200;
 
@@ -99,7 +91,7 @@ export function RankingScreen() {
         }
       >
         {/* key theo kỳ ⇒ đổi Tuần / Tháng / Năm hay kỳ trước / sau thì chạy lại hiệu ứng "lên ngôi" */}
-        {top3.length > 0 && data ? <Podium key={runKey} top3={top3} onPlay={setClip} /> : null}
+        {top3.length > 0 && data ? <Podium key={runKey} top3={top3} onPlay={openClip} /> : null}
       </PageBanner>
 
       <div className="relative mx-auto max-w-6xl space-y-4 px-4 py-6 sm:py-8">
@@ -142,8 +134,8 @@ export function RankingScreen() {
           </div>
         ) : (
           <>
-            <MyRank key={`me-${runKey}`} me={data.me ?? null} total={data.total_records} noun={noun} onPlay={setClip} />
-            {rest.length > 0 ? <RankRows key={`rows-${runKey}`} rows={rest} best={best} floor={floor} onPlay={setClip} /> : null}
+            <MyRank key={`me-${runKey}`} me={data.me ?? null} total={data.total_records} noun={noun} onPlay={openClip} />
+            {rest.length > 0 ? <RankRows key={`rows-${runKey}`} rows={rest} best={best} floor={floor} onPlay={openClip} /> : null}
           </>
         )}
         <p className="flex items-start gap-2 px-1 text-xs text-muted">
@@ -154,7 +146,7 @@ export function RankingScreen() {
           Chỉ hiện tên hội viên đã bật “Hiện trên Video &amp; kỷ lục” ở Hồ sơ của tôi; người khác hiện là Hội viên ẩn danh.
         </p>
       </div>
-      {clip ? <ClipDialog clip={clip} onClose={() => setClip(null)} /> : null}
+      {clip ? <RankClip clip={clip} onClose={() => setClip(null)} /> : null}
       {cheer ? <LiveRecordTakeover key={cheer.record_id} record={cheer} onClose={closeCheer} /> : null}
     </>
   );

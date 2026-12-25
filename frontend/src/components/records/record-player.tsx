@@ -35,10 +35,10 @@ const clock = (sec: number) => {
 
 const ctrl = "grid size-11 shrink-0 place-items-center rounded-full text-surface hover:bg-surface/15 focus-ring-inverse sm:size-9";
 
-export function RecordPlayer({ video, speed, name, panel, className, autoPlay = false }: { video: RecordVideo | null; speed: number; name: string; panel?: ReactNode; className?: string; /** Popup trên TV: phát ngay, tắt tiếng */ autoPlay?: boolean }) {
+export function RecordPlayer({ video, speed, name, panel, className, kiosk = false }: { video: RecordVideo | null; speed: number; name: string; panel?: ReactNode; className?: string; /** Popup trên TV: phát ngay, tắt tiếng; cột thông tin khi toàn màn hình không ẩn được */ kiosk?: boolean }) {
   const title = `${speed} km/h · ${name}`;
   const ytId = video && video.kind === "youtube" ? videoYoutubeId(video) : null;
-  const [ytPlaying, setYtPlaying] = useState(autoPlay);
+  const [ytPlaying, setYtPlaying] = useState(kiosk);
   const hideOverlay = ytPlaying; // iframe đang chạy: nhường chỗ cho điều khiển của YouTube
 
   return (
@@ -60,11 +60,11 @@ export function RecordPlayer({ video, speed, name, panel, className, autoPlay = 
           </p>
         </div>
       ) : video.kind === "file" ? (
-        <FilePlayer url={video.url} title={title} panel={panel} badge={<SpeedBadge speed={speed} name={name} />} autoPlay={autoPlay} />
+        <FilePlayer url={video.url} title={title} panel={panel} badge={<SpeedBadge speed={speed} name={name} />} kiosk={kiosk} />
       ) : ytId ? (
         ytPlaying ? (
           <iframe
-            src={autoPlay ? `${youtubeEmbed(ytId)}&mute=1` : youtubeEmbed(ytId)}
+            src={kiosk ? `${youtubeEmbed(ytId)}&mute=1` : youtubeEmbed(ytId)}
             title={title}
             allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
             allowFullScreen
@@ -126,7 +126,7 @@ function SpeedBadge({ speed, name }: { speed: number; name: string }) {
 
 type Overlay = "" | "popover" | "fixed";
 
-function FilePlayer({ url, title, panel, badge, autoPlay }: { url: string; title: string; panel?: ReactNode; badge: ReactNode; autoPlay: boolean }) {
+function FilePlayer({ url, title, panel, badge, kiosk }: { url: string; title: string; panel?: ReactNode; badge: ReactNode; kiosk: boolean }) {
   const wrap = useRef<HTMLDivElement>(null);
   const vid = useRef<HTMLVideoElement>(null);
   const fullBtn = useRef<HTMLButtonElement>(null);
@@ -366,8 +366,8 @@ function FilePlayer({ url, title, panel, badge, autoPlay }: { url: string; title
               ref={vid}
               src={url}
               preload="metadata"
-              autoPlay={autoPlay}
-              muted={autoPlay}
+              autoPlay={kiosk}
+              muted={kiosk}
               playsInline
               aria-label={title}
               onClick={toggle}
@@ -446,16 +446,19 @@ function FilePlayer({ url, title, panel, badge, autoPlay }: { url: string; title
           </div>
           {split ? (
             // Cột thông tin: ngang ⇒ bên phải, rộng ~28% (20–34rem); màn dọc rộng ⇒ nửa dưới;
-            // điện thoại dựng dọc hẹp ⇒ khung gọn theo nội dung dưới video (video chiếm phần lớn màn hình) — bản gọn ở RecordPanel
-            <aside className="relative min-h-0 overflow-hidden border-cta h-auto portrait:border-t-4 sm:portrait:h-1/2 landscape:shrink-0 landscape:w-[clamp(20rem,28vw,34rem)] landscape:border-l-4">
+            // điện thoại dựng dọc hẹp ⇒ khung gọn theo nội dung dưới video (video chiếm phần lớn màn hình) — bản gọn ở RecordPanel.
+            // Cột TV co theo khung, khung không cao thì cột mất ⇒ TV dọc hẹp cũng cao nửa màn
+            <aside className={cn("relative min-h-0 overflow-hidden border-cta h-auto portrait:border-t-4 sm:portrait:h-1/2 landscape:shrink-0 landscape:w-[clamp(20rem,28vw,34rem)] landscape:border-l-4", kiosk && "portrait:h-1/2")}>
               {panel}
-              <button
-                type="button"
-                onClick={() => setShowInfo(false)}
-                className="absolute top-4 right-4 inline-flex items-center gap-1.5 rounded-full border border-cta/60 bg-surface/80 px-4 py-2 text-sm font-bold text-accent-fg backdrop-blur hover:bg-surface focus-ring max-sm:portrait:top-2 max-sm:portrait:right-auto max-sm:portrait:left-3 max-sm:portrait:px-3 max-sm:portrait:py-1 max-sm:portrait:text-xs [@media(max-height:31.25rem)_and_(orientation:landscape)]:top-2 [@media(max-height:31.25rem)_and_(orientation:landscape)]:right-2 [@media(max-height:31.25rem)_and_(orientation:landscape)]:px-2.5 [@media(max-height:31.25rem)_and_(orientation:landscape)]:py-1 [@media(max-height:31.25rem)_and_(orientation:landscape)]:text-xs"
-              >
-                Ẩn thông tin <span aria-hidden>›</span>
-              </button>
+              {kiosk ? null : (
+                <button
+                  type="button"
+                  onClick={() => setShowInfo(false)}
+                  className="absolute top-4 right-4 inline-flex items-center gap-1.5 rounded-full border border-cta/60 bg-surface/80 px-4 py-2 text-sm font-bold text-accent-fg backdrop-blur hover:bg-surface focus-ring max-sm:portrait:top-2 max-sm:portrait:right-auto max-sm:portrait:left-3 max-sm:portrait:px-3 max-sm:portrait:py-1 max-sm:portrait:text-xs [@media(max-height:31.25rem)_and_(orientation:landscape)]:top-2 [@media(max-height:31.25rem)_and_(orientation:landscape)]:right-2 [@media(max-height:31.25rem)_and_(orientation:landscape)]:px-2.5 [@media(max-height:31.25rem)_and_(orientation:landscape)]:py-1 [@media(max-height:31.25rem)_and_(orientation:landscape)]:text-xs"
+                >
+                  Ẩn thông tin <span aria-hidden>›</span>
+                </button>
+              )}
             </aside>
           ) : null}
         </>

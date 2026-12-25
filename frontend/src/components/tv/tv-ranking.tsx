@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { LiveRecordTakeover } from "@/components/member-area/live-record-takeover";
-import { type Period, PeriodStepper, PeriodTabs, PERIODS, periodPhrase } from "@/components/member-area/period-nav";
+import { type Period, PeriodStepper, PeriodTabs, PERIODS, periodPhrase, rankLabel } from "@/components/member-area/period-nav";
 import { PageBanner } from "@/components/member-area/page-banner";
-import { type Clip, Podium } from "@/components/member-area/ranking-parts";
+import { Podium } from "@/components/member-area/ranking-parts";
 import { RankRows } from "@/components/member-area/ranking-table";
 import { getTvRanking, TV_BAD_CODE } from "@/components/records/requests";
 import { SiteLogo } from "@/components/site-logo";
@@ -12,6 +12,7 @@ import { TvClip } from "@/components/tv/tv-clip";
 import type { components } from "@/lib/api/schema";
 import { vnDate } from "@/lib/format";
 import { tvLive, useLiveRecords } from "@/lib/live-records";
+import type { RowClip } from "@/lib/ranking-card";
 import { cheerReducer, initialCheer } from "@/lib/tv";
 
 // Bảng xếp hạng trên TV: một cột như trang Bảng xếp hạng của hội viên (banner + bục, bảng hạng 4–10 ở dưới), không "Hạng của
@@ -52,7 +53,8 @@ export function TvRanking({ name, logoUrl, code, onDenied }: { name: string; log
   const [nowMs, setNowMs] = useState(0);
   const [cheer, dispatch] = useReducer(cheerReducer, initialCheer);
   const closeCheer = useCallback(() => dispatch({ type: "close" }), []);
-  const openClip = useCallback((clip: Clip) => dispatch({ type: "play", clip }), []);
+  // Nhãn "Hạng n <kỳ>" chốt lúc mở: bảng tải lại (hay tự về kỳ hiện tại) không đổi popup đang xem
+  const openClip = useCallback((c: RowClip) => data && dispatch({ type: "play", clip: { ...c, label: rankLabel(c.rank, data) } }), [data]);
   const closeClip = useCallback(() => dispatch({ type: "closeClip" }), []);
   const seq = useRef(0);
 

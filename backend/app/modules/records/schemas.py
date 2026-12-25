@@ -13,7 +13,27 @@ class VideoOut(BaseModel):
     thumbnail_url: str | None = Field(description="YouTube: ảnh xem trước i.ytimg.com")
 
 
-class SpeedRankingRow(BaseModel):
+class PlayStats(BaseModel):
+    """Tổng thắng / thua mọi thời gian trong Lịch sử chơi của người phá kỷ lục."""
+
+    matches: int = Field(description="Mọi trận đã lưu kết quả mà người này ở đội A/B (≥ 1)")
+    wins: int = Field(description="2 vs 2: cả 2 người đội thắng đều được tính")
+    losses: int
+
+
+class RankCard(BaseModel):
+    """Phần hồ sơ đi kèm một dòng xếp hạng, cho cột thông tin cạnh video. Ẩn danh: null hết."""
+
+    nickname: str | None = Field(description="null khi không đặt biệt danh hoặc ẩn danh")
+    tier: str | None
+    racket: str | None = Field(description="Vợt hiện tại trong hồ sơ, không phải vợt lúc đo")
+    play_stats: PlayStats | None = Field(
+        description="Tổng thắng / thua mọi thời gian trong Lịch sử chơi; null: ẩn danh hoặc chưa "
+        "có trận nào đã lưu"
+    )
+
+
+class SpeedRankingRow(RankCard):
     rank: int
     display_name: str = Field(description="'Hội viên ẩn danh' khi người đó tắt Hiện trên kỷ lục")
     avatar_url: str | None = Field(description="null với người ẩn danh (FE dùng avatar chung)")
@@ -27,12 +47,13 @@ class SpeedRankingRow(BaseModel):
     )
 
 
-class SpeedMe(BaseModel):
+class SpeedMe(RankCard):
     rank: int = Field(description="Hạng cú tốt nhất của mình trong kỳ (T-053)")
     display_name: str = Field(description="Cùng tên với bục và danh sách: biệt danh trước")
     avatar_url: str | None
     speed_kmh: int = Field(description="Số đo cao nhất của mình trong kỳ")
     measured_at: dt.datetime
+    resource_name: str | None = Field(description="Sân của đúng cú đập đó")
     gap_to_top10: int | None = Field(
         description="km/h hạng 10 − của mình; null khi mình đã trong top 10"
     )
@@ -201,14 +222,6 @@ class RecordVideoList(BaseModel):
 
 
 # ------------------------------------------------------------------ dòng thời gian (T-048)
-
-
-class PlayStats(BaseModel):
-    """Tổng thắng / thua mọi thời gian trong Lịch sử chơi của người phá kỷ lục."""
-
-    matches: int = Field(description="Mọi trận đã lưu kết quả mà người này ở đội A/B (≥ 1)")
-    wins: int = Field(description="2 vs 2: cả 2 người đội thắng đều được tính")
-    losses: int
 
 
 class RecordBreakItem(BaseModel):
