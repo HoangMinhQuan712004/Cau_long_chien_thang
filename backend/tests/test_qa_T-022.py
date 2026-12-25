@@ -485,6 +485,8 @@ async def test_t016_member_self_edit_and_avatar_are_not_shown_and_email_is_never
     admin, made
 ):
     c, m = await t16.member_login(admin, made, tier="Khá")
+    # Mã HV được cấp lại, nhật ký không xóa: chỉ xét dòng ghi từ đây
+    base = (await q("SELECT coalesce(max(id), 0) AS i FROM audit_log"))[0]["i"]
     mail = f"{t16.tag().lower()}@example.com"
     cur = await t16.me(c)
     assert (
@@ -492,7 +494,8 @@ async def test_t016_member_self_edit_and_avatar_are_not_shown_and_email_is_never
     ).status_code == 200
     assert (await t16.upload(c, t16.png(), size=200)).status_code == 200
     stored = await q(
-        "SELECT action, detail::text AS d, actor_type FROM audit_log WHERE entity_code=:c AND action LIKE 'member.%'",
+        "SELECT action, detail::text AS d, actor_type FROM audit_log WHERE id > :b AND entity_code=:c AND action LIKE 'member.%'",
+        b=base,
         c=m["member_code"],
     )
     assert any(r["action"] == "member.self_update" for r in stored)

@@ -16,6 +16,7 @@ from tests.conftest import (
     CUSTOMER_PASSWORD,
     ENQUEUED_JOBS,
     age_otp_codes,
+    last_audit_id,
     new_customer,
 )
 from tests.test_member_area import ME, body_of, linked_member
@@ -69,6 +70,7 @@ def smtp_on(monkeypatch):
 
 async def test_member_verifies_profile_email(admin):
     async with linked_member(admin) as (c, _, code, phone):
+        since = await last_audit_id()
         email = new_email()
         me = await set_email(c, email)
         assert (me["email_verified"], me["recovery_email_ready"]) == (False, False)
@@ -91,7 +93,9 @@ async def test_member_verifies_profile_email(admin):
     async with SessionLocal() as s:
         row = await s.scalar(
             select(AuditLog).where(
-                AuditLog.action == "member.email_verified", AuditLog.entity_code == code
+                AuditLog.id > since,
+                AuditLog.action == "member.email_verified",
+                AuditLog.entity_code == code,
             )
         )
     assert row is not None and email not in str(row.detail)  # nhật ký chỉ có email che

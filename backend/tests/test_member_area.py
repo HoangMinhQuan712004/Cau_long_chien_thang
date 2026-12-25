@@ -13,7 +13,15 @@ from app.core.audit import AuditLog
 from app.core.config import settings
 from app.core.db import SessionLocal
 from app.modules.members.models import Customer
-from tests.conftest import API, CUSTOMER_PASSWORD, _client, idem, new_customer, sign_in
+from tests.conftest import (
+    API,
+    CUSTOMER_PASSWORD,
+    _client,
+    idem,
+    last_audit_id,
+    new_customer,
+    sign_in,
+)
 from tests.helpers_booking import BK, book, new_court, patch_member, random_phone, safe_hour
 from tests.helpers_web import WEB
 
@@ -177,6 +185,7 @@ async def test_member_area_needs_customer_session(anon, admin, staff):
 
 async def test_update_profile_syncs_name_and_writes_audit(staff, admin):
     async with linked_member(admin, "Trần Thị Lan") as (c, customer_id, code, _):
+        since = await last_audit_id()
         court = await new_court(admin)
         r = await book(staff, court["code"], await safe_hour(), customer={"member_code": code})
         booking_code = r.json()["code"]
@@ -220,7 +229,9 @@ async def test_update_profile_syncs_name_and_writes_audit(staff, admin):
         async with SessionLocal() as s:
             row = await s.scalar(
                 select(AuditLog).where(
-                    AuditLog.action == "member.self_update", AuditLog.entity_code == code
+                    AuditLog.id > since,
+                    AuditLog.action == "member.self_update",
+                    AuditLog.entity_code == code,
                 )
             )
         assert row.actor_label == f"Hội viên (tự sửa) · {code}"
@@ -318,6 +329,7 @@ async def test_writes_need_origin(admin):
 
 async def test_avatar_is_reencoded_without_metadata(anon, admin):
     async with linked_member(admin) as (c, customer_id, code, _):
+        since = await last_audit_id()
         version = (await c.get(ME)).json()["version"]
         exif = Image.Exif()
         exif[0x010F] = "MayAnhBiMat"  # Make
@@ -345,7 +357,9 @@ async def test_avatar_is_reencoded_without_metadata(anon, admin):
         async with SessionLocal() as s:
             n = await s.scalar(
                 select(func.count()).where(
-                    AuditLog.action == "member.avatar_update", AuditLog.entity_code == code
+                    AuditLog.id > since,
+                    AuditLog.action == "member.avatar_update",
+                    AuditLog.entity_code == code,
                 )
             )
         assert n == 1
@@ -450,6 +464,7 @@ async def test_member_chooses_own_tier_with_audit(admin):
     """T-042: hội viên tự chọn Hạng (8 bậc hoặc null), giá trị lạ -> 422; mỗi lần đổi ghi
     ``member.tier_self_change`` (trước -> sau) hiện trong Lịch sử thao tác, người làm = hội viên."""
     async with linked_member(admin, tier=None) as (c, customer_id, code, _):
+        since = await last_audit_id()
         me = (await c.get(ME)).json()
         assert me["tier"] is None
         r = await c.put(ME, json=body_of(me, tier="Siêu sao"))
@@ -470,7 +485,9 @@ async def test_member_chooses_own_tier_with_audit(admin):
         async with SessionLocal() as s:
             rows = list(
                 await s.scalars(
-                    select(AuditLog).where(AuditLog.entity_code == code).order_by(AuditLog.id)
+                    select(AuditLog)
+                    .where(AuditLog.id > since, AuditLog.entity_code == code)
+                    .order_by(AuditLog.id)
                 )
             )
         tier_rows = [x for x in rows if x.action == "member.tier_self_change"]
@@ -485,7 +502,7 @@ async def test_member_chooses_own_tier_with_audit(admin):
             f"{API}/admin/audit-log", params={"action": "member.tier_self_change", "size": 50}
         )
         assert log.status_code == 200, log.text
-        mine = [e for e in log.json()["items"] if e["target"]["code"] == code]
+        mine = [e for e in log.json()["items"] if e["id"] > since and e["target"]["code"] == code]
         assert len(mine) == 2
         assert mine[0]["actor"] == "customer" and mine[0]["actor_label"] == "Hội viên"
         assert code in mine[0]["actor_name"]
@@ -500,6 +517,7 @@ async def test_member_sets_own_gender(admin):
     async with linked_member(admin) as (c, customer_id, code, _):
         me = (await c.get(ME)).json()
         assert me["gender"] is None
+        since = await last_audit_id()
         r = await c.put(ME, json=body_of(me, gender="Nam"))
         assert r.status_code == 422
         assert r.json()["detail"]["fields"] == [
@@ -518,7 +536,11 @@ async def test_member_sets_own_gender(admin):
             rows = list(
                 await s.scalars(
                     select(AuditLog)
-                    .where(AuditLog.entity_code == code, AuditLog.action == "member.self_update")
+                    .where(
+                        AuditLog.id > since,
+                        AuditLog.entity_code == code,
+                        AuditLog.action == "member.self_update",
+                    )
                     .order_by(AuditLog.id)
                 )
             )
@@ -535,6 +557,7 @@ async def test_member_sets_own_birth_date(admin):
     async with linked_member(admin) as (c, customer_id, code, _):
         me = (await c.get(ME)).json()
         assert me["birth_date"] is None
+        since = await last_audit_id()
         tomorrow = (datetime.now(settings.tz).date() + timedelta(days=1)).isoformat()
         r = await c.put(ME, json=body_of(me, birth_date=tomorrow))
         assert r.status_code == 422
@@ -553,7 +576,11 @@ async def test_member_sets_own_birth_date(admin):
             rows = list(
                 await s.scalars(
                     select(AuditLog)
-                    .where(AuditLog.entity_code == code, AuditLog.action == "member.self_update")
+                    .where(
+                        AuditLog.id > since,
+                        AuditLog.entity_code == code,
+                        AuditLog.action == "member.self_update",
+                    )
                     .order_by(AuditLog.id)
                 )
             )
