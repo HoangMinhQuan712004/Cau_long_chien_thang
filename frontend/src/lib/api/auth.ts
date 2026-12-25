@@ -79,7 +79,7 @@ export async function adminLogout(): Promise<void> {
   await api.POST("/api/v1/admin/auth/logout").catch(() => {});
 }
 
-// --- OTP: quên mật khẩu, xác minh SĐT (T-013) ---
+// --- OTP: quên mật khẩu, xác minh SĐT (T-013), xác minh email ---
 
 export type OtpFailure = {
   ok: false;
@@ -137,6 +137,11 @@ export const requestPhoneVerify = (phone: string) =>
 // Gắn SĐT vào tài khoản; `merged` ⇒ đã chuyển sang tài khoản sẵn có của số đó
 export const verifyPhone = (phone: string, otp: string) =>
   callOtpApi(() => api.POST("/api/v1/auth/phone/verify", { body: { phone, otp } }));
+
+// Xác minh email hồ sơ (hội viên): gửi mã tới email **đang lưu**, cần mật khẩu hiện tại; mã đúng ⇒ 204
+export const requestEmailVerify = (currentPassword: string) =>
+  callOtpApi(() => api.POST("/api/v1/auth/email/request", { body: { current_password: currentPassword } }));
+export const verifyEmail = (otp: string) => callOtpApi(() => api.POST("/api/v1/auth/email/verify", { body: { otp } }));
 
 // Đăng ký 2 bước (T-021): gửi mã OTP tới SĐT (chưa tạo tài khoản) ⇒ nhập đúng mã thì tạo tài khoản + hội viên + đăng nhập luôn
 export const registerRequest = (body: { full_name: string; phone: string; password: string }) =>

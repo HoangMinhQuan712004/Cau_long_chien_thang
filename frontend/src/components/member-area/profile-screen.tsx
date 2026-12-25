@@ -2,16 +2,19 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { BIRTH_MIN, TIERS } from "@/app/admin/hoi-vien/_components/member-params";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dropdown } from "@/components/ui/dropdown";
 import { Input } from "@/components/ui/input";
 import { RadioGroup } from "@/components/ui/radio-group";
+import type { OtpFailure } from "@/lib/api/auth";
 import { errorText } from "@/lib/api/write";
 import { cn } from "@/lib/cn";
 import { formatDayMonthYear, todayVn } from "@/lib/format";
 import { toast } from "@/lib/feedback";
 import { Avatar } from "./avatar";
 import { AvatarEditor } from "./avatar-editor";
+import { EmailVerifyDialog } from "./email-verify-dialog";
 import { useMember } from "./member-shell";
 import { NetMesh } from "@/components/net-mesh";
 import { deleteAvatar, getMe, putAvatar, putMe } from "./requests";
@@ -140,6 +143,7 @@ function ProfileForm({ base, onReload }: { base: MemberMe; onReload: () => Promi
   const [conflict, setConflict] = useState(false);
   const [busy, setBusy] = useState(false);
   const [reloading, setReloading] = useState(false);
+  const [verifying, setVerifying] = useState(false);
   const set = <K extends keyof Values>(k: K, val: Values[K]) => setV((s) => ({ ...s, [k]: val }));
 
   const saved = toValues(base);
@@ -275,6 +279,27 @@ function ProfileForm({ base, onReload }: { base: MemberMe; onReload: () => Promi
     setReloading(false);
   }
 
+  /** Đọc lại hồ sơ sau khi xác minh (email có thể vừa đổi ở nơi khác); đọc hỏng thì tạm ghi theo kết quả vừa có. */
+  async function refreshEmail(fallback: Partial<MemberMe>) {
+    const res = await getMe();
+    setMe((m) => (res.ok ? res.data : { ...m, ...fallback }));
+  }
+
+  function onEmailVerified() {
+    setVerifying(false);
+    toast("Đã xác minh email", "Khi quên mật khẩu, mã sẽ gửi tới email này");
+    void refreshEmail({ email_verified: true, recovery_email_ready: true });
+  }
+
+  /** Lỗi mà hộp xác minh không tự xử lý được. */
+  function onVerifyLeave({ code, message }: OtpFailure) {
+    setVerifying(false);
+    if (code === "E-AUTH-1") return window.location.replace(`/dang-nhap?next=${encodeURIComponent("/hoi-vien/ho-so")}&ly-do=het-han`);
+    if (code === "E-HV-8") return window.location.replace("/tai-khoan");
+    toast(message ?? "Hồ sơ vừa thay đổi, vui lòng xem lại", undefined, "info");
+    void refreshEmail({});
+  }
+
   const err = (k: keyof Errors) => (errors[k] ? { "aria-invalid": true as const, "aria-describedby": `${ids.name}-${k}-err` } : {});
   const showErr = (k: keyof Errors) =>
     errors[k] ? (
@@ -352,6 +377,7 @@ function ProfileForm({ base, onReload }: { base: MemberMe; onReload: () => Promi
               <Row label="Email" htmlFor={ids.email}>
                 <Input id={ids.email} ref={emailRef} type="text" inputMode="email" autoComplete="email" maxLength={254} value={v.email} onChange={(e) => set("email", e.target.value)} {...err("email")} />
                 {showErr("email")}
+                <EmailStatus me={base} editing onVerify={() => setVerifying(true)} />
               </Row>
               <Row label="Số điện thoại" htmlFor={ids.phone}>
                 <Input id={ids.phone} value={formatPhone(base.phone)} readOnly aria-describedby={`${ids.phone}-hint`} endSlot={LOCK} />
@@ -366,7 +392,10 @@ function ProfileForm({ base, onReload }: { base: MemberMe; onReload: () => Promi
               <View label="Biệt danh">{base.nickname || none}</View>
               <View label="Giới tính">{base.gender ? GENDERS[base.gender] : unset}</View>
               <View label="Ngày sinh">{base.birth_date ? formatDayMonthYear(base.birth_date) : unset}</View>
-              <View label="Email">{base.email || none}</View>
+              <View label="Email">
+                {base.email ? <span className="break-all">{base.email}</span> : none}
+                <EmailStatus me={base} editing={editing !== null} onVerify={() => setVerifying(true)} />
+              </View>
               <View label="Số điện thoại" hint="Muốn đổi số điện thoại, vui lòng liên hệ quầy.">
                 <span className="inline-flex items-center gap-1">
                   {formatPhone(base.phone)}
@@ -412,6 +441,37 @@ function ProfileForm({ base, onReload }: { base: MemberMe; onReload: () => Promi
           </div>
         </SectionCard>
       </div>
+      <EmailVerifyDialog open={verifying} onClose={() => setVerifying(false)} email={base.email ?? ""} onVerified={onEmailVerified} onLeave={onVerifyLeave} />
+    </div>
+  );
+}
+
+/** Nhãn đã / chưa xác minh của email **đang lưu** + nút Xác minh. Đang sửa dở (bất kỳ khối nào) thì nút khóa, kèm lý do. */
+function EmailStatus({ me, editing, onVerify }: { me: MemberMe; editing: boolean; onVerify: () => void }) {
+  // Tài khoản chỉ dùng Google không có mật khẩu để xác nhận ⇒ mã quên mật khẩu gửi thẳng tới email Google
+  if (!me.has_password) {
+    return me.recovery_email_ready ? <p className="mt-1 text-xs text-subtle">Khi quên mật khẩu: Mã gửi tới email Google của bạn.</p> : null;
+  }
+  if (!me.email) {
+    return editing ? <p className="mt-1 text-xs text-subtle">Lưu email rồi bấm “Xác minh email” để nhận mã khi quên mật khẩu.</p> : null;
+  }
+  if (me.email_verified) {
+    return (
+      <div className="mt-1.5 flex flex-wrap items-center gap-2">
+        <Badge variant="success">Đã xác minh</Badge>
+        {editing ? <span className="text-xs text-subtle">Đổi email thì phải xác minh lại.</span> : null}
+      </div>
+    );
+  }
+  return (
+    <div className="mt-1.5 flex flex-col items-start gap-2">
+      <div className="flex flex-wrap items-center gap-3">
+        <Badge variant="warning">Chưa xác minh</Badge>
+        <Button type="button" variant="secondary" onClick={onVerify} disabled={editing}>
+          Xác minh email
+        </Button>
+      </div>
+      <p className="text-xs text-subtle">{editing ? "Lưu hoặc hủy phần đang sửa rồi mới xác minh được email." : "Xác minh để nhận mã khi quên mật khẩu."}</p>
     </div>
   );
 }
