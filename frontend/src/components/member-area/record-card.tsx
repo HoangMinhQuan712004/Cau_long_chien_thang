@@ -6,6 +6,7 @@ import type { RecordBreakItem } from "@/components/records/requests";
 import { RacketIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 import { formatDayMonth, formatTime, vnDate, weekdayIndex } from "@/lib/format";
+import { labelParts } from "@/lib/tv";
 
 // Thẻ kỷ lục bên cạnh trình phát (T-048 AC2, AC4): phần đầu vàng (số km/h có vệt sáng lướt + sao nháy), người phá kỷ lục
 // + số trận thắng / tổng số trận trong Lịch sử chơi, Vợt / Sân / Thời điểm. Quyền riêng tư do server quyết định (T-030): trường null thì ẩn cả mục.
@@ -343,16 +344,20 @@ export function RecordPanel({
 export function TvRecordPanel({ item, label, showDelta }: { item: RecordBreakItem; label: string; showDelta: boolean }) {
   const stats = item.play_stats;
   const speed = useCountUp(item.speed_kmh);
+  const [head, tail] = labelParts(label);
   return (
     <section aria-label={label} className="absolute inset-0 bg-surface text-foreground [container-type:size]">
       <div className="flex h-full flex-col overflow-hidden text-[min(1.667cqh,3.35cqw)] [@container(orientation:landscape)]:flex-row [@container(orientation:landscape)]:text-[min(2.2cqh,1.95cqw)]">
         <div className="relative flex shrink-0 flex-col items-center overflow-hidden bg-linear-to-br from-accent-soft to-[color-mix(in_srgb,var(--accent)_40%,white)] px-[1.5em] pt-[4.5em] pb-[2.4em] text-center [@container(orientation:landscape)]:w-[48%] [@container(orientation:landscape)]:justify-center [@container(orientation:landscape)]:pt-[1.5em] [@container(orientation:landscape)]:pb-[1.5em]">
           <span aria-hidden className="pointer-events-none absolute -inset-y-[2em] right-[5em] w-[5em] skew-x-[-20deg] bg-linear-to-b from-surface/60 via-surface/30 to-surface/10" />
           <p className="relative text-[1.14em] font-extrabold tracking-wide uppercase">
-            <span className="inline-flex items-center gap-[0.45em] rounded-full bg-cta px-[1.1em] py-[0.33em] text-balance text-cta-fg shadow-sm">
-              <CrownIcon className="size-[1.2em] shrink-0" />
-              {/* Nhãn phải xuống hàng thì ngắt trước "tháng" / "năm", không bỏ riêng "12/2026" xuống dưới */}
-              {label.replace(/ (?=(\d{2}\/)?\d{4}$)/, "\u00a0")}
+            <span className="inline-block rounded-[1.6em] bg-cta px-[1.1em] py-[0.33em] text-cta-fg shadow-sm">
+              {/* Vương miện đi liền chữ đầu; phải xuống hàng thì chỉ ngắt trước "tháng" / "năm" */}
+              <span className="whitespace-nowrap">
+                <CrownIcon className="mr-[0.45em] inline size-[1.2em] align-[-0.2em]" />
+                {head}
+              </span>
+              {tail ? <> <span className="whitespace-nowrap">{tail}</span></> : null}
             </span>
           </p>
           <p className="relative mt-[1.2em] flex items-baseline justify-center gap-[0.75em]">

@@ -130,7 +130,7 @@ const TINTS = [
 const tintOf = (name: string) => TINTS[[...name].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % TINTS.length];
 
 /** Bảng hạng 4–10 (không hàng tiêu đề): hạng · hội viên · thanh tốc độ (xanh → vàng, tính từ mốc `floor`) · km/h. */
-export function RankRows({ rows, best, floor, onPlay }: { rows: Row[]; best: number; floor: number; /** Không đưa (màn hình TV): dòng không bấm được */ onPlay?: (c: Clip) => void }) {
+export function RankRows({ rows, best, floor, onPlay, kiosk }: { rows: Row[]; best: number; floor: number; onPlay?: (c: Clip) => void; /** Màn hình TV: dòng thấp hơn, cột tên rộng (đủ 10 người không phải cuộn), tên không bấm để mở */ kiosk?: boolean }) {
   const list = useFlip<HTMLOListElement>(rows.map(rowKey).join());
   // Hiệu ứng vào (trượt vào, thanh chạy dài) chỉ cho lần hiện đầu: di chuyển dòng trong DOM làm trình duyệt chạy lại
   // animation CSS ⇒ gỡ class sau khi vào xong để lúc đổi hạng không bị mờ / chạy lại
@@ -139,7 +139,7 @@ export function RankRows({ rows, best, floor, onPlay }: { rows: Row[]; best: num
     const t = setTimeout(() => setEntered(true), 1600);
     return () => clearTimeout(t);
   }, []);
-  const grid = "grid grid-cols-[2rem_1fr_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[3rem_14rem_1fr_5rem]";
+  const grid = cn("grid grid-cols-[2rem_1fr_auto] items-center gap-x-3 gap-y-1", kiosk ? "sm:grid-cols-[3rem_24rem_1fr_6rem]" : "sm:grid-cols-[3rem_14rem_1fr_5rem]");
   return (
     <section className="rounded-card bg-surface p-4 shadow-card sm:p-5" aria-labelledby="rk-title">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -155,13 +155,13 @@ export function RankRows({ rows, best, floor, onPlay }: { rows: Row[]; best: num
           return (
             // Khoá theo cú đập (không theo hạng) ⇒ thứ hạng đổi thì dòng trượt tới chỗ mới; vào lần đầu: trượt vào lần lượt
             <li key={rowKey(r)} data-flip={rowKey(r)} className={cn(!entered && "animate-row-in", r.is_me && "rounded-lg bg-primary-softer")} style={{ animationDelay: `${300 + i * 70}ms` }}>
-              <Playable video={video} label={`Hạng ${r.rank}: ${r.display_name}, ${r.speed_kmh} ki-lô-mét một giờ. Xem video`} onPlay={play(r, onPlay)} className={cn(grid, "w-full px-1 py-2.5")}>
+              <Playable video={video} label={`Hạng ${r.rank}: ${r.display_name}, ${r.speed_kmh} ki-lô-mét một giờ. Xem video`} onPlay={play(r, onPlay)} className={cn(grid, "w-full px-1", kiosk ? "py-1.5" : "py-2.5")}>
                 <span className="grid size-7 place-items-center rounded-full text-xs font-bold tabular-nums ring-1 ring-border">{r.rank}</span>
                 <span className="flex min-w-0 items-center gap-2.5 text-sm font-medium">
                   <Avatar url={r.avatar_url} name={r.display_name} size={30} className={r.avatar_url ? "" : tintOf(r.display_name)} />
                   <span className="min-w-0">
                     {/* Tên dài xuống tối đa 2 dòng; quá thì chạm để mở hết (dòng không có video) */}
-                    <NameText name={r.display_name} tappable={Boolean(onPlay) && !video} className="block text-left leading-tight" />
+                    <NameText name={r.display_name} tappable={Boolean(onPlay) && !video && !kiosk} className="block text-left leading-tight" />
                     <span className="block truncate text-xs font-normal text-muted tabular-nums">{hitText(r)}</span>
                   </span>
                   {r.is_me ? <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-xs font-semibold ring-1 ring-border">Bạn</span> : null}
