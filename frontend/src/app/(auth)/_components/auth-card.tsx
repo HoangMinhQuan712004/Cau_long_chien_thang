@@ -86,9 +86,17 @@ export function AuthTextLink({ href, children }: { href: string; children: React
   );
 }
 
-/** Thanh 3 bước của quên mật khẩu (nhập SĐT → mã xác minh → mật khẩu mới). */
-export const forgotSteps = (t: Dictionary["forgot"], current: number) => ({
-  labels: t.steps,
-  current,
-  caption: t.stepOf.replace("{n}", String(current)).replace("{total}", String(t.steps.length)),
-});
+type ForgotStep = keyof Dictionary["forgot"]["steps"];
+
+/** Thanh bước của quên mật khẩu: nhập SĐT → (chọn cách nhận mã, khi web có hai kênh) → mã xác minh → mật khẩu mới. */
+export function forgotSteps(t: Dictionary["forgot"], step: ForgotStep, hasChoice: boolean) {
+  const order: ForgotStep[] = hasChoice
+    ? ["phone", "channel", "code", "password"]
+    : ["phone", "code", "password"];
+  const current = order.indexOf(step) + 1;
+  return {
+    labels: order.map((s) => t.steps[s]),
+    current,
+    caption: t.stepOf.replace("{n}", String(current)).replace("{total}", String(order.length)),
+  };
+}

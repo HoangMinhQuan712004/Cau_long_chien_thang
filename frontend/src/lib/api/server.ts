@@ -202,6 +202,26 @@ export async function getInitialCalendar(date: string, member = false): Promise<
   }
 }
 
+// ---------- Quên mật khẩu ----------
+
+type ResetChannels = components["schemas"]["ResetChannelsOut"];
+
+/**
+ * Kênh web đang gửi được mã quên mật khẩu, theo thứ tự hiện (email trước). Không cache: bật / tắt kênh thì thấy ngay.
+ * Lỗi ⇒ rỗng: màn nhập SĐT vẫn gửi, backend tự chọn kênh hoặc báo tạm ngưng. Một lần mỗi request.
+ */
+export const getResetChannels = cache(async (): Promise<(keyof ResetChannels)[]> => {
+  const requestHeaders = await visitorHeaders();
+  try {
+    const res = await fetch(`${BACKEND_URL}/api/v1/auth/password-reset/channels`, { headers: requestHeaders, cache: "no-store" });
+    if (!res.ok) return [];
+    const ready = (await res.json()) as ResetChannels;
+    return (["email", "phone"] as const).filter((channel) => ready[channel]);
+  } catch {
+    return [];
+  }
+});
+
 // ---------- Khu hội viên (T-016) ----------
 
 /**

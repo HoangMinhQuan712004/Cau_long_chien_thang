@@ -153,31 +153,67 @@
     "devicesMenu": "Thiết bị ({n})"
   },
   "forgot": {
-    "steps": ["Số điện thoại", "Mã xác minh", "Mật khẩu mới"],
+    "steps": {
+      "phone": "Số điện thoại",
+      "channel": "Cách nhận mã",
+      "code": "Mã xác minh",
+      "password": "Mật khẩu mới"
+    },
     "stepOf": "Bước {n}/{total}",
     "request": {
       "metaTitle": "Quên mật khẩu",
       "title": "Quên mật khẩu",
-      "description": "Nhập số điện thoại đã đăng ký. Mã xác minh sẽ gửi tới email đã xác minh của tài khoản.",
+      "description": {
+        "any": "Nhập số điện thoại đã đăng ký.",
+        "email": "Nhập số điện thoại đã đăng ký. Mã xác minh sẽ gửi tới email đã xác minh của tài khoản.",
+        "phone": "Nhập số điện thoại đã đăng ký. Mã xác minh sẽ gửi qua Zalo tới số này."
+      },
+      "next": "Tiếp tục",
+      "enterPrevious": "Nhập mã đã xin trước đó",
       "contact": "Cần đặt lại mật khẩu ngay, vui lòng gọi sân {hotline}.",
       "phoneLabel": "Số điện thoại",
       "phonePlaceholder": "Nhập số điện thoại đã đăng ký",
       "submit": "Gửi mã",
       "submitting": "Đang gửi…"
     },
+    "channel": {
+      "metaTitle": "Chọn cách nhận mã",
+      "title": "Chọn cách nhận mã",
+      "legend": "Nhận mã qua",
+      "options": {
+        "email": { "label": "Email", "hint": "Gửi tới email đã xác minh của tài khoản" },
+        "phone": { "label": "Số điện thoại", "hint": "Gửi qua Zalo tới {phone}" }
+      },
+      "submit": "Gửi mã",
+      "submitIn": "Gửi mã sau {time}",
+      "submitting": "Đang gửi…",
+      "switchWait": "Bạn vừa xin mã qua {channel}. Muốn nhận mã theo cách khác, vui lòng chờ {time}.",
+      "enterPrevious": "Nhập mã đã xin qua {channel}",
+      "changePhone": "Đổi số điện thoại",
+      "contact": "Không dùng được cả hai cách? Gọi sân {hotline} để được đặt lại mật khẩu."
+    },
     "verify": {
       "metaTitle": "Nhập mã xác minh",
       "title": "Nhập mã xác minh",
-      "description": "Nếu số {phone} có email đã xác minh, mã đã được gửi tới email đó. Mã dùng được trong 10 phút.",
-      "spamHint": "Không thấy thư? Hãy xem cả mục Thư rác.",
-      "noEmail": "Chưa có email đã xác minh? Gọi sân {hotline} để được đặt lại mật khẩu.",
+      "email": {
+        "description": "Nếu số {phone} có email đã xác minh, mã đã được gửi tới email đó. Mã dùng được trong 10 phút.",
+        "hint": "Không thấy thư? Hãy xem cả mục Thư rác.",
+        "contact": "Chưa có email đã xác minh? Gọi sân {hotline} để được đặt lại mật khẩu.",
+        "resent": "Nếu số này có email đã xác minh, mã mới đã được gửi. Mã cũ không dùng được nữa."
+      },
+      "phone": {
+        "description": "Nếu số {phone} đã đăng ký, mã đã được gửi qua Zalo tới số này. Mã chỉ dùng được trong vài phút.",
+        "hint": "Không thấy tin nhắn? Hãy mở Zalo của số này để kiểm tra.",
+        "contact": "Không nhận được mã? Gọi sân {hotline} để được đặt lại mật khẩu.",
+        "resent": "Nếu số này đã đăng ký, mã mới đã được gửi. Mã cũ không dùng được nữa."
+      },
       "otpLabel": "Mã xác minh",
       "digitLabel": "Số thứ {n} của mã",
       "submit": "Xác nhận",
       "submitting": "Đang xác nhận…",
       "resend": "Gửi lại mã",
       "resendIn": "Gửi lại mã sau {time}",
-      "resent": "Nếu số này có email đã xác minh, mã mới đã được gửi. Mã cũ không dùng được nữa.",
+      "otherChannel": "Chọn cách khác",
       "changePhone": "Đổi số"
     },
     "reset": {

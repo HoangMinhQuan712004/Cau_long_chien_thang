@@ -8,7 +8,8 @@ export function HotlineText({ text, hotline }: { text: string; hotline: string }
       {before}
       <a
         href={phoneHref(hotline)}
-        className="rounded-sm font-semibold whitespace-nowrap text-primary underline focus-ring"
+        // Chữ nằm trong câu chỉ cao ~15px: nới vùng chạm vô hình lên ~44px, không đẩy các dòng khác
+        className="relative rounded-sm font-semibold whitespace-nowrap text-primary underline focus-ring before:absolute before:-inset-x-2 before:-inset-y-3.5"
       >
         {hotline}
       </a>

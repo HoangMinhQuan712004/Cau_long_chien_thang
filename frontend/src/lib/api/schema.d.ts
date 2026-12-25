@@ -170,6 +170,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/password-reset/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Password Reset Channels
+         * @description Web đang gửi được mã quên mật khẩu qua đâu (màn chọn cách nhận mã). Công khai, không nhận
+         *     SĐT nên không cho biết gì về tài khoản nào.
+         */
+        get: operations["password_reset_channels_api_v1_auth_password_reset_channels_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/password-reset/request": {
         parameters: {
             query?: never;
@@ -181,8 +202,10 @@ export interface paths {
         put?: never;
         /**
          * Password Reset Request
-         * @description Gửi mã tới email đã xác minh của tài khoản, không có thì tới SĐT nếu có kênh. SĐT không có
-         *     tài khoản / tài khoản không nhận được mã cũng trả y hệt. 429 E-AUTH-13 · 503 E-AUTH-23.
+         * @description Gửi mã qua ``channel`` khách chọn: ``email`` (email đã xác minh của tài khoản) hoặc
+         *     ``phone``; không gửi ``channel`` thì email trước, không có thì SĐT. SĐT không có tài khoản /
+         *     không nhận được mã qua đường đó cũng trả y hệt. 429 E-AUTH-13 (chung hai đường) · 503 E-AUTH-23
+         *     (đường đó đang không gửi được).
          */
         post: operations["password_reset_request_api_v1_auth_password_reset_request_post"];
         delete?: never;
@@ -7806,6 +7829,16 @@ export interface components {
             courts: components["schemas"]["CourtOut"][];
             heatmap: components["schemas"]["HeatmapOut"];
         };
+        /**
+         * ResetChannelsOut
+         * @description Đường web đang gửi được mã quên mật khẩu – chung cho cả web, không theo SĐT.
+         */
+        ResetChannelsOut: {
+            /** Email */
+            email: boolean;
+            /** Phone */
+            phone: boolean;
+        };
         /** ResetConfirmIn */
         ResetConfirmIn: {
             /** Reset Token */
@@ -7815,6 +7848,16 @@ export interface components {
              * @description ≥ 8 ký tự, có ít nhất 1 chữ in hoa và 1 chữ số hoặc ký tự đặc biệt
              */
             password: string;
+        };
+        /** ResetRequestIn */
+        ResetRequestIn: {
+            /** Phone */
+            phone: string;
+            /**
+             * Channel
+             * @description Khách chọn nhận mã qua đâu; chỉ gửi đúng đường đó. Không gửi = tự chọn
+             */
+            channel?: ("email" | "phone") | null;
         };
         /** ResetTokenOut */
         ResetTokenOut: {
@@ -9808,6 +9851,26 @@ export interface operations {
             };
         };
     };
+    password_reset_channels_api_v1_auth_password_reset_channels_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResetChannelsOut"];
+                };
+            };
+        };
+    };
     password_reset_request_api_v1_auth_password_reset_request_post: {
         parameters: {
             query?: never;
@@ -9817,7 +9880,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PhoneIn"];
+                "application/json": components["schemas"]["ResetRequestIn"];
             };
         };
         responses: {
