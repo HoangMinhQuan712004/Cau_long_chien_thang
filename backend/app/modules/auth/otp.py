@@ -197,6 +197,15 @@ async def issue(
     return IssuedCode(row.id, otp, settings.OTP_RESEND_SECONDS, email)
 
 
+def code_on_screen(issued: IssuedCode) -> str | None:
+    """Mã trả về màn hình, chỉ ở chế độ thử (link dev). Mã đi email mà đã gửi được thư thật thì
+    không: người thử đọc trong hộp thư, và mọi SĐT nhận cùng một trả lời."""
+    if not settings.OTP_TEST_MODE:
+        return None
+    mailed = issued.email is not None and settings.email_configured
+    return None if mailed else issued.otp
+
+
 async def deliver(issued: IssuedCode, phone: str, *, show_in_log: bool = False) -> None:
     """Sau commit: đẩy job gửi email (mã có địa chỉ) hoặc Zalo; tham số OTP được che. Chế độ thử +
     tài khoản quản trị: ghi mã ra log server (không trả về response – T-013 AC29)."""

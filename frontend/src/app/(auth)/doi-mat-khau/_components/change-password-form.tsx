@@ -54,7 +54,9 @@ export function ChangePasswordForm({
     setIsPending(false);
     if (result.status === 401) return window.location.replace("/dang-nhap?next=/doi-mat-khau");
     if (result.code === INITIAL_PASSWORD_EXPIRED) {
-      return window.location.replace(phone ? `/quen-mat-khau?sdt=${encodeURIComponent(phone)}` : "/quen-mat-khau");
+      // Nhóm này thường chưa có email nhận mã ⇒ chọn sẵn Số điện thoại
+      const sdt = phone ? `sdt=${encodeURIComponent(phone)}&` : "";
+      return window.location.replace(`/quen-mat-khau?${sdt}kenh=phone`);
     }
     if (result.status === 422 && result.message) return setPasswordError(result.message);
     setError(result.status ? (result.message ?? t.errors.unavailable) : t.errors.network);
