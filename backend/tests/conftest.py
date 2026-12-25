@@ -96,6 +96,8 @@ ratelimit.set_clock(lambda: _RATE_LIMIT_NOW)
 settings.OTP_TEST_MODE = True
 # Mọi test gọi từ cùng IP 127.0.0.1 -> nới giới hạn OTP theo IP; test giới hạn IP tự hạ + IP riêng
 settings.OTP_IP_MAX_PER_HOUR = 1_000_000
+# Email (quên mật khẩu): mặc định tắt dù .env máy dev đã có; test nào cần thì tự bật
+settings.SMTP_USER = settings.SMTP_PASSWORD = ""
 ENQUEUED_JOBS: list[tuple[str, tuple]] = []
 
 

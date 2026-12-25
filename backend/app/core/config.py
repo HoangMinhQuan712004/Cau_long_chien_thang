@@ -4,7 +4,7 @@ from functools import lru_cache
 from typing import Literal
 from zoneinfo import ZoneInfo
 
-from pydantic import model_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -120,11 +120,21 @@ class Settings(BaseSettings):
     MEMBER_INITIAL_PASSWORD_DAYS: int = 3
     # Chỉ link dev / máy dev: mã OTP của khách trả trong response; production + bật -> dừng
     OTP_TEST_MODE: bool = False
-    # Zalo ZNS (gửi OTP) – làm sau; thiếu -> production tạm ngưng đặt online + quên mật khẩu
+    # Zalo ZNS (gửi OTP tới SĐT) – làm sau; thiếu -> production tạm ngưng đăng ký + đặt online
     ZALO_APP_ID: str = ""
     ZALO_SECRET_KEY: str = ""
     ZALO_REFRESH_TOKEN: str = ""
     ZALO_TEMPLATE_OTP: str = ""
+    # Gửi mã quên mật khẩu / xác minh email từ Gmail của sân. Thiếu user hoặc mật khẩu -> coi như
+    # chưa có kênh email. ``SMTP_PASSWORD``: **mật khẩu ứng dụng** Google, không phải mật khẩu Gmail
+    SMTP_HOST: str = "smtp.gmail.com"
+    SMTP_PORT: int = 587  # STARTTLS bắt buộc; 465 = TLS ngay từ đầu
+    SMTP_USER: str = ""  # cũng là địa chỉ gửi
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM_NAME: str = ""  # tên người gửi; trống -> tên sân trong Cài đặt
+    EMAIL_OTP_TTL_MINUTES: int = 10  # thư có thể đến chậm
+    # Gmail thường giới hạn khoảng 500 thư / ngày; vượt thì Google khóa gửi
+    EMAIL_MAX_PER_DAY: int = 400
     # Client ID Google (công khai); trống -> tắt đăng nhập Google
     GOOGLE_CLIENT_ID: str = ""
     # Thông báo đẩy Web Push (T-076, ADR-015). Thiếu khóa -> /push/config enabled=false.
@@ -162,6 +172,12 @@ class Settings(BaseSettings):
     # Production phải đặt rõ SĐT thật (mặc định / SĐT mẫu -> migration + seed dừng)
     FIRST_ADMIN_PHONE: str = SAMPLE_ADMIN_PHONE
     FIRST_ADMIN_PASSWORD: str = "Admin@12345"
+
+    @field_validator("SMTP_USER", "SMTP_PASSWORD")
+    @classmethod
+    def _no_spaces(cls, value: str) -> str:
+        """Google hiện mật khẩu ứng dụng thành 4 nhóm cách nhau – dán nguyên vẫn dùng được."""
+        return "".join(value.split())
 
     @model_validator(mode="after")
     def _check_deployed(self):
@@ -210,8 +226,18 @@ class Settings(BaseSettings):
 
     @property
     def otp_channel_ready(self) -> bool:
-        """Có đường gửi OTP: Zalo đủ cấu hình hoặc chế độ thử (dev)."""
+        """Có đường gửi OTP tới **SĐT**: Zalo đủ cấu hình hoặc chế độ thử (dev). Email không tính:
+        mã qua email không chứng minh giữ SĐT nên không mở đăng ký, gắn SĐT, đặt online."""
         return self.zalo_configured or self.OTP_TEST_MODE
+
+    @property
+    def email_configured(self) -> bool:
+        return bool(self.SMTP_USER and self.SMTP_PASSWORD)
+
+    @property
+    def reset_channel_ready(self) -> bool:
+        """Có đường gửi mã **quên mật khẩu**: email hoặc kênh SĐT. Chỉ dùng cho quên mật khẩu."""
+        return self.email_configured or self.otp_channel_ready
 
     @property
     def device_link_enabled(self) -> bool:

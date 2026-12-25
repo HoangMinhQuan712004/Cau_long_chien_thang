@@ -87,6 +87,11 @@ def _info_of(saved: Any) -> dict[str, Any]:
     return {**fields, **map_fields, "version": stored.get("version", 0)}
 
 
+async def site_name(session: AsyncSession) -> str:
+    """Tên sân đang dùng (thư gửi khách)."""
+    return _info_of(await get_value(session, INFO_KEY))["name"]
+
+
 def _format_hotline(raw: str) -> str:
     """Bỏ khoảng trắng rồi tách 4-3-3: cùng số viết khác -> cùng một chuỗi."""
     digits = "".join(raw.split())
