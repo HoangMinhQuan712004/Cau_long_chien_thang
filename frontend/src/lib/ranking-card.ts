@@ -7,8 +7,15 @@ type Me = components["schemas"]["SpeedMe"];
 type Break = components["schemas"]["RecordBreakItem"];
 
 /** Phần của một cú đập mà thẻ / cột thông tin hiện ra – dòng phá kỷ lục hay dòng Bảng xếp hạng đều đủ.
- *  `is_current`: đội vương miện. */
-export type CardItem = Pick<Break, "speed_kmh" | "measured_at" | "display_name" | "nickname" | "tier" | "avatar_url" | "racket" | "resource_name" | "is_me" | "is_current" | "play_stats">;
+ *  `is_current`: đội vương miện trên ảnh. `rank`: chỉ cú mở từ Bảng xếp hạng có (đổi chữ, xem dưới). */
+export type CardItem = Pick<Break, "speed_kmh" | "measured_at" | "display_name" | "nickname" | "tier" | "avatar_url" | "racket" | "resource_name" | "is_me" | "is_current" | "play_stats"> & { rank?: number };
+
+// XH-5: cú mở từ Bảng xếp hạng phần lớn không phải lần phá kỷ lục ⇒ không nói "kỷ lục"; `rank` không có = thẻ kỷ lục.
+export const racketLabel = (rank?: number) => (rank === undefined ? "Vợt phá kỷ lục" : "Vợt");
+/** Chữ đứng trước "· n km/h" trên khung video và nhãn góc trái. */
+export const clipTag = (rank?: number) => (rank === undefined ? "Kỷ lục" : `Hạng ${rank}`);
+/** Vương miện trong nhãn vàng. */
+export const badgeCrown = (rank?: number) => rank === undefined || rank === 1;
 
 /** Cú đập bấm trên bảng. */
 export type RowClip = { name: string; speed: number; measuredAt: string; video: RecordVideo; rank: number; item: CardItem };
@@ -28,6 +35,7 @@ export function cardOf(row: Row | Me): CardItem {
     is_me: "is_me" in row ? row.is_me : true, // khối "Hạng của tôi" không có cờ này
     is_current: row.rank === 1,
     play_stats: row.play_stats,
+    rank: row.rank,
   };
 }
 

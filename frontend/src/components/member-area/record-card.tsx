@@ -6,7 +6,7 @@ import type { RecordBreakItem } from "@/components/records/requests";
 import { RacketIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 import { formatDayMonth, formatTime, vnDate, weekdayIndex } from "@/lib/format";
-import type { CardItem } from "@/lib/ranking-card";
+import { badgeCrown, type CardItem, racketLabel } from "@/lib/ranking-card";
 import { labelParts } from "@/lib/tv";
 
 // Thẻ kỷ lục bên cạnh trình phát (T-048 AC2, AC4): phần đầu vàng (số km/h có vệt sáng lướt + sao nháy), người phá kỷ lục
@@ -124,7 +124,7 @@ export function RecordCard({ item, label, delta }: { item: CardItem; label: stri
         {/* Một vạch sáng chéo hai mép song song bên phải (như ảnh mẫu); tràn qua mép trên / dưới để hai đầu không bị cắt lệch */}
         <span aria-hidden className="pointer-events-none absolute -inset-y-4 right-14 w-14 skew-x-[-20deg] bg-linear-to-b from-surface/60 via-surface/35 to-surface/15" />
         <p className="relative inline-flex items-center gap-1.5 rounded-full bg-cta px-4 py-0.5 text-sm font-bold tracking-wide text-cta-fg uppercase shadow-sm">
-          <CrownIcon className="size-4.5" />
+          {badgeCrown(item.rank) ? <CrownIcon className="size-4.5" /> : null}
           {label}
         </p>
         <p className="relative mt-3 flex items-baseline justify-center gap-2.5">
@@ -196,7 +196,7 @@ export function RecordCard({ item, label, delta }: { item: CardItem; label: stri
         <div className="grid grid-cols-2 gap-2 text-sm">
           {item.racket ? (
             <div className="col-span-2">
-              <InfoTile icon={<RacketIcon size={16} />} label="Vợt phá kỷ lục" gold>
+              <InfoTile icon={<RacketIcon size={16} />} label={racketLabel(item.rank)} gold>
                 <span className="line-clamp-2" title={item.racket}>
                   {item.racket}
                 </span>
@@ -245,7 +245,7 @@ export function RecordPanel({
       <div className="relative flex shrink-0 flex-col items-center overflow-hidden bg-linear-to-br from-accent-soft to-[color-mix(in_srgb,var(--accent)_40%,white)] px-6 pt-[max(4.5rem,7vh)] pb-[4vh] text-center max-sm:portrait:px-4 max-sm:portrait:pt-3 max-sm:portrait:pb-3 [@media(max-height:31.25rem)_and_(orientation:landscape)]:px-3 [@media(max-height:31.25rem)_and_(orientation:landscape)]:pt-10 [@media(max-height:31.25rem)_and_(orientation:landscape)]:pb-2">
         <span aria-hidden className="pointer-events-none absolute -inset-y-10 right-20 w-20 skew-x-[-20deg] bg-linear-to-b from-surface/60 via-surface/30 to-surface/10" />
         <p className="relative inline-flex items-center gap-2 rounded-full bg-cta px-5 py-1.5 text-[clamp(0.875rem,1.9vh,1.3rem)] font-extrabold tracking-wide text-cta-fg uppercase shadow-sm max-sm:portrait:gap-1.5 max-sm:portrait:px-3.5 max-sm:portrait:py-0.5 max-sm:portrait:text-xs [@media(max-width:378px)_and_(orientation:portrait)]:mt-9 [@media(max-height:31.25rem)_and_(orientation:landscape)]:gap-1.5 [@media(max-height:31.25rem)_and_(orientation:landscape)]:px-3 [@media(max-height:31.25rem)_and_(orientation:landscape)]:py-0.5 [@media(max-height:31.25rem)_and_(orientation:landscape)]:text-xs">
-          <CrownIcon className="size-[1.2em]" />
+          {badgeCrown(item.rank) ? <CrownIcon className="size-[1.2em]" /> : null}
           {label}
         </p>
         <p className="relative mt-[2vh] flex items-baseline justify-center gap-3 max-sm:portrait:mt-1.5 max-sm:portrait:gap-1.5 [@media(max-height:31.25rem)_and_(orientation:landscape)]:mt-1 [@media(max-height:31.25rem)_and_(orientation:landscape)]:gap-1.5">
@@ -311,7 +311,7 @@ export function RecordPanel({
           <div className="grid grid-cols-2 gap-3 max-sm:portrait:gap-2 [@media(max-height:31.25rem)_and_(orientation:landscape)]:gap-1.5">
             {item.racket ? (
               <div className="col-span-2">
-                <PanelTile icon={<RacketIcon size={18} />} label="Vợt phá kỷ lục" gold>
+                <PanelTile icon={<RacketIcon size={18} />} label={racketLabel(item.rank)} gold>
                   <span className="line-clamp-2" title={item.racket}>
                     {item.racket}
                   </span>
@@ -353,7 +353,7 @@ export function TvRecordPanel({ item, label, delta }: { item: CardItem; label: s
             <span className="inline-block rounded-[1.6em] bg-cta px-[1.1em] py-[0.33em] text-cta-fg shadow-sm">
               {/* Vương miện đi liền chữ đầu; phải xuống hàng thì chỉ ngắt trước "tháng" / "năm" */}
               <span className="whitespace-nowrap">
-                <CrownIcon className="mr-[0.45em] inline size-[1.2em] align-[-0.2em]" />
+                {badgeCrown(item.rank) ? <CrownIcon className="mr-[0.45em] inline size-[1.2em] align-[-0.2em]" /> : null}
                 {head}
               </span>
               {tail ? <> <span className="whitespace-nowrap">{tail}</span></> : null}
@@ -421,7 +421,7 @@ export function TvRecordPanel({ item, label, delta }: { item: CardItem; label: s
           <div className="grid grid-cols-2 gap-[0.75em]">
             {item.racket ? (
               <div className="col-span-2">
-                <TvTile icon={<RacketIcon />} label="Vợt phá kỷ lục" gold>
+                <TvTile icon={<RacketIcon />} label={racketLabel(item.rank)} gold>
                   {item.racket}
                 </TvTile>
               </div>

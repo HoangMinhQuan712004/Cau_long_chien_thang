@@ -47,7 +47,7 @@ export function RankClip({ clip, onClose }: { clip: Clip; onClose: () => void })
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5 [@media(max-height:31.25rem)_and_(orientation:landscape)]:flex [@media(max-height:31.25rem)_and_(orientation:landscape)]:overflow-hidden [@media(max-height:31.25rem)_and_(orientation:landscape)]:p-0">
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] [@media(max-height:31.25rem)_and_(orientation:landscape)]:w-full [@media(max-height:31.25rem)_and_(orientation:landscape)]:grid-cols-[minmax(0,1fr)_clamp(18rem,34vw,22rem)] [@media(max-height:31.25rem)_and_(orientation:landscape)]:grid-rows-[minmax(0,1fr)] [@media(max-height:31.25rem)_and_(orientation:landscape)]:gap-0">
           <div className="min-w-0 self-center [@media(max-height:31.25rem)_and_(orientation:landscape)]:flex [@media(max-height:31.25rem)_and_(orientation:landscape)]:items-center [@media(max-height:31.25rem)_and_(orientation:landscape)]:self-stretch [@media(max-height:31.25rem)_and_(orientation:landscape)]:bg-black">
-            <RecordPlayer video={clip.video} speed={clip.speed} name={clip.name} panel={<RecordPanel item={clip.item} label={clip.label} delta={null} />} />
+            <RecordPlayer video={clip.video} speed={clip.speed} name={clip.name} rank={clip.rank} panel={<RecordPanel item={clip.item} label={clip.label} delta={null} />} />
           </div>
           <div className="min-w-0 [@media(max-height:31.25rem)_and_(orientation:landscape)]:hidden">
             <RecordCard item={clip.item} label={clip.label} delta={null} />

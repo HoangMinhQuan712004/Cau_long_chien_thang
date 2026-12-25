@@ -3,6 +3,7 @@
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/cn";
+import { clipTag } from "@/lib/ranking-card";
 import { type RecordVideo, videoYoutubeId, youtubeEmbed, youtubeThumb } from "@/lib/video";
 
 // Trình phát của màn Video & kỷ lục (T-048 AC3). Khung viền vàng, nhãn "Kỷ lục · n km/h", tên + km/h.
@@ -35,7 +36,7 @@ const clock = (sec: number) => {
 
 const ctrl = "grid size-11 shrink-0 place-items-center rounded-full text-surface hover:bg-surface/15 focus-ring-inverse sm:size-9";
 
-export function RecordPlayer({ video, speed, name, panel, className, kiosk = false }: { video: RecordVideo | null; speed: number; name: string; panel?: ReactNode; className?: string; /** Popup trên TV: phát ngay, tắt tiếng; cột thông tin khi toàn màn hình không ẩn được */ kiosk?: boolean }) {
+export function RecordPlayer({ video, speed, name, rank, panel, className, kiosk = false }: { video: RecordVideo | null; speed: number; name: string; /** Cú mở từ Bảng xếp hạng: nhãn ghi "Hạng n" thay "Kỷ lục" */ rank?: number; panel?: ReactNode; className?: string; /** Popup trên TV: phát ngay, tắt tiếng; cột thông tin khi toàn màn hình không ẩn được */ kiosk?: boolean }) {
   const title = `${speed} km/h · ${name}`;
   const ytId = video && video.kind === "youtube" ? videoYoutubeId(video) : null;
   const [ytPlaying, setYtPlaying] = useState(kiosk);
@@ -60,7 +61,7 @@ export function RecordPlayer({ video, speed, name, panel, className, kiosk = fal
           </p>
         </div>
       ) : video.kind === "file" ? (
-        <FilePlayer url={video.url} title={title} panel={panel} badge={<SpeedBadge speed={speed} name={name} />} kiosk={kiosk} />
+        <FilePlayer url={video.url} title={title} panel={panel} badge={<SpeedBadge speed={speed} name={name} rank={rank} />} ranked={rank !== undefined} kiosk={kiosk} />
       ) : ytId ? (
         ytPlaying ? (
           <iframe
@@ -95,7 +96,7 @@ export function RecordPlayer({ video, speed, name, panel, className, kiosk = fal
             <svg viewBox="0 0 24 24" className="size-3.5" fill="currentColor" aria-hidden>
               <path d="M7 4h10v3a5 5 0 0 1-4 4.9V15h3v2H8v-2h3v-3.1A5 5 0 0 1 7 7zM4 5h2v3a3 3 0 0 1-2-2zm16 0v1a3 3 0 0 1-2 2V5zM8 19h8v2H8z" />
             </svg>
-            Kỷ lục · {speed} km/h
+            {clipTag(rank)} · {speed} km/h
           </span>
           <p className={cn("pointer-events-none absolute left-3 max-w-[calc(100%-1.5rem)] truncate text-sm font-semibold text-surface drop-shadow", video?.kind === "file" ? "bottom-14" : "bottom-3")}>
             {name} · <span className="text-cta tabular-nums">{speed} km/h</span>
@@ -111,10 +112,10 @@ export function RecordPlayer({ video, speed, name, panel, className, kiosk = fal
 }
 
 /** Nhãn mặc định ở góc khi toàn màn hình (nơi gọi không có thẻ kỷ lục). */
-function SpeedBadge({ speed, name }: { speed: number; name: string }) {
+function SpeedBadge({ speed, name, rank }: { speed: number; name: string; rank?: number }) {
   return (
     <div className="rounded-2xl bg-black/60 px-4 py-2 text-surface backdrop-blur">
-      <p className="text-xs font-bold tracking-widest text-cta uppercase">Kỷ lục</p>
+      <p className="text-xs font-bold tracking-widest text-cta uppercase">{clipTag(rank)}</p>
       <p className="text-3xl font-extrabold tabular-nums">
         {speed}
         <span className="ml-1 text-base font-bold">km/h</span>
@@ -126,7 +127,7 @@ function SpeedBadge({ speed, name }: { speed: number; name: string }) {
 
 type Overlay = "" | "popover" | "fixed";
 
-function FilePlayer({ url, title, panel, badge, kiosk }: { url: string; title: string; panel?: ReactNode; badge: ReactNode; kiosk: boolean }) {
+function FilePlayer({ url, title, panel, badge, ranked, kiosk }: { url: string; title: string; panel?: ReactNode; badge: ReactNode; ranked: boolean; kiosk: boolean }) {
   const wrap = useRef<HTMLDivElement>(null);
   const vid = useRef<HTMLVideoElement>(null);
   const fullBtn = useRef<HTMLButtonElement>(null);
@@ -400,6 +401,8 @@ function FilePlayer({ url, title, panel, badge, kiosk }: { url: string; title: s
                 </button>
               </div>
             ) : null}
+            {/* Cú trên bảng: ẩn cột rồi vẫn còn nhãn hạng · km/h ở góc trái */}
+            {full && panel != null && !showInfo && ranked ? <div className="pointer-events-none absolute top-4 left-4 sm:top-6 sm:left-6">{badge}</div> : null}
             {full && panel != null && !showInfo ? (
               <button
                 type="button"

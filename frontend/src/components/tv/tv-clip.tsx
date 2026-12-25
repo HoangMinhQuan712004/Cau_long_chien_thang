@@ -44,7 +44,7 @@ export function TvClip({ clip, onClose }: { clip: Clip; onClose: () => void }) {
       </button>
       {/* Khung video 16:9 to nhất còn vừa cả bề ngang lẫn bề cao của phần dành cho nó */}
       <div className="grid min-h-0 min-w-0 flex-1 place-items-center p-3 [container-type:size] portrait:aspect-video portrait:w-full portrait:flex-none">
-        <RecordPlayer video={clip.video} speed={clip.speed} name={clip.name} kiosk panel={panel} className="w-[min(100cqw,177.77cqh)]!" />
+        <RecordPlayer video={clip.video} speed={clip.speed} name={clip.name} rank={clip.rank} kiosk panel={panel} className="w-[min(100cqw,177.77cqh)]!" />
       </div>
       <div className="relative min-h-0 overflow-hidden border-cta portrait:flex-1 portrait:border-t-4 landscape:w-[clamp(20rem,28vw,34rem)] landscape:shrink-0 landscape:border-l-4">{panel}</div>
     </dialog>
