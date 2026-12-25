@@ -197,8 +197,9 @@ export function LiveRecordTakeover({
               />
             )}
           </div>
-          {/* Điện thoại dựng dọc hẹp: khung thông tin gọn theo nội dung dưới video (video chiếm phần lớn màn hình) */}
-          <aside aria-label="Thông tin cú đập" className="relative min-h-0 overflow-hidden border-cta h-auto portrait:border-t-4 sm:portrait:h-1/2 landscape:shrink-0 landscape:w-(--panel-w) landscape:border-l-4" style={{ "--panel-w": PANEL_W } as CSSProperties}>
+          {/* Điện thoại dựng dọc hẹp: khung thông tin gọn theo nội dung dưới video (video chiếm phần lớn màn hình).
+              TV dọc hẹp (phóng to 200%) vẫn cao nửa màn: cột TV co theo khung, khung không cao thì cột mất */}
+          <aside aria-label="Thông tin cú đập" className={cn("relative min-h-0 overflow-hidden border-cta h-auto portrait:border-t-4 sm:portrait:h-1/2 landscape:shrink-0 landscape:w-(--panel-w) landscape:border-l-4", unattended && "portrait:h-1/2")} style={{ "--panel-w": PANEL_W } as CSSProperties}>
             {unattended ? (
               <TvRecordPanel item={panelItem} label={panelLabel} showDelta={found !== null} />
             ) : (
