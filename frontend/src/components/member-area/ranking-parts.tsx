@@ -146,7 +146,8 @@ function PodiumPlace({ row, place, onPlay }: { row: Row; place: 1 | 2 | 3; onPla
         </span>
         {/* Tên dài: xuống tối đa 2 dòng (căn giữa) thay vì cắt cụt; quá 2 dòng thì chạm để mở hết (dòng không có video) */}
         <span className="mt-1.5 max-w-full px-0.5 text-center text-xs leading-tight font-bold sm:mt-2 sm:px-1 sm:text-base">
-          <NameText name={row.display_name} tappable={Boolean(onPlay) && !video} />
+          {/* TV (không `onPlay`): chữ to, dấu "…" lòi khỏi ô vài px thì bị cắt mất chấm ⇒ nới ô ra hai bên mà chữ vẫn xuống dòng như cũ */}
+          <NameText name={row.display_name} tappable={Boolean(onPlay) && !video} className={onPlay ? undefined : "-mx-[0.5em] px-[0.5em]"} />
           {/* Điện thoại ẩn "(Bạn)" cho tên khỏi bị cắt */}
           {row.is_me ? <span className="ml-1 hidden text-xs font-normal text-surface/80 sm:inline">(Bạn)</span> : null}
         </span>

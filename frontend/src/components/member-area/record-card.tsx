@@ -235,8 +235,7 @@ export function RecordPanel({
   label?: string;
   /** false: ẩn dòng "+n km/h · phá kỷ lục …" (cú đập không phải lần phá kỷ lục chung) */
   showDelta?: boolean;
-  /** null (màn hình TV): không có dòng nhắc phím, cũng không hiện thanh cuộn khi nội dung dài hơn cột vài px */
-  hint?: string | null;
+  hint?: string;
 }) {
   const label = labelText ?? labelOf(item);
   const stats = item.play_stats;
@@ -275,7 +274,7 @@ export function RecordPanel({
         ) : null}
       </div>
 
-      <div className={cn("flex min-h-0 flex-1 flex-col gap-[2vh] overflow-y-auto px-[clamp(1.25rem,1.7vw,2rem)] pt-[2.5vh] pb-[2vh] max-sm:portrait:gap-2 max-sm:portrait:px-4 max-sm:portrait:pt-2.5 max-sm:portrait:pb-3 [@media(max-height:31.25rem)_and_(orientation:landscape)]:gap-1.5 [@media(max-height:31.25rem)_and_(orientation:landscape)]:px-3 [@media(max-height:31.25rem)_and_(orientation:landscape)]:pt-2 [@media(max-height:31.25rem)_and_(orientation:landscape)]:pb-2", hint === null && "scrollbar-none")}>
+      <div className="flex min-h-0 flex-1 flex-col gap-[2vh] overflow-y-auto px-[clamp(1.25rem,1.7vw,2rem)] pt-[2.5vh] pb-[2vh] max-sm:portrait:gap-2 max-sm:portrait:px-4 max-sm:portrait:pt-2.5 max-sm:portrait:pb-3 [@media(max-height:31.25rem)_and_(orientation:landscape)]:gap-1.5 [@media(max-height:31.25rem)_and_(orientation:landscape)]:px-3 [@media(max-height:31.25rem)_and_(orientation:landscape)]:pt-2 [@media(max-height:31.25rem)_and_(orientation:landscape)]:pb-2">
         {/* Ba khối chia đều khoảng trống còn lại (không dồn hết xuống đáy), dòng nhắc Esc nằm cuối */}
         <div className="flex flex-1 flex-col justify-evenly gap-[2.5vh] max-sm:portrait:flex-none max-sm:portrait:justify-start max-sm:portrait:gap-2 [@media(max-height:31.25rem)_and_(orientation:landscape)]:flex-none [@media(max-height:31.25rem)_and_(orientation:landscape)]:justify-start [@media(max-height:31.25rem)_and_(orientation:landscape)]:gap-1.5">
           <div className="flex items-center gap-5 max-sm:portrait:gap-3 [@media(max-height:31.25rem)_and_(orientation:landscape)]:gap-2.5">
@@ -334,6 +333,122 @@ export function RecordPanel({
         {hint ? <p className="text-center text-sm text-muted max-sm:portrait:hidden [@media(max-height:31.25rem)_and_(orientation:landscape)]:hidden">{hint}</p> : null}
       </div>
     </section>
+  );
+}
+
+/** Cột thông tin ở màn chúc mừng trên TV: cùng nội dung và quy tắc ẩn như RecordPanel, nhưng TV không ai cuộn được nên mọi
+ * ô phải nằm trọn trong cột. Mọi cỡ viết bằng em trên cỡ chữ gốc tính theo chính cột (cqh / cqw, không theo cả màn): cột
+ * đứng (TV ngang) ở 1920x1080 ra đúng 18px như trước; cột nằm ngang (TV dọc, cột chỉ cao nửa màn) chia hai: số bên trái,
+ * người bên phải. Tên dài: chữ nhỏ lại, tối đa 2 hàng. */
+export function TvRecordPanel({ item, label, showDelta }: { item: RecordBreakItem; label: string; showDelta: boolean }) {
+  const stats = item.play_stats;
+  const speed = useCountUp(item.speed_kmh);
+  return (
+    <section aria-label={label} className="absolute inset-0 bg-surface text-foreground [container-type:size]">
+      <div className="flex h-full flex-col overflow-hidden text-[min(1.667cqh,3.35cqw)] [@container(orientation:landscape)]:flex-row [@container(orientation:landscape)]:text-[min(2.2cqh,1.95cqw)]">
+        <div className="relative flex shrink-0 flex-col items-center overflow-hidden bg-linear-to-br from-accent-soft to-[color-mix(in_srgb,var(--accent)_40%,white)] px-[1.5em] pt-[4.5em] pb-[2.4em] text-center [@container(orientation:landscape)]:w-[48%] [@container(orientation:landscape)]:justify-center [@container(orientation:landscape)]:pt-[1.5em] [@container(orientation:landscape)]:pb-[1.5em]">
+          <span aria-hidden className="pointer-events-none absolute -inset-y-[2em] right-[5em] w-[5em] skew-x-[-20deg] bg-linear-to-b from-surface/60 via-surface/30 to-surface/10" />
+          <p className="relative text-[1.14em] font-extrabold tracking-wide uppercase">
+            <span className="inline-flex items-center gap-[0.45em] rounded-full bg-cta px-[1.1em] py-[0.33em] text-balance text-cta-fg shadow-sm">
+              <CrownIcon className="size-[1.2em] shrink-0" />
+              {/* Nhãn phải xuống hàng thì ngắt trước "tháng" / "năm", không bỏ riêng "12/2026" xuống dưới */}
+              {label.replace(/ (?=(\d{2}\/)?\d{4}$)/, "\u00a0")}
+            </span>
+          </p>
+          <p className="relative mt-[1.2em] flex items-baseline justify-center gap-[0.75em]">
+            <span className="relative">
+              <GlintStar tone="gold" className="bottom-[0.15em] -left-[2em] size-[1.75em]" delay={0} />
+              <GlintStar tone="dark" className="-top-[0.75em] left-1/3 size-[0.75em]" delay={0.6} />
+              <GlintStar tone="gold" className="-top-[0.5em] -right-[3.5em] size-[2.25em]" delay={0.9} />
+              <span aria-hidden className="bg-linear-to-b from-cta to-[color-mix(in_srgb,var(--accent)_55%,black)] bg-clip-text pb-1 font-serif text-[9.6em] leading-none font-black text-transparent tabular-nums drop-shadow-sm [@container(orientation:landscape)]:text-[7em]">
+                {speed}
+              </span>
+              <span
+                aria-hidden
+                className="absolute inset-0 animate-shine-text bg-[linear-gradient(110deg,transparent_36%,var(--surface)_50%,transparent_64%)] bg-size-[250%_100%] bg-clip-text pb-1 font-serif text-[9.6em] leading-none font-black text-transparent tabular-nums motion-reduce:hidden [@container(orientation:landscape)]:text-[7em]"
+              >
+                {speed}
+              </span>
+              <span className="sr-only">{item.speed_kmh}</span>
+            </span>
+            <span className="text-[2.2em] font-semibold text-muted [@container(orientation:landscape)]:text-[2em]">km/h</span>
+          </p>
+          {showDelta ? (
+            <p className="relative mt-[1.08em] inline-flex max-w-full items-center gap-[0.45em] rounded-full border-[1.5px] border-cta bg-surface px-[1.1em] py-[0.45em] text-[1.11em] font-semibold text-accent-fg [&_svg]:size-[0.9em] [&_svg]:shrink-0">
+              <TrendIcon />
+              <span className="text-balance">{deltaOf(item)}</span>
+            </p>
+          ) : null}
+        </div>
+
+        {/* Ba khối chia đều khoảng trống còn lại */}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col justify-evenly gap-[0.75em] overflow-hidden px-[1.8em] py-[1.2em]">
+          <div className="flex items-center gap-[1.25em]">
+            <div className="relative shrink-0 pt-[0.75em]">
+              {item.is_current ? <CrownIcon className="absolute top-0 left-[1.5em] z-10 size-[2.25em] -rotate-12 fill-cta text-cta-fg/60" /> : null}
+              <div className="rounded-full bg-cta p-[0.375em] shadow-card">
+                <Avatar url={item.avatar_url} name={item.display_name} size={88} className="size-[2.38em]! text-[2.31em]!" />
+              </div>
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className={cn("line-clamp-2 leading-tight font-bold break-words", item.display_name.length > 24 ? "text-[1.5em]" : "text-[1.86em]")}>{item.display_name}</p>
+              {item.nickname || item.is_me ? (
+                <p className="mt-[0.25em] flex items-center gap-[0.5em]">
+                  {item.nickname ? <span className="truncate font-semibold text-accent-fg">“{item.nickname}”</span> : null}
+                  {item.is_me ? <span className="shrink-0 rounded-full bg-primary-softer px-[0.75em] font-semibold text-primary">Bạn</span> : null}
+                </p>
+              ) : null}
+              <p className="mt-[0.1em] text-[1.125em] text-muted">{item.tier ? `Hội viên · Trình độ ${item.tier}` : "Hội viên"}</p>
+            </div>
+          </div>
+
+          {stats ? (
+            <div className="flex items-center gap-[1.25em] rounded-2xl bg-primary-softer px-[1.25em] py-[0.9em]">
+              <WinRing rate={Math.round((stats.wins / stats.matches) * 100)} className="size-[4.2em]" textClass="text-[1em]" />
+              <div className="min-w-0">
+                <p className="text-muted">Tỷ lệ thắng trong Lịch sử chơi</p>
+                <p className="text-[1.44em] font-bold tabular-nums">
+                  <span className="text-primary">{stats.wins} thắng</span> / {stats.matches} trận
+                </p>
+              </div>
+            </div>
+          ) : null}
+
+          <div className="grid grid-cols-2 gap-[0.75em]">
+            {item.racket ? (
+              <div className="col-span-2">
+                <TvTile icon={<RacketIcon />} label="Vợt phá kỷ lục" gold>
+                  {item.racket}
+                </TvTile>
+              </div>
+            ) : null}
+            {item.resource_name ? (
+              <TvTile icon={<PinIcon />} label="Sân">
+                {item.resource_name}
+              </TvTile>
+            ) : null}
+            <div className={item.resource_name ? undefined : "col-span-2"}>
+              <TvTile icon={<CalendarIcon />} label="Thời điểm">
+                <span className="tabular-nums">{when(item.measured_at)}</span>
+              </TvTile>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** Ô Vợt / Sân / Thời điểm cho TvRecordPanel; chữ dài tối đa 2 hàng. */
+function TvTile({ icon, label, gold = false, children }: { icon: React.ReactNode; label: string; gold?: boolean; children: React.ReactNode }) {
+  return (
+    <div className={cn("h-full min-w-0 rounded-2xl px-[1.25em] py-[0.8em]", gold ? "bg-accent-soft" : "bg-primary-softer")}>
+      <p className={cn("flex items-center gap-[0.5em] [&_svg]:size-[1em]", gold ? "font-semibold text-accent-fg" : "text-muted")}>
+        {icon}
+        {label}
+      </p>
+      <p className="mt-[0.2em] line-clamp-2 text-[1.38em] font-bold break-words [@container(orientation:landscape)]:text-[1.2em]">{children}</p>
+    </div>
   );
 }
 
