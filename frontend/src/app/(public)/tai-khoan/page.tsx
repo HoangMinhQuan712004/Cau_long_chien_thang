@@ -96,7 +96,8 @@ async function Account() {
             {user.phone ? (
               <span className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 <Link
-                  href={`/quen-mat-khau?sdt=${encodeURIComponent(user.phone)}`}
+                  // Chỉ mã gửi tới SĐT mới xác minh được SĐT ⇒ chọn sẵn Số điện thoại
+                  href={`/quen-mat-khau?sdt=${encodeURIComponent(user.phone)}&kenh=phone`}
                   className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white focus-ring hover:bg-primary-hover"
                 >
                   Xác minh số điện thoại

@@ -78,6 +78,15 @@ async def reset_by_mail(client, phone: str) -> None:
     assert r.status_code == 204, r.text
 
 
+async def request_by(client, phone: str, channel: str | None):
+    return await client.post(f"{RESET}/request", json={"phone": phone, "channel": channel})
+
+
+def turn_on_zalo(monkeypatch) -> None:
+    for name in ("ZALO_APP_ID", "ZALO_SECRET_KEY", "ZALO_REFRESH_TOKEN", "ZALO_TEMPLATE_OTP"):
+        monkeypatch.setattr(settings, name, "x")
+
+
 def answer(r) -> tuple:
     headers = {k: v for k, v in r.headers.items() if k != "x-request-id"}
     return r.status_code, r.text, headers
@@ -360,3 +369,107 @@ async def test_test_mode_returns_the_code_and_mails_it(admin, anon, monkeypatch)
         ENQUEUED_JOBS.clear()
         r = await request_code(anon, phone)
         assert r.json()["test_otp"] == mailed_code()
+
+
+# ------------------------------------------------------------------ khách chọn kênh (K-1 … K-5)
+
+
+async def test_public_channel_list(anon, monkeypatch, smtp_only):
+    url = f"{RESET}/channels"
+    assert (await anon.get(url)).json() == {"email": True, "phone": True}  # chế độ thử
+    smtp_only()
+    assert (await anon.get(url)).json() == {"email": True, "phone": False}
+    turn_on_zalo(monkeypatch)
+    assert (await anon.get(url)).json() == {"email": True, "phone": True}
+    monkeypatch.setattr(settings, "SMTP_PASSWORD", "")
+    assert (await anon.get(url)).json() == {"email": False, "phone": True}
+
+
+@pytest.mark.parametrize("channel", ["email", "phone"])
+async def test_each_channel_answers_the_same_for_every_kind_of_phone(
+    admin, anon, smtp_only, monkeypatch, channel
+):
+    async with (
+        linked_member(admin) as (verified, _, _, verified_phone),
+        linked_member(admin) as (_, _, _, no_email_phone),
+        extra_admin("Admin@12345") as (_, admin_phone),
+    ):
+        await verified_member_email(verified, verified_phone, new_email())
+        smtp_only()
+        turn_on_zalo(monkeypatch)
+        seen, jobs, expiry = [], [], set()
+        for phone in (verified_phone, no_email_phone, admin_phone, unique_phone()):
+            await age_otp_codes(phone)
+            ENQUEUED_JOBS.clear()
+            answers = [answer(await request_by(anon, phone, channel))]
+            jobs.append([job for job, _ in ENQUEUED_JOBS])
+            for _ in range(settings.OTP_MAX_ATTEMPTS + 1):
+                answers.append(answer(await verify_code(anon, phone, "000000")))
+            seen.append(answers)
+            async with SessionLocal() as s:
+                row = await s.scalar(
+                    select(OtpCode).where(
+                        OtpCode.phone == phone, OtpCode.purpose == OtpPurpose.PASSWORD_RESET
+                    )
+                )
+            expiry.add(round((row.expires_at - row.created_at).total_seconds()))
+        assert seen[0][0][0] == 202
+        assert all(answers == seen[0] for answers in seen)
+        assert expiry == {settings.EMAIL_OTP_TTL_MINUTES * 60}
+        sent = {
+            "email": [["send_email_otp"], [], [], []],
+            "phone": [["send_zalo_otp"], ["send_zalo_otp"], ["send_zalo_otp"], []],
+        }
+        assert jobs == sent[channel]
+
+
+@pytest.mark.parametrize(("channel", "proves_phone"), [("phone", True), ("email", False)])
+async def test_only_a_code_sent_to_the_phone_proves_the_phone(
+    admin, anon, smtp_only, monkeypatch, channel, proves_phone
+):
+    """K-5: tài khoản có email mà chọn SĐT thì đặt lại xong là đã xác minh SĐT."""
+    async with linked_member(admin) as (c, _, _, phone):
+        await verified_member_email(c, phone, new_email())
+        await update_user(phone, phone_verified_at=None, member_account_at=datetime.now(UTC))
+        smtp_only()
+        turn_on_zalo(monkeypatch)
+        assert (await request_by(anon, phone, channel)).status_code == 202
+        [(_, (_, code))] = ENQUEUED_JOBS
+        r = await verify_code(anon, phone, str(code))
+        assert (await confirm(anon, r.json()["reset_token"])).status_code == 204
+        assert ((await user_of(phone)).phone_verified_at is not None) is proves_phone
+
+
+async def test_channels_share_the_resend_limit_and_replace_each_other(admin, anon, monkeypatch):
+    async with linked_member(admin) as (c, _, _, phone):
+        await verified_member_email(c, phone, new_email())
+        first = (await request_by(anon, phone, "email")).json()["test_otp"]
+        r = await request_by(anon, phone, "phone")
+        assert r.status_code == 429 and r.json()["detail"]["code"] == "E-AUTH-13"
+        # Đổi kênh bị chặn thì mã trước vẫn dùng được; đổi được rồi thì mã trước hết hiệu lực
+        monkeypatch.setattr(settings, "OTP_RESEND_SECONDS", 0)
+        second = (await request_by(anon, phone, "phone")).json()["test_otp"]
+        if first != second:
+            r = await verify_code(anon, phone, first)
+            assert r.json()["detail"]["code"] == "E-AUTH-14"
+        assert (await verify_code(anon, phone, second)).status_code == 200
+
+
+async def test_channel_that_cannot_send_is_503_for_every_phone(admin, anon, smtp_only):
+    async with linked_member(admin) as (_, _, _, phone):
+        await age_otp_codes(phone)
+        smtp_only()
+        answers = [answer(await request_by(anon, p, "phone")) for p in (phone, unique_phone())]
+        assert answers[0] == answers[1] and answers[0][0] == 503
+
+
+async def test_unknown_channel_is_422(anon):
+    assert (await request_by(anon, unique_phone(), "sms")).status_code == 422
+
+
+async def test_old_pages_without_a_channel_still_work(anon, admin, smtp_only):
+    async with linked_member(admin) as (c, _, _, phone):
+        await verified_member_email(c, phone, new_email())
+        smtp_only()
+        assert (await request_code(anon, phone)).status_code == 202
+        mailed_code()

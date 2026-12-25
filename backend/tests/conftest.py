@@ -43,7 +43,7 @@ from alembic import command  # noqa: E402
 from alembic.config import Config  # noqa: E402
 from pwdlib import PasswordHash  # noqa: E402
 from pwdlib.hashers.argon2 import Argon2Hasher  # noqa: E402
-from sqlalchemy import delete, text, update  # noqa: E402
+from sqlalchemy import delete, func, select, text, update  # noqa: E402
 from sqlalchemy.ext.asyncio import create_async_engine  # noqa: E402
 
 from app.core import queue, ratelimit, security  # noqa: E402
@@ -53,6 +53,7 @@ from app.core import queue, ratelimit, security  # noqa: E402
 # hạ tham số; đặt trước seed để mọi hash trong DB test cùng tham số. Code ứng dụng không đổi.
 security.password_hash = PasswordHash((Argon2Hasher(time_cost=1, memory_cost=8, parallelism=1),))
 
+from app.core.audit import AuditLog  # noqa: E402
 from app.core.db import SessionLocal, engine  # noqa: E402
 from app.core.security import hash_password  # noqa: E402
 from app.main import app  # noqa: E402
@@ -182,6 +183,15 @@ def _client() -> AsyncClient:
     return AsyncClient(
         transport=ASGITransport(app=app), base_url=ORIGIN, headers={"Origin": ORIGIN}
     )
+
+
+async def last_audit_id() -> int:
+    """Mốc nhật ký: gọi trước thao tác cần kiểm rồi chỉ xét ``AuditLog.id > mốc``.
+
+    Mã HV = mã lớn nhất + 1 nên được cấp lại khi test khác dọn hồ sơ, còn nhật ký không xóa được:
+    lọc theo mã HV mà không có mốc thì tính cả dòng của hồ sơ đã xóa."""
+    async with SessionLocal() as s:
+        return await s.scalar(select(func.max(AuditLog.id))) or 0
 
 
 def idem() -> dict[str, str]:

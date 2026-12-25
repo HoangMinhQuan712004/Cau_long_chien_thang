@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 import { formatWait } from "@/lib/format";
 import { destination, isPublicBooking, memberHome } from "@/lib/safe-next";
 import { api, errorDetail, errorMessage } from "./client";
-import type { operations } from "./schema";
+import type { components, operations } from "./schema";
 import { forgetPushDevice } from "@/lib/push";
 
 // --- Đăng nhập / đăng xuất (T-013) ---
@@ -122,9 +122,11 @@ export async function callOtpApi<T>(
   }
 }
 
-// Gửi mã quên mật khẩu (luôn 202 với SĐT hợp lệ, không lộ SĐT có tài khoản); chế độ thử trả thêm `test_otp`
-export const requestReset = (phone: string) =>
-  callOtpApi(() => api.POST("/api/v1/auth/password-reset/request", { body: { phone } }));
+export type ResetChannel = keyof components["schemas"]["ResetChannelsOut"];
+// Gửi mã quên mật khẩu (luôn 202 với SĐT hợp lệ, không lộ SĐT có tài khoản); chế độ thử trả thêm `test_otp`.
+// `channel` null (không đọc được kênh nào đang gửi được) ⇒ để backend tự chọn
+export const requestReset = (phone: string, channel: ResetChannel | null) =>
+  callOtpApi(() => api.POST("/api/v1/auth/password-reset/request", { body: { phone, channel } }));
 // Kiểm mã quên mật khẩu, trả `reset_token`
 export const verifyOtp = (phone: string, otp: string) =>
   callOtpApi(() => api.POST("/api/v1/auth/password-reset/verify", { body: { phone, otp } }));
@@ -182,11 +184,14 @@ export function otpErrorText(errors: OtpErrorTexts, failure: OtpFailure): string
   return failure.message ?? errors.unavailable;
 }
 
-// --- sessionStorage giữa 3 màn quên mật khẩu (không đưa lên URL) ---
+// --- sessionStorage giữa các màn quên mật khẩu (không đưa lên URL) ---
 
 export const RESET_PHONE_KEY = "pw-reset-phone";
 export const RESET_TOKEN_KEY = "pw-reset-token";
 export const RESET_RESEND_KEY = "pw-reset-resend-at";
+// Kênh của mã mà màn nhập mã đang chờ, và lúc tab này xin được mã đó (ms)
+export const RESET_CHANNEL_KEY = "pw-reset-channel";
+export const RESET_SENT_KEY = "pw-reset-sent-at";
 // Mã thử (OTP_TEST_MODE) của lần gửi gần nhất, để màn nhập mã hiện hộp "Mã thử"
 export const RESET_TEST_OTP_KEY = "pw-reset-test-otp";
 
@@ -200,19 +205,21 @@ export function saveResetValue(key: string, value: string | null) {
   }
 }
 
+export function readResetValue(key: string): string | null {
+  try {
+    return sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
 const noopSubscribe = () => () => {};
 
 // Đọc giá trị phiên quên mật khẩu; máy chủ trả `undefined` (chưa biết)
 export function useResetValue(key: string): string | null | undefined {
   return useSyncExternalStore(
     noopSubscribe,
-    () => {
-      try {
-        return sessionStorage.getItem(key);
-      } catch {
-        return null;
-      }
-    },
+    () => readResetValue(key),
     () => undefined,
   );
 }

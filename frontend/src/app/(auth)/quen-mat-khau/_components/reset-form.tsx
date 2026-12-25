@@ -11,8 +11,11 @@ import type { Dictionary } from "@/i18n/dictionaries";
 import {
   confirmReset,
   otpErrorText,
+  RESET_CHANNEL_KEY,
   RESET_PHONE_KEY,
   RESET_RESEND_KEY,
+  RESET_SENT_KEY,
+  RESET_TEST_OTP_KEY,
   RESET_TOKEN_KEY,
   saveResetValue,
   useResetValue,
@@ -51,7 +54,14 @@ export function ResetForm({ t, rules }: { t: Dictionary["forgot"]; rules: Passwo
     if (result.ok) {
       // Điều hướng cứng: không mang form đăng nhập cũ (Next giữ ẩn) quay lại
       setIsDone(true);
-      [RESET_PHONE_KEY, RESET_TOKEN_KEY, RESET_RESEND_KEY].forEach((k) => saveResetValue(k, null));
+      [
+        RESET_PHONE_KEY,
+        RESET_TOKEN_KEY,
+        RESET_RESEND_KEY,
+        RESET_CHANNEL_KEY,
+        RESET_SENT_KEY,
+        RESET_TEST_OTP_KEY,
+      ].forEach((k) => saveResetValue(k, null));
       setTimeout(() => window.location.replace("/dang-nhap"), REDIRECT_DELAY_MS);
       return;
     }

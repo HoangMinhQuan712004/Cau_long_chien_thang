@@ -224,6 +224,24 @@ class PhoneIn(_In):
     phone: Phone
 
 
+# Đường nhận mã quên mật khẩu
+ResetChannel = Literal["email", "phone"]
+
+
+class ResetRequestIn(PhoneIn):
+    channel: ResetChannel | None = Field(
+        default=None,
+        description="Khách chọn nhận mã qua đâu; chỉ gửi đúng đường đó. Không gửi = tự chọn",
+    )
+
+
+class ResetChannelsOut(BaseModel):
+    """Đường web đang gửi được mã quên mật khẩu – chung cho cả web, không theo SĐT."""
+
+    email: bool
+    phone: bool
+
+
 class OtpSentOut(BaseModel):
     resend_after: int = Field(description="Giây tới lúc được gửi lại mã")
     test_otp: str | None = Field(

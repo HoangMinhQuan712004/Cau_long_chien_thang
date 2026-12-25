@@ -10,75 +10,103 @@ import { Alert } from "@/components/ui/alert";
 import { useResetOnHide } from "@/hooks/use-reset-on-hide";
 import type { Dictionary } from "@/i18n/dictionaries";
 import {
-  EMAIL_CODE_SECONDS,
   otpErrorText,
-  otpResendAt,
+  RESET_CHANNEL_KEY,
   RESET_PHONE_KEY,
   RESET_RESEND_KEY,
   RESET_TEST_OTP_KEY,
   RESET_TOKEN_KEY,
-  requestReset,
+  type ResetChannel,
   saveResetValue,
   useResetValue,
   verifyOtp,
 } from "@/lib/api/auth";
 import { isValidPhone, normalizePhone } from "@/lib/phone";
 import { AuthTextLink } from "../../_components/auth-card";
+import {
+  CHANNEL_PARAM,
+  parseChannel,
+  rememberPhone,
+  resumeCode,
+  sendCode,
+  withChannel,
+} from "./reset-flow";
 
-type ForgotTexts = Dictionary["forgot"];
-
-type ForgotFormProps = {
-  t: ForgotTexts;
+export type ForgotFormProps = {
+  t: Dictionary["forgot"];
   /** SĐT sân (Cài đặt > Thông tin web), cho người không nhận được mã. */
   hotline: string;
 };
 
-// Chưa có kênh gửi mã (E-AUTH-23), máy chủ không trả lời, hoặc hết lượt xin mã trong nhiều phút / nhiều giờ
-// ⇒ không tự lấy lại mật khẩu ngay được, chỉ còn gọi sân
-const NEEDS_VENUE = new Set(["E-AUTH-23", "unavailable", "otp_rate_limited"]);
+const CHANNEL_HREF = "/quen-mat-khau/chon-cach";
+const CODE_HREF = "/quen-mat-khau/xac-minh";
 
-// Màn 1: nhập SĐT ⇒ gửi mã qua email ⇒ sang màn nhập mã. 429 ngắn vẫn sang vì mã trước còn dùng được; phải chờ lâu hơn
-// hạn mã thì ở lại, báo hết lượt.
-// Câu chữ ở cả hai màn giống hệt nhau cho mọi số: không để lộ số nào có tài khoản hay có email.
-// TODO(zalo-zns): web chỉ có kênh Zalo mà chưa có email thì câu "gửi tới email" sai, cần đổi theo kênh.
-export function RequestForm({ t, hotline }: ForgotFormProps) {
+// Chưa có kênh gửi mã (E-AUTH-23), máy chủ không trả lời ⇒ không tự lấy lại mật khẩu được, chỉ còn gọi sân
+const NEEDS_VENUE = new Set(["E-AUTH-23", "unavailable"]);
+
+// Màn 1: nhập SĐT. Web gửi được qua hai kênh ⇒ sang màn chọn cách nhận mã; chỉ một kênh ⇒ gửi mã luôn, sang màn nhập mã
+// (429 ngắn vẫn sang vì mã trước nằm ở chính kênh đó; phải chờ lâu hơn hạn mã thì ở lại, báo hết lượt).
+// Câu chữ ở mọi màn giống hệt nhau cho mọi số: không để lộ số nào có tài khoản hay có email.
+export function RequestForm({
+  t,
+  hotline,
+  channels,
+}: ForgotFormProps & {
+  /** Kênh web đang gửi được; rỗng ⇒ không có kênh nào hoặc không đọc được: cứ gửi, backend trả lời. */
+  channels: readonly ResetChannel[];
+}) {
   const router = useRouter();
+  const hasChoice = channels.length > 1;
   // `?sdt=` (từ trang Đăng ký: SĐT đã có tài khoản hội viên) ⇒ điền sẵn
-  const presetPhone = normalizePhone(useSearchParams().get("sdt") ?? "");
+  const params = useSearchParams();
+  const presetPhone = normalizePhone(params.get("sdt") ?? "");
   const [phone, setPhone] = useState(isValidPhone(presetPhone) ? presetPhone : "");
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [needsVenue, setNeedsVenue] = useState(false);
+  // Hết lượt xin mã nhưng mã đã xin vẫn còn hạn ⇒ cho vào nhập mã đó
+  const [hasPrevious, setHasPrevious] = useState(false);
+  function clear() {
+    setError(null);
+    setNeedsVenue(false);
+    setHasPrevious(false);
+  }
   useResetOnHide(() => {
     setIsPending(false);
-    setError(null);
-    setNeedsVenue(false);
+    clear();
   });
 
-  async function send(value: string) {
-    setIsPending(true);
-    setError(null);
-    setNeedsVenue(false);
-    const result = await requestReset(value);
-    const at = otpResendAt(result, EMAIL_CODE_SECONDS);
-    if (at === null) {
-      setIsPending(false);
-      if (!result.ok) {
-        setError(otpErrorText(t.errors, result));
-        setNeedsVenue(NEEDS_VENUE.has(result.code));
-      }
-      return;
+  async function submit(value: string) {
+    clear();
+    const normalized = normalizePhone(value);
+    if (!isValidPhone(normalized)) return setError(t.errors.invalid);
+    if (hasChoice) {
+      rememberPhone(normalized);
+      // `?kenh=` (từ trang Tài khoản) ⇒ mang theo để màn sau chọn sẵn
+      return router.push(withChannel(CHANNEL_HREF, parseChannel(params.get(CHANNEL_PARAM))));
     }
-    saveResetValue(RESET_PHONE_KEY, value);
-    saveResetValue(RESET_TOKEN_KEY, null);
-    saveResetValue(RESET_RESEND_KEY, String(at));
-    saveResetValue(RESET_TEST_OTP_KEY, result.ok ? (result.test_otp ?? null) : null);
-    router.push("/quen-mat-khau/xac-minh");
+    setIsPending(true);
+    const channel = channels[0] ?? null;
+    const outcome = await sendCode(normalized, channel);
+    if (outcome.kind === "sent") return router.push(CODE_HREF);
+    if (outcome.kind === "wait" && !outcome.isLong) {
+      resumeCode(normalized, channel ?? "email", outcome.until);
+      return router.push(CODE_HREF);
+    }
+    setIsPending(false);
+    setError(otpErrorText(t.errors, outcome.failure));
+    setNeedsVenue(outcome.kind === "wait" || NEEDS_VENUE.has(outcome.failure.code));
+    setHasPrevious(outcome.kind === "wait" && outcome.previous !== null);
   }
 
   return (
     <div className="flex flex-col gap-4">
       {error && <Alert variant="error">{error}</Alert>}
+      {hasPrevious && (
+        <AuthTextLink href={CODE_HREF}>
+          <span className="font-semibold text-primary underline">{t.request.enterPrevious}</span>
+        </AuthTextLink>
+      )}
       {needsVenue && (
         <p className="text-ui text-muted">
           <HotlineText text={t.request.contact} hotline={hotline} />
@@ -89,13 +117,13 @@ export function RequestForm({ t, hotline }: ForgotFormProps) {
         t={{
           label: t.request.phoneLabel,
           placeholder: t.request.phonePlaceholder,
-          submit: t.request.submit,
+          submit: hasChoice ? t.request.next : t.request.submit,
           submitting: t.request.submitting,
         }}
         value={phone}
         onChange={setPhone}
         isPending={isPending}
-        onSubmit={send}
+        onSubmit={submit}
         onEmpty={() => setError(t.errors.phoneRequired)}
       >
         <AuthTextLink href="/dang-nhap">{t.backToLogin}</AuthTextLink>
@@ -105,12 +133,13 @@ export function RequestForm({ t, hotline }: ForgotFormProps) {
 }
 
 // "0912345678" ⇒ "09•• ••• 678" (khoảng trắng không ngắt dòng)
-const maskPhone = (phone: string) => `${phone.slice(0, 2)}•• ••• ${phone.slice(-3)}`;
+export const maskPhone = (phone: string) => `${phone.slice(0, 2)}•• ••• ${phone.slice(-3)}`;
 
-// Màn 2: nhập mã 6 số ⇒ nhận reset_token ⇒ sang màn đặt mật khẩu mới
-export function VerifyForm({ t, hotline }: ForgotFormProps) {
+// Màn nhập mã 6 số ⇒ nhận reset_token ⇒ sang màn đặt mật khẩu mới. Chữ và "Gửi lại mã" theo kênh đã gửi mã.
+export function VerifyForm({ t, hotline, hasChoice }: ForgotFormProps & { hasChoice: boolean }) {
   const router = useRouter();
   const phone = useResetValue(RESET_PHONE_KEY);
+  const channel = useResetValue(RESET_CHANNEL_KEY) as ResetChannel | null | undefined;
   const storedResendAt = Number(useResetValue(RESET_RESEND_KEY)) || null;
   const storedTestOtp = useResetValue(RESET_TEST_OTP_KEY);
   // Mã thử của lần "Gửi lại mã" (state vì sessionStorage không báo thay đổi trong cùng tab)
@@ -121,16 +150,21 @@ export function VerifyForm({ t, hotline }: ForgotFormProps) {
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // Quay lại màn này có thể là mã mới ở kênh khác ⇒ quên hết của mã cũ, đọc lại từ sessionStorage
   useResetOnHide(() => {
     setIsPending(false);
     setError(null);
+    setNotice(null);
     setDigits(EMPTY_OTP);
+    setTestOtp(undefined);
+    setResendAt(null);
   });
 
-  // Vào thẳng màn này (chưa nhập SĐT) ⇒ về màn 1
+  // Vào thẳng màn này: chưa nhập SĐT ⇒ về màn 1; chưa xin mã ⇒ về màn chọn cách nhận mã (nếu có)
   useEffect(() => {
-    if (phone === null) router.replace("/quen-mat-khau");
-  }, [phone, router]);
+    if (phone === null || (channel === null && !hasChoice)) router.replace("/quen-mat-khau");
+    else if (channel === null) router.replace(CHANNEL_HREF);
+  }, [phone, channel, hasChoice, router]);
 
   async function verify(code: string) {
     if (!phone || isPending) return;
@@ -149,28 +183,33 @@ export function VerifyForm({ t, hotline }: ForgotFormProps) {
   }
 
   async function resend() {
-    if (!phone) return;
+    if (!phone || !channel) return;
     setError(null);
     setNotice(null);
-    const result = await requestReset(phone);
-    if (!result.ok) setError(otpErrorText(t.errors, result));
-    const at = otpResendAt(result, EMAIL_CODE_SECONDS);
-    if (at === null) return;
-    saveResetValue(RESET_RESEND_KEY, String(at));
-    setResendAt(at);
-    if (!result.ok) return;
-    saveResetValue(RESET_TEST_OTP_KEY, result.test_otp ?? null);
-    setTestOtp(result.test_otp ?? null);
-    setDigits(EMPTY_OTP);
-    setNotice(t.verify.resent);
+    const outcome = await sendCode(phone, channel);
+    if (outcome.kind === "sent") {
+      setResendAt(outcome.resendAt);
+      setTestOtp(outcome.testOtp);
+      setDigits(EMPTY_OTP);
+      setNotice(t.verify[channel].resent);
+      return;
+    }
+    setError(otpErrorText(t.errors, outcome.failure));
+    if (outcome.kind === "wait") setResendAt(outcome.until);
   }
 
+  const texts = channel ? t.verify[channel] : null;
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1.5 text-ui text-muted">
-        <p>{t.verify.description.replace("{phone}", phone ? maskPhone(phone) : "…")}</p>
-        <p>{t.verify.spamHint}</p>
-      </div>
+      {texts ? (
+        <div className="flex flex-col gap-1.5 text-ui text-muted">
+          <p>{texts.description.replace("{phone}", phone ? maskPhone(phone) : "…")}</p>
+          <p>{texts.hint}</p>
+        </div>
+      ) : (
+        // Máy chủ chưa biết kênh nào ⇒ giữ chỗ, không hiện nhầm chữ của kênh kia
+        <div aria-hidden className="h-16 rounded-sm bg-background" />
+      )}
       {error && <Alert variant="error">{error}</Alert>}
       {notice && <Alert variant="info">{notice}</Alert>}
       <TestOtpNotice code={testOtp === undefined ? storedTestOtp : testOtp} />
@@ -183,11 +222,19 @@ export function VerifyForm({ t, hotline }: ForgotFormProps) {
         isPending={isPending}
         disabled={!phone}
         resendAt={resendAt ?? storedResendAt}
-        changePhone={<AuthTextLink href="/quen-mat-khau">{t.verify.changePhone}</AuthTextLink>}
+        changePhone={
+          hasChoice ? (
+            <AuthTextLink href={CHANNEL_HREF}>{t.verify.otherChannel}</AuthTextLink>
+          ) : (
+            <AuthTextLink href="/quen-mat-khau">{t.verify.changePhone}</AuthTextLink>
+          )
+        }
       />
-      <p className="border-t border-border pt-4 text-ui text-muted">
-        <HotlineText text={t.verify.noEmail} hotline={hotline} />
-      </p>
+      {texts && (
+        <p className="border-t border-border pt-4 text-ui text-muted">
+          <HotlineText text={texts.contact} hotline={hotline} />
+        </p>
+      )}
     </div>
   );
 }

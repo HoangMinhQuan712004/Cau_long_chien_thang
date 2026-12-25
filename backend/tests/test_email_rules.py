@@ -18,6 +18,7 @@ from app.core.errors import AppError
 from app.core.security import hash_password
 from app.modules.auth import account_email, account_router, membership, otp, recovery
 from app.modules.auth import api as auth_api
+from app.modules.auth import router as auth_router
 from app.modules.auth.models import OtpPurpose, Role, User
 from app.modules.auth.schemas import PasswordChangeIn, user_out
 from app.modules.members import api as members
@@ -302,10 +303,10 @@ def reset(monkeypatch, issued, profile):
     monkeypatch.setattr(otp, "deliver", deliver)
     monkeypatch.setattr(recovery, "audit", lambda *_args: None)
 
-    async def call(user: User | None):
+    async def call(user: User | None, channel: str | None = None):
         issued.clear()
         delivered.clear()
-        result = await recovery.request_reset(StubSession(user), PHONE, None)
+        result = await recovery.request_reset(StubSession(user), PHONE, None, channel)
         [code] = issued
         return result, code, bool(delivered)
 
@@ -375,6 +376,90 @@ async def test_no_channel_at_all(reset, monkeypatch):
     with pytest.raises(AppError) as caught:
         await recovery.request_reset(StubSession(account()), PHONE, None)
     assert caught.value.code == "E-AUTH-23"
+
+
+# ------------------------------------------------------------------ khách tự chọn kênh (K-2 … K-5)
+
+
+def turn_on_zalo(monkeypatch) -> None:
+    for name in ZALO:
+        monkeypatch.setattr(settings, name, "x")
+
+
+async def test_chosen_channel_is_the_only_one_used(reset, monkeypatch):
+    """K-4: tài khoản có email mà chọn SĐT thì mã tới SĐT, và ngược lại."""
+    turn_on_zalo(monkeypatch)
+    _, code, delivered = await reset(account(), "phone")
+    assert (code["user_id"], code["email"], delivered) == (1, None, True)
+    _, code, delivered = await reset(account(), "email")
+    assert (code["user_id"], code["email"], delivered) == (1, EMAIL, True)
+
+
+async def test_email_channel_never_falls_back_to_the_phone(reset, profile, monkeypatch):
+    turn_on_zalo(monkeypatch)
+    reached, mailed, _ = await reset(account(), "email")
+    profile.email_verified = False
+    for user in (None, account(), account(role=Role.ADMIN), account(role=Role.STAFF)):
+        result, code, delivered = await reset(user, "email")
+        assert result == reached
+        assert (code["user_id"], code["email"], delivered) == (None, None, False)
+        assert code["ttl"] == mailed["ttl"]
+
+
+async def test_email_channel_out_of_quota_does_not_switch(reset, monkeypatch):
+    turn_on_zalo(monkeypatch)
+
+    async def no_quota(_session) -> bool:
+        return False
+
+    monkeypatch.setattr(otp, "email_quota_left", no_quota)
+    _, code, delivered = await reset(account(), "email")
+    assert (code["user_id"], code["email"], delivered) == (None, None, False)
+
+
+async def test_phone_channel_answers_the_same_for_every_number(reset, monkeypatch):
+    turn_on_zalo(monkeypatch)
+    answers = [await reset(user, "phone") for user in (account(), account(role=Role.STAFF), None)]
+    assert [code["user_id"] for _, code, _ in answers] == [1, 1, None]
+    assert [delivered for *_, delivered in answers] == [True, True, False]
+    assert len({(result, code["ttl"]) for result, code, _ in answers}) == 1
+
+
+@pytest.mark.parametrize("channel", ["email", "phone"])
+async def test_channel_that_cannot_send_is_refused_for_every_number(reset, monkeypatch, channel):
+    if channel == "email":
+        monkeypatch.setattr(settings, "SMTP_PASSWORD", "")
+        turn_on_zalo(monkeypatch)  # kênh kia chạy cũng không tự chuyển sang
+    for user in (account(), None):
+        with pytest.raises(AppError) as caught:
+            await recovery.request_reset(StubSession(user), PHONE, None, channel)
+        assert (caught.value.status_code, caught.value.code) == (503, "E-AUTH-23")
+
+
+async def test_test_mode_without_smtp_shows_the_email_code(reset, monkeypatch):
+    monkeypatch.setattr(settings, "SMTP_PASSWORD", "")
+    monkeypatch.setattr(settings, "OTP_TEST_MODE", True)
+    result, code, _ = await reset(account(), "email")
+    assert (result.test_otp, code["email"]) == ("482913", EMAIL)
+    assert code["ttl"] == settings.EMAIL_OTP_TTL_MINUTES
+    result, code, _ = await reset(account(), "phone")
+    assert (result.test_otp, code["email"]) == ("482913", None)
+
+
+async def test_channels_the_web_can_use(monkeypatch):
+    async def channels(smtp: str, zalo: str, test_mode: bool) -> tuple[bool, bool]:
+        monkeypatch.setattr(settings, "SMTP_USER", smtp)
+        monkeypatch.setattr(settings, "SMTP_PASSWORD", smtp)
+        for name in ZALO:
+            monkeypatch.setattr(settings, name, zalo)
+        monkeypatch.setattr(settings, "OTP_TEST_MODE", test_mode)
+        out = await auth_router.password_reset_channels()
+        return out.email, out.phone
+
+    assert await channels("", "", False) == (False, False)
+    assert await channels("x", "", False) == (True, False)
+    assert await channels("", "x", False) == (False, True)
+    assert await channels("", "", True) == (True, True)
 
 
 # ------------------------------------------------------------------ đặt lại xong (E-6)

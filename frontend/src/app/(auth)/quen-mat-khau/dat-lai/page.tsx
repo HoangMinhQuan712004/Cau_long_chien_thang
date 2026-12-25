@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { getDictionary } from "@/i18n/dictionaries";
-import { AuthCard, AuthFormSkeleton, forgotSteps as steps } from "../../_components/auth-card";
+import { getResetChannels } from "@/lib/api/server";
+import { AuthCard, AuthFormSkeleton, forgotSteps } from "../../_components/auth-card";
 import { ResetForm } from "../_components/reset-form";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -18,10 +19,14 @@ export default function ResetPage() {
 }
 
 async function ResetCard() {
-  const dictionary = await getDictionary();
+  const [dictionary, channels] = await Promise.all([getDictionary(), getResetChannels()]);
   const t = dictionary.forgot;
   return (
-    <AuthCard steps={steps(t, 3)} title={t.reset.title} description={t.reset.description}>
+    <AuthCard
+      steps={forgotSteps(t, "password", channels.length > 1)}
+      title={t.reset.title}
+      description={t.reset.description}
+    >
       <ResetForm t={t} rules={dictionary.passwordRules} />
     </AuthCard>
   );

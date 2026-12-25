@@ -10,7 +10,7 @@ from app.core.config import settings
 from app.core.db import SessionLocal
 from app.modules.auth.models import User
 from app.modules.members.models import Customer
-from tests.conftest import API, idem, new_customer, unique_phone
+from tests.conftest import API, idem, last_audit_id, new_customer, unique_phone
 
 M = f"{API}/members"
 
@@ -31,6 +31,7 @@ async def test_new_phone_creates_account_with_deadline_and_replay(staff, phones)
     headers = idem()
     body = {"full_name": "Nguyễn Tài Khoản", "phone": phone}
     before = dt.datetime.now(dt.UTC)
+    since = await last_audit_id()
     first = await staff.post(M, json=body, headers=headers)  # NV cũng thêm được (AC6)
     assert first.status_code == 201, first.text
     data = first.json()
@@ -50,7 +51,9 @@ async def test_new_phone_creates_account_with_deadline_and_replay(staff, phones)
         user = await s.scalar(select(User).where(User.phone == phone))
         row = await s.scalar(
             select(AuditLog).where(
-                AuditLog.action == "member.create", AuditLog.entity_code == data["member_code"]
+                AuditLog.id > since,
+                AuditLog.action == "member.create",
+                AuditLog.entity_code == data["member_code"],
             )
         )
     assert user.must_change_password and user.member_account_at is not None

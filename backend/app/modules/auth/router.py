@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Query, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import AuditActor, audit
+from app.core.config import settings
 from app.core.context import client_ip
 from app.core.middleware import require_origin
 from app.core.params import path_id
@@ -47,7 +48,9 @@ from app.modules.auth.schemas import (
     RegisterOut,
     RegisterRequestIn,
     RegisterVerifyIn,
+    ResetChannelsOut,
     ResetConfirmIn,
+    ResetRequestIn,
     ResetTokenOut,
     SignInIn,
     SignInOut,
@@ -162,13 +165,22 @@ async def me(user: CustomerAnyState, session: SessionDep):
 # ---------------------------------------------------------------- quên mật khẩu (OTP)
 
 
+@router.get("/password-reset/channels", response_model=ResetChannelsOut)
+async def password_reset_channels():
+    """Web đang gửi được mã quên mật khẩu qua đâu (màn chọn cách nhận mã). Công khai, không nhận
+    SĐT nên không cho biết gì về tài khoản nào."""
+    return ResetChannelsOut(email=settings.email_code_ready, phone=settings.otp_channel_ready)
+
+
 @router.post(
     "/password-reset/request", response_model=OtpSentOut, status_code=status.HTTP_202_ACCEPTED
 )
-async def password_reset_request(data: PhoneIn, session: SessionDep):
-    """Gửi mã tới email đã xác minh của tài khoản, không có thì tới SĐT nếu có kênh. SĐT không có
-    tài khoản / tài khoản không nhận được mã cũng trả y hệt. 429 E-AUTH-13 · 503 E-AUTH-23."""
-    result = await recovery.request_reset(session, data.phone, client_ip())
+async def password_reset_request(data: ResetRequestIn, session: SessionDep):
+    """Gửi mã qua ``channel`` khách chọn: ``email`` (email đã xác minh của tài khoản) hoặc
+    ``phone``; không gửi ``channel`` thì email trước, không có thì SĐT. SĐT không có tài khoản /
+    không nhận được mã qua đường đó cũng trả y hệt. 429 E-AUTH-13 (chung hai đường) · 503 E-AUTH-23
+    (đường đó đang không gửi được)."""
+    result = await recovery.request_reset(session, data.phone, client_ip(), data.channel)
     return OtpSentOut(resend_after=result.resend_after, test_otp=result.test_otp)
 
 

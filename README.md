@@ -292,7 +292,9 @@ Thử đặt online trên máy dev (thay bước 3 của mục "Thử trên máy
 
 ### Quên mật khẩu bằng mã qua email
 
-Khách vẫn nhập SĐT; mã 6 số (hạn 10 phút) gửi tới email **đã xác minh** trong Hồ sơ của tôi, không có thì tới email của Google đang liên kết. Mọi SĐT nhận cùng một trả lời, kể cả khi không có tài khoản hoặc chưa có email.
+Khách nhập SĐT, rồi chọn nhận mã qua **Email** hay **Số điện thoại**. Bước chọn chỉ hiện khi web gửi được qua cả hai: đã nối Zalo và có Gmail, hoặc link dev bật `OTP_TEST_MODE`. Production hiện chỉ có email nên khách nhập SĐT là gửi mã luôn. Chọn cách nào thì chỉ gửi cách đó.
+
+Mã qua email (6 số, hạn 10 phút) gửi tới email **đã xác minh** trong Hồ sơ của tôi, không có thì tới email của Google đang liên kết. Mọi SĐT nhận cùng một trả lời, kể cả khi không có tài khoản hoặc chưa có email.
 
 - **Bật:** đăng nhập Gmail của sân, bật xác minh 2 bước, tạo **mật khẩu ứng dụng**, rồi dán `SMTP_USER` và `SMTP_PASSWORD` vào `.env` trên server (không gửi qua chat, không ghi vào repo) và khởi động lại **cả API và worker**. VPS phải mở cổng ra 587 hoặc 465.
 - **Thứ tự khi lên bản:** cho bản mới chạy hẳn trước, rồi mới dán `SMTP_*`. API bản cũ mà nhận mã qua email thì ghi nhầm là đã xác minh SĐT.

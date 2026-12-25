@@ -13,7 +13,7 @@ from app.core.db import SessionLocal, engine
 from app.modules.booking_engine.api import customer_stats
 from app.modules.booking_engine.models import Checkout
 from app.modules.members.models import Customer, CustomerAvatar
-from tests.conftest import API, idem
+from tests.conftest import API, idem, last_audit_id
 from tests.helpers_booking import (
     BK,
     FD,
@@ -303,6 +303,7 @@ async def test_sort_by_bookings_and_detail(admin, staff, phones):
     ]
     assert [i["bookings"] for i in data["items"]] == [1, 0]
 
+    since = await last_audit_id()
     detail = (await staff.get(f"{M}/{rows[1]['member_code']}")).json()
     assert detail["phone"] == phones[-1] and detail["total_minutes"] == 60
     recent = detail["recent_bookings"][0]
@@ -312,7 +313,11 @@ async def test_sort_by_bookings_and_detail(admin, staff, phones):
         viewed = await s.scalar(
             select(func.count())
             .select_from(AuditLog)
-            .where(AuditLog.action == "member.view", AuditLog.entity_code == rows[1]["member_code"])
+            .where(
+                AuditLog.id > since,
+                AuditLog.action == "member.view",
+                AuditLog.entity_code == rows[1]["member_code"],
+            )
         )
     assert viewed == 1
     assert (await admin.get(f"{M}/HV9997")).status_code == 404
@@ -343,6 +348,7 @@ async def test_member_birth_date_create_update_and_audit(admin, phones):
     """Ngày sinh ở quản trị: thêm / sửa / xóa, chặn tương lai + trước 1900, hồ sơ tạm không có."""
     a = await add_member(admin, phones, birth_date="1995-03-15")
     code = a["member_code"]
+    since = await last_audit_id()
     assert (await admin.get(f"{M}/{code}")).json()["birth_date"] == "1995-03-15"
     tomorrow = (dt.datetime.now(settings.tz).date() + dt.timedelta(days=1)).isoformat()
     for bad in (tomorrow, "1899-12-31"):
@@ -364,7 +370,11 @@ async def test_member_birth_date_create_update_and_audit(admin, phones):
         rows = list(
             await s.scalars(
                 select(AuditLog)
-                .where(AuditLog.entity_code == code, AuditLog.action == "member.update")
+                .where(
+                    AuditLog.id > since,
+                    AuditLog.entity_code == code,
+                    AuditLog.action == "member.update",
+                )
                 .order_by(AuditLog.id)
             )
         )
