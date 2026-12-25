@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { getDictionary } from "@/i18n/dictionaries";
+import { getBranding } from "@/lib/api/server";
 import { AuthCard, AuthFormSkeleton, forgotSteps as steps } from "../_components/auth-card";
 import { RequestForm } from "./_components/forgot-forms";
 
@@ -18,10 +19,10 @@ export default function ForgotPasswordPage() {
 }
 
 async function ForgotCard() {
-  const t = (await getDictionary()).forgot;
+  const [{ forgot: t }, { phone: hotline }] = await Promise.all([getDictionary(), getBranding()]);
   return (
     <AuthCard steps={steps(t, 1)} title={t.request.title} description={t.request.description}>
-      <RequestForm t={t} />
+      <RequestForm t={t} hotline={hotline} />
     </AuthCard>
   );
 }

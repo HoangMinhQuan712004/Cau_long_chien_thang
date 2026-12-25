@@ -8,9 +8,10 @@ import { Alert } from "@/components/ui/alert";
 import { toast } from "@/lib/feedback";
 import type { Dictionary } from "@/i18n/dictionaries";
 
-// Luôn được dựng trên trang: sau khi xác minh server render lại với hasPhone=true nhưng state thông báo vẫn còn
+// Luôn được dựng trên trang: sau khi xác minh server render lại với askPhone=false nhưng state thông báo vẫn còn
 // Tài khoản chưa có SĐT (đăng nhập Google): xác minh SĐT bằng OTP; trùng SĐT khách khác ⇒ gộp tài khoản (T-013 AC22)
-export function AccountPhone({ t, hasPhone }: { t: Dictionary["phoneVerify"]; hasPhone: boolean }) {
+// `askPhone`: chưa có SĐT và web đang có kênh gửi mã tới SĐT
+export function AccountPhone({ t, askPhone }: { t: Dictionary["phoneVerify"]; askPhone: boolean }) {
   const router = useRouter();
   const [result, setResult] = useState<{ merged: boolean; passwordCleared: boolean; memberCode: string | null } | null>(null);
 
@@ -42,7 +43,7 @@ export function AccountPhone({ t, hasPhone }: { t: Dictionary["phoneVerify"]; ha
     );
   }
 
-  if (hasPhone) return null;
+  if (!askPhone) return null;
 
   return (
     <PhoneVerify

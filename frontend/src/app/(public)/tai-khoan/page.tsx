@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { HotlineText } from "@/components/auth/hotline-text";
 import { LogoutButton } from "@/components/logout-button";
 import { Alert } from "@/components/ui/alert";
 import { getDictionary } from "@/i18n/dictionaries";
@@ -66,12 +67,12 @@ async function Account() {
               </div>
             )}
           </dl>
-          {user.phone && !user.phone_verified && <p className="mt-2 max-w-prose text-sm text-muted">{t.phoneUnverifiedHint}</p>}
+          {user.phone && !user.phone_verified && user.phone_otp_ready && <p className="mt-2 max-w-prose text-sm text-muted">{t.phoneUnverifiedHint}</p>}
         </div>
         <LogoutButton />
       </div>
 
-      <AccountPhone t={dictionary.phoneVerify} hasPhone={Boolean(user.phone)} />
+      <AccountPhone t={dictionary.phoneVerify} askPhone={!user.phone && user.phone_otp_ready} />
 
       {isMember === true ? (
         <Alert variant="info">
@@ -79,6 +80,11 @@ async function Account() {
           <Link href="/hoi-vien" className="font-semibold underline">
             Vào khu hội viên
           </Link>
+        </Alert>
+      ) : isMember === false && !user.phone_verified && !user.phone_otp_ready ? (
+        // Không có kênh gửi mã tới SĐT: Quên mật khẩu qua email không xác minh được SĐT nên không dẫn sang đó
+        <Alert variant="info">
+          <HotlineText text={t.phoneOtpOff} hotline={phone} />
         </Alert>
       ) : isMember === false && !user.phone_verified ? (
         // T-021: xác minh SĐT bằng OTP là thành hội viên. Chưa có SĐT ⇒ form xác minh ngay phía trên.
