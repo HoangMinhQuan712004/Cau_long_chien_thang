@@ -135,8 +135,8 @@ class Settings(BaseSettings):
     EMAIL_OTP_TTL_MINUTES: int = 10  # thư có thể đến chậm
     # Gmail thường giới hạn khoảng 500 thư / ngày; vượt thì Google khóa gửi
     EMAIL_MAX_PER_DAY: int = 400
-    # Mỗi SĐT, quên mật khẩu + xác minh email cộng lại, chỉ khi đã cấu hình email: một số không làm
-    # hết trần chung và không dội thư vào hộp thư người khác
+    # Mỗi SĐT, chỉ khi đã cấu hình email: một số không làm hết trần chung và không dội thư vào hộp
+    # thư người khác. Quên mật khẩu đếm riêng, xác minh email đếm cả hai -> tối đa 20 mã / SĐT
     OTP_MAX_PER_DAY: int = 10
     # Client ID Google (công khai); trống -> tắt đăng nhập Google
     GOOGLE_CLIENT_ID: str = ""
@@ -236,6 +236,12 @@ class Settings(BaseSettings):
     @property
     def email_configured(self) -> bool:
         return bool(self.SMTP_USER and self.SMTP_PASSWORD)
+
+    @property
+    def email_code_ready(self) -> bool:
+        """Hội viên xin được mã xác minh email: đã cấu hình gửi thư, hoặc chế độ thử (mã hiện trên
+        màn hình) để thử trên link dev khi chưa có mật khẩu ứng dụng."""
+        return self.email_configured or self.OTP_TEST_MODE
 
     @property
     def reset_channel_ready(self) -> bool:

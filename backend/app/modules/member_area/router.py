@@ -47,6 +47,7 @@ async def to_out(
         email_verified=p.email_verified,
         recovery_email_ready=recovery.email_ready,
         has_password=recovery.has_password,
+        email_code_ready=auth.email_code_ready(),
         phone=p.phone,
         joined_at=p.joined_at.astimezone(settings.tz).date(),
         tier=p.tier,

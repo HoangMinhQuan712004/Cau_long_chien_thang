@@ -34,8 +34,12 @@ async def set_email(client, email: str | None) -> dict:
     return r.json()
 
 
-async def request_code(client, password: str = CUSTOMER_PASSWORD):
-    return await client.post(f"{EMAIL_API}/request", json={"current_password": password})
+async def request_code(client, password: str = CUSTOMER_PASSWORD, email: str | None = None):
+    """``email`` không truyền = địa chỉ đang lưu, như màn hồ sơ vừa tải."""
+    shown = email or (await client.get(ME)).json().get("email") or "chua-co@example.com"
+    return await client.post(
+        f"{EMAIL_API}/request", json={"current_password": password, "email": shown}
+    )
 
 
 async def verify_code(client, code: str):
@@ -68,7 +72,7 @@ async def test_member_verifies_profile_email(admin):
         email = new_email()
         me = await set_email(c, email)
         assert (me["email_verified"], me["recovery_email_ready"]) == (False, False)
-        assert me["has_password"] is True
+        assert me["has_password"] is True and me["email_code_ready"] is True
         await age_otp_codes(phone)
         r = await request_code(c)
         assert r.status_code == 202, r.text
@@ -116,6 +120,17 @@ async def test_code_is_bound_to_the_address_it_was_sent_to(admin):
             assert customer.email_verified_at is None
 
 
+async def test_stale_screen_does_not_send_a_code_elsewhere(admin):
+    async with linked_member(admin) as (c, _, _, phone):
+        shown, saved = new_email(), new_email()
+        await set_email(c, shown)
+        await set_email(c, saved)
+        await age_otp_codes(phone)
+        r = await request_code(c, email=shown)
+        assert r.status_code == 409 and code_of(r) == "E-AUTH-39"
+        assert (await request_code(c, email=saved)).status_code == 202
+
+
 async def test_wrong_password_is_refused_and_limited(admin):
     async with linked_member(admin) as (c, _, _, phone):
         await set_email(c, new_email())
@@ -125,6 +140,12 @@ async def test_wrong_password_is_refused_and_limited(admin):
             assert r.status_code == 400 and code_of(r) == "E-AUTH-28"
         # Hết lượt thử: mật khẩu đúng cũng phải chờ -> không dò mật khẩu qua đường này
         r = await request_code(c)
+        assert r.status_code == 429 and code_of(r) == "E-SEC-5"
+        # Đường đổi mật khẩu dùng chung bộ đếm
+        r = await c.post(
+            f"{API}/auth/password/change",
+            json={"new_password": "MatKhauMoi9", "current_password": CUSTOMER_PASSWORD},
+        )
         assert r.status_code == 429 and code_of(r) == "E-SEC-5"
         async with SessionLocal() as s:
             rows = await s.scalars(
@@ -207,11 +228,23 @@ async def test_resend_too_soon(admin):
         assert r.status_code == 429 and code_of(r) == "E-AUTH-13"
 
 
+async def test_a_reset_code_delays_the_verification_code(admin, anon):
+    """Chiều ngược lại vẫn đếm: chỉ chính chủ thấy, và giữ số thư của một SĐT có trần."""
+    async with linked_member(admin) as (c, _, _, phone):
+        await set_email(c, new_email())
+        await age_otp_codes(phone)
+        r = await anon.post(f"{API}/auth/password-reset/request", json={"phone": phone})
+        assert r.status_code == 202
+        r = await request_code(c)
+        assert r.status_code == 429 and code_of(r) == "E-AUTH-13"
+
+
 async def test_no_email_channel(admin, monkeypatch):
     async with linked_member(admin) as (c, _, _, phone):
         await set_email(c, new_email())
         await age_otp_codes(phone)
         monkeypatch.setattr(settings, "OTP_TEST_MODE", False)
+        assert (await c.get(ME)).json()["email_code_ready"] is False
         r = await request_code(c)
         assert r.status_code == 503 and code_of(r) == "E-AUTH-38"
 

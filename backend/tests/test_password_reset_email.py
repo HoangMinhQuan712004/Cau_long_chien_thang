@@ -4,7 +4,7 @@ import logging
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import func, select, update
 
 from app.core.audit import AuditLog
 from app.core.config import settings
@@ -260,26 +260,36 @@ async def test_daily_limit_sends_nothing_but_answers_the_same(
         assert answer(limited) == answer(await request_code(anon, unique_phone()))
 
 
-async def test_daily_limit_per_phone_is_the_same_for_every_kind(
-    admin, anon, smtp_only, monkeypatch
+@pytest.mark.parametrize(
+    ("limit", "window"), [("OTP_MAX_PER_HOUR", 3600), ("OTP_MAX_PER_DAY", 86_400)]
+)
+async def test_limits_per_phone_do_not_tell_who_just_verified_an_email(
+    admin, anon, smtp_only, monkeypatch, limit, window
 ):
-    """E-14: đếm cả dòng mồi – hết lượt không cho biết số nào có email."""
+    """E-14: đếm cả dòng mồi, không đếm mã xác minh email – cùng số lượt, cùng thời gian chờ."""
     async with linked_member(admin) as (c, _, _, phone):
         await verified_member_email(c, phone, new_email())
-        async with SessionLocal() as s:  # hai số bắt đầu như nhau: chưa có mã nào
-            await s.execute(delete(OtpCode).where(OtpCode.phone == phone))
+        async with SessionLocal() as s:  # vừa xác minh xong
+            await s.execute(
+                update(OtpCode)
+                .where(OtpCode.phone == phone, OtpCode.purpose == OtpPurpose.EMAIL_VERIFY)
+                .values(created_at=datetime.now(UTC))
+            )
             await s.commit()
         smtp_only()
-        monkeypatch.setattr(settings, "OTP_RESEND_SECONDS", 0)
-        monkeypatch.setattr(settings, "OTP_MAX_PER_HOUR", 1000)
-        monkeypatch.setattr(settings, "OTP_MAX_PER_DAY", 3)
+        for name in ("OTP_MAX_PER_HOUR", "OTP_MAX_PER_DAY"):
+            monkeypatch.setattr(settings, name, 3 if name == limit else 1000)
         seen = []
         for number in (phone, unique_phone()):
-            for _ in range(3):
-                assert (await request_code(anon, number)).status_code == 202
-            r = await request_code(anon, number)
+            # Lần đầu với hạn 60 giây bình thường, các lần sau bỏ chờ
+            assert (await request_code(anon, number)).status_code == 202
+            with monkeypatch.context() as no_wait:
+                no_wait.setattr(settings, "OTP_RESEND_SECONDS", 0)
+                for _ in range(2):
+                    assert (await request_code(anon, number)).status_code == 202
+                r = await request_code(anon, number)
             detail = r.json()["detail"]
-            assert 86_000 < detail.pop("retry_after") <= 86_400
+            assert window - 60 < detail.pop("retry_after") <= window
             seen.append((r.status_code, detail))
         assert seen[0] == seen[1]
         assert (seen[0][0], seen[0][1]["code"]) == (429, "E-AUTH-13")

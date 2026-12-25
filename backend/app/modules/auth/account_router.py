@@ -6,7 +6,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, Header, Response, UploadFile, status
 
-from app.core import images, ratelimit
+from app.core import images
 from app.core.config import settings
 from app.core.middleware import require_origin
 from app.core.params import not_found, path_id
@@ -15,6 +15,7 @@ from app.core.ratelimit import rate_limit
 from app.modules.auth import (
     admin_account,
     cookies,
+    login,
     member_accounts,
     membership,
     menu,
@@ -38,10 +39,6 @@ from app.modules.auth.schemas import (
 
 router = APIRouter(prefix="/auth", tags=["auth"], dependencies=[Depends(require_origin)])
 
-# Nhập mật khẩu hiện tại: 5 lần / 10 phút / tài khoản, như ``/auth/email/request`` – người cầm máy
-# đang đăng nhập không dò được mật khẩu
-PASSWORD_CHECKS, PASSWORD_CHECK_WINDOW_S = 5, 600
-
 
 @router.post("/password/change", response_model=UserOut)
 async def change_password(
@@ -50,15 +47,11 @@ async def change_password(
     """Đổi mật khẩu; đang bắt đổi lần đầu thì không cần ``current_password``.
 
     Xong: bỏ cờ, JWT cũ hết hiệu lực, cấp cookie mới ngay. Lỗi: 400 E-AUTH-28 (mật khẩu hiện tại
-    sai) · 422 ``weak_password`` / E-AUTH-26 (trùng SĐT) · 429 E-SEC-5 (> 5 lần / 10 phút; đổi lần
-    đầu không tính vì không hỏi mật khẩu cũ).
+    sai) · 422 ``weak_password`` / E-AUTH-26 (trùng SĐT) · 429 E-SEC-5 (> 5 lần / 10 phút, chung
+    với ``/auth/email/request``; đổi lần đầu không tính vì không hỏi mật khẩu cũ).
     """
     if not user.must_change_password:
-        retry_after = await ratelimit.check(
-            "auth.password_change", str(user.id), PASSWORD_CHECKS, PASSWORD_CHECK_WINDOW_S
-        )
-        if retry_after is not None:
-            raise ratelimit.too_many(retry_after)
+        await login.limit_password_checks(user.id)
     updated = await member_accounts.change_password(
         session, user.id, data.current_password, data.new_password
     )

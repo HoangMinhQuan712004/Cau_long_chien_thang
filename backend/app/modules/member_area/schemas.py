@@ -22,6 +22,9 @@ class MemberMeOut(BaseModel):
     has_password: bool = Field(
         description="false = chỉ đăng nhập bằng Google: không xác minh email hồ sơ (E-AUTH-35)"
     )
+    email_code_ready: bool = Field(
+        description="Web gửi được mã xác minh email; false -> ẩn nút Xác minh và dải nhắc"
+    )
     phone: str = Field(description="Đầy đủ 0xxxxxxxxx – FE nhóm 4-3-3")
     joined_at: dt.date = Field(description="Ngày tạo hồ sơ hội viên (giờ VN)")
     tier: str | None = Field(description="Trình độ = Hạng (8 bậc); null = chưa xếp hạng")

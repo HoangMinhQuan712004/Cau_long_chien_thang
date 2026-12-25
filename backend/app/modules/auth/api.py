@@ -325,6 +325,11 @@ class RecoveryState:
     has_password: bool  # False = chỉ đăng nhập bằng Google, không xác minh email hồ sơ được
 
 
+def email_code_ready() -> bool:
+    """Hội viên xin được mã xác minh email (đã cấu hình gửi thư hoặc chế độ thử)."""
+    return settings.email_code_ready
+
+
 async def recovery_state(session: AsyncSession, user_id: int) -> RecoveryState:
     user = await session.get(User, user_id)
     if user is None:

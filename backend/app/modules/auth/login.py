@@ -74,6 +74,20 @@ async def record_ip_failure(ip: str | None) -> None:
     await ratelimit.record_failure(IP_SCOPE, ip or "unknown", _ip_window())
 
 
+# Nhập lại mật khẩu hiện tại khi đã đăng nhập (đổi mật khẩu, xác minh email)
+PASSWORD_CHECKS, PASSWORD_CHECK_WINDOW_S = 5, 600
+
+
+async def limit_password_checks(user_id: int) -> None:
+    """Gọi **trước** khi so mật khẩu hiện tại: 5 lần / 10 phút / tài khoản, chung cho mọi màn, tính
+    cả lần đúng -> 429 ``E-SEC-5``. Người cầm máy đang đăng nhập không dò được mật khẩu."""
+    retry_after = await ratelimit.check(
+        "auth.password_check", str(user_id), PASSWORD_CHECKS, PASSWORD_CHECK_WINDOW_S
+    )
+    if retry_after is not None:
+        raise ratelimit.too_many(retry_after)
+
+
 def _seconds_until(moment: datetime, now: datetime) -> int:
     return max(1, math.ceil((moment - now).total_seconds()))
 

@@ -257,9 +257,14 @@ class ResetConfirmIn(_In):
 
 
 class EmailCodeIn(_In):
-    """Địa chỉ lấy từ hồ sơ, không nhận từ client; luôn cần mật khẩu hiện tại."""
+    """Mã luôn gửi tới email **đang lưu**; ``email`` chỉ để so với địa chỉ người dùng đang thấy."""
 
     current_password: str = Field(min_length=1, max_length=128)
+    email: str = Field(
+        min_length=1,
+        max_length=254,
+        description="Email hồ sơ đang hiện trên màn hình; khác email đang lưu -> 409 E-AUTH-39",
+    )
 
 
 class EmailOtpIn(_In):

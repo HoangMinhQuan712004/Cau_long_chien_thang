@@ -270,7 +270,7 @@ Khai báo ở `backend/.env` (máy dev) và `.env` trên server. Danh sách đ�
 | `ZALO_APP_ID`, `ZALO_SECRET_KEY`, `ZALO_REFRESH_TOKEN`, `ZALO_TEMPLATE_OTP` | Gửi OTP qua Zalo | **Chưa dùng được** (làm sau). Secret |
 | `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM_NAME` | Gửi mã quên mật khẩu và xác minh email từ Gmail của sân | Để trống thì tắt. `SMTP_PASSWORD` là **mật khẩu ứng dụng** Google, không phải mật khẩu Gmail. Xem mục "Quên mật khẩu bằng mã qua email". **Secret** |
 | `SMTP_HOST`, `SMTP_PORT` | `smtp.gmail.com`, `587` | 587 = STARTTLS (bắt buộc mã hóa), 465 = TLS ngay từ đầu |
-| `EMAIL_MAX_PER_DAY`, `OTP_MAX_PER_DAY`, `EMAIL_OTP_TTL_MINUTES` | `400`, `10`, `10` | Trần số thư mỗi 24 giờ của cả web (Gmail thường khoảng 500), trần số mã mỗi 24 giờ của một SĐT, và hạn của mã |
+| `EMAIL_MAX_PER_DAY`, `OTP_MAX_PER_DAY`, `EMAIL_OTP_TTL_MINUTES` | `400`, `10`, `10` | Trần số thư mỗi 24 giờ của cả web (Gmail thường khoảng 500), trần số mã quên mật khẩu mỗi 24 giờ của một SĐT, và hạn của mã |
 | `GOOGLE_CLIENT_ID` | Đăng nhập Google (backend) | Để trống thì nút Google hiện "đang được cấu hình" |
 | `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | Nút Google (frontend) | Client ID là thông tin công khai. Deploy lấy từ biến repo `GOOGLE_CLIENT_ID` (Settings → Secrets and variables → Variables), build vào image web |
 

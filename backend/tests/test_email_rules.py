@@ -9,6 +9,7 @@ from functools import cache
 from types import SimpleNamespace
 
 import pytest
+from sqlalchemy.dialects import postgresql
 
 from app.core import ratelimit
 from app.core.audit import AuditActor
@@ -176,7 +177,14 @@ async def test_admin_and_staff_have_no_recovery_email(profile, role):
 
 
 @pytest.fixture
-def issued(monkeypatch):
+def counters(monkeypatch):
+    """Bộ đếm giới hạn trống, trong bộ nhớ, đồng hồ đứng yên."""
+    monkeypatch.setattr(ratelimit, "_backend", ratelimit.MemoryBackend())
+    monkeypatch.setattr(ratelimit, "_clock", lambda: 1_000_000.0)
+
+
+@pytest.fixture
+def issued(monkeypatch, counters):
     """Ghi lại các lần phát mã; kênh email bật, còn hạn mức."""
     calls: list[dict] = []
 
@@ -201,15 +209,15 @@ def issued(monkeypatch):
     return calls
 
 
-async def refused(user: User, password: str = PASSWORD) -> str:
+async def refused(user: User, password: str = PASSWORD, email: str = EMAIL) -> str:
     with pytest.raises(AppError) as caught:
-        await account_email.request_code(StubSession(), user, password, None)
+        await account_email.request_code(StubSession(), user, password, email, None)
     return caught.value.code
 
 
 async def test_code_goes_to_the_profile_email(profile, issued):
     profile.email_verified = False
-    sent = await account_email.request_code(StubSession(), account(), PASSWORD, None)
+    sent = await account_email.request_code(StubSession(), account(), PASSWORD, EMAIL, None)
     assert sent.test_otp is None  # ngoài chế độ thử không bao giờ trả mã
     assert issued == [
         {
@@ -235,6 +243,16 @@ async def test_request_is_refused_without_issuing_a_code(profile, issued, monkey
     profile.member, profile.email_verified = True, False
     monkeypatch.setattr(settings, "SMTP_PASSWORD", "")
     assert await refused(account()) == "E-AUTH-38"
+    assert issued == []
+
+
+async def test_address_on_screen_must_be_the_saved_one(profile, issued):
+    """Tab cũ còn hiện email trước khi đổi: không gửi mã tới địa chỉ người dùng không thấy."""
+    profile.email_verified = False
+    profile.email = "nguoi.khac@gmail.com"
+    assert await refused(account()) == "E-AUTH-39"
+    profile.email = EMAIL.lower()
+    assert await refused(account()) == "E-AUTH-39"
     assert issued == []
 
 
@@ -445,10 +463,8 @@ async def _async(value):
 
 
 @pytest.fixture
-def change(monkeypatch):
+def change(monkeypatch, counters):
     """Gọi route đổi mật khẩu; đếm số lần tới được bước so mật khẩu hiện tại."""
-    monkeypatch.setattr(ratelimit, "_backend", ratelimit.MemoryBackend())
-    monkeypatch.setattr(ratelimit, "_clock", lambda: 1_000_000.0)
     reached: list[int] = []
 
     async def change_password(_session, user_id, _current, _new):
@@ -471,6 +487,15 @@ async def test_guessing_the_current_password_is_limited_per_account(change):
     assert [await change(account()) for _ in range(6)] == ["E-AUTH-28"] * 5 + ["E-SEC-5"]
     assert await change(account(id=2)) == "E-AUTH-28"  # tài khoản khác không bị vạ lây
     assert change.reached == [1] * 5 + [2]
+
+
+async def test_both_password_prompts_share_one_counter(change, profile, issued):
+    """Hai đường hỏi mật khẩu hiện tại: cộng lại vẫn chỉ 5 lần."""
+    profile.email_verified = False
+    for _ in range(3):
+        assert await refused(account(), "SaiMatKhau1") == "E-AUTH-28"
+    assert [await change(account()) for _ in range(3)] == ["E-AUTH-28"] * 2 + ["E-SEC-5"]
+    assert await refused(account()) == "E-SEC-5"
 
 
 async def test_first_password_change_is_not_limited(change):
@@ -539,10 +564,12 @@ class LimitSession(StubSession):
     def __init__(self, day_count: int) -> None:
         super().__init__()
         self.queries = 0
+        self.statements: list = []
         self.day_count = day_count
 
     async def execute(self, _statement):
         self.queries += 1
+        self.statements.append(_statement)
         oldest = datetime.now(UTC) - timedelta(hours=20)
         row = (0, None, None) if self.queries == 1 else (self.day_count, oldest)
         return SimpleNamespace(one=lambda: row)
@@ -569,3 +596,57 @@ async def test_daily_limit_does_not_touch_other_codes_or_phone_only_setups(issue
         assert await limit_of(purpose, 99) is None
     monkeypatch.setattr(settings, "SMTP_PASSWORD", "")
     assert await limit_of(OtpPurpose.PASSWORD_RESET, 99) is None
+
+
+@pytest.mark.parametrize("purpose", list(OtpPurpose))
+async def test_only_email_verification_counts_email_verification_codes(issued, purpose):
+    """Đếm chung thì người lạ thấy số vừa xác minh email hết lượt sớm hơn số khác."""
+    session = LimitSession(0)
+    await otp._check_limits(session, PHONE, None, datetime.now(UTC), purpose)
+    assert session.queries == (2 if purpose in otp.MAILED_PURPOSES else 1)
+    for statement in session.statements:
+        sql = str(statement.compile(dialect=postgresql.dialect()))
+        assert ("purpose !=" in sql) is (purpose != OtpPurpose.EMAIL_VERIFY)
+
+
+# ------------------------------------------------------------------ xác minh lúc sân đặt mật khẩu
+
+
+async def test_verification_loses_to_an_admin_reset_that_just_finished(profile, monkeypatch):
+    """Yêu cầu qua kiểm phiên trước khi sân đặt mật khẩu xong: không ghi lại dấu xác minh."""
+    order: list[str] = []
+
+    async def lock_phone(_session, phone):
+        assert phone == PHONE
+        order.append("SĐT")
+
+    async def never(*_args, **_kwargs):
+        raise AssertionError("không được tới bước này")
+
+    class Session(StubSession):
+        async def refresh(self, row, **_options):
+            order.append("đọc lại")
+            row.token_version += 1  # sân vừa đặt mật khẩu
+
+    monkeypatch.setattr(otp, "lock_phone", lock_phone)
+    monkeypatch.setattr(otp, "verify", never)
+    monkeypatch.setattr(members, "mark_email_verified", never)
+    with pytest.raises(AppError) as caught:
+        await account_email.verify(Session(), account(), "482913")
+    assert (caught.value.status_code, caught.value.code) == (401, "E-AUTH-1")
+    assert order == ["SĐT", "đọc lại"]
+
+
+# ------------------------------------------------------------------ cờ kênh email (E-16)
+
+
+def test_email_code_channel(monkeypatch):
+    monkeypatch.setattr(settings, "OTP_TEST_MODE", False)
+    monkeypatch.setattr(settings, "SMTP_USER", "san@gmail.com")
+    monkeypatch.setattr(settings, "SMTP_PASSWORD", "")
+    assert settings.email_code_ready is False
+    monkeypatch.setattr(settings, "OTP_TEST_MODE", True)
+    assert settings.email_code_ready is True  # link dev thử được khi chưa dán SMTP
+    monkeypatch.setattr(settings, "OTP_TEST_MODE", False)
+    monkeypatch.setattr(settings, "SMTP_PASSWORD", "x")
+    assert settings.email_code_ready is True

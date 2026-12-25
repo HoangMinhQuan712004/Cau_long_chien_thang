@@ -9,8 +9,10 @@
 - Đúng -> token dùng tiếp (DB lưu SHA-256): đặt lại mật khẩu / ``phone_token`` đặt online.
 - Mã qua email: dòng có ``email`` (địa chỉ nhận); vẫn đếm giới hạn theo SĐT / IP như mã qua SĐT,
   thêm trần ``EMAIL_MAX_PER_DAY`` thư mỗi 24 giờ cho cả web. Khi web có kênh email, mỗi SĐT tối đa
-  ``OTP_MAX_PER_DAY`` mã quên mật khẩu + xác minh email mỗi 24 giờ, đếm cả dòng mồi (số nào cũng
-  hết lượt như nhau -> không lộ số nào có email).
+  ``OTP_MAX_PER_DAY`` mã quên mật khẩu mỗi 24 giờ, đếm cả dòng mồi (số nào cũng hết lượt như nhau
+  -> không lộ số nào có email); xác minh email đếm cả hai loại.
+- Mọi giới hạn theo SĐT của loại mã khác **không** đếm mã xác minh email: đếm thì người lạ thấy số
+  vừa xác minh email phải chờ / hết lượt sớm hơn số khác.
 Hàm ở đây **commit** (lần nhập sai cũng phải được ghi).
 """
 
@@ -92,10 +94,13 @@ async def _check_limits(
     session: AsyncSession, phone: str, ip: str | None, now: datetime, purpose: OtpPurpose
 ) -> None:
     hour_ago = now - timedelta(hours=1)
+    same_phone = [OtpCode.phone == phone]
+    if purpose != OtpPurpose.EMAIL_VERIFY:
+        same_phone.append(OtpCode.purpose != OtpPurpose.EMAIL_VERIFY)
     count, oldest, latest = (
         await session.execute(
             select(func.count(), func.min(OtpCode.created_at), func.max(OtpCode.created_at)).where(
-                OtpCode.phone == phone, OtpCode.created_at > hour_ago
+                *same_phone, OtpCode.created_at > hour_ago
             )
         )
     ).one()
@@ -118,7 +123,7 @@ async def _check_limits(
         day_count, day_oldest = (
             await session.execute(
                 select(func.count(), func.min(OtpCode.created_at)).where(
-                    OtpCode.phone == phone,
+                    *same_phone,
                     OtpCode.purpose.in_(MAILED_PURPOSES),
                     OtpCode.created_at > now - timedelta(days=1),
                 )
