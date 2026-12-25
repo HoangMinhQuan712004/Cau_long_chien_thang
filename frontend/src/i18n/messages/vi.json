@@ -63,7 +63,7 @@
     "showPassword": "Hiện mật khẩu",
     "hidePassword": "Ẩn mật khẩu",
     "create": "Tạo tài khoản",
-    "createdHint": "Gửi tên đăng nhập và mật khẩu cho nhân viên. Mật khẩu chỉ hiện một lần.",
+    "createdHint": "Gửi tên đăng nhập và mật khẩu cho nhân viên. Mật khẩu chỉ hiện một lần. Nhân viên phải đặt mật khẩu mới ở lần đăng nhập đầu.",
     "copied": "Đã sao chép.",
     "copyFailed": "Không sao chép được. Vui lòng chép tay.",
     "close": "Đóng",
@@ -137,7 +137,7 @@
     "usernameTaken": "Tên đăng nhập vừa bị trùng, đã đổi đuôi khác – bấm Tạo tài khoản lại.",
     "nextCodeLabel": "Mã NV dự kiến",
     "resetDoneTitle": "Đã đặt lại mật khẩu",
-    "resetDoneHint": "Gửi mật khẩu mới cho nhân viên. Mật khẩu chỉ hiện một lần. Mọi thiết bị của nhân viên đã bị đăng xuất.",
+    "resetDoneHint": "Gửi mật khẩu mới cho nhân viên. Mật khẩu chỉ hiện một lần. Mọi thiết bị của nhân viên đã bị đăng xuất. Nhân viên phải đặt mật khẩu mới ở lần đăng nhập đầu.",
     "newPasswordLabel": "Mật khẩu mới",
     "clearStatus": "Bỏ lọc trạng thái",
     "activeShort": "Hoạt động",
@@ -635,6 +635,12 @@
     "submitting": "Đang lưu…",
     "done": "Đã đổi mật khẩu",
     "logout": "Đăng xuất",
+    "retry": "Thử lại",
+    "handover": {
+      "title": "Đặt mật khẩu mới",
+      "description": "Bạn đang dùng mật khẩu được giao. Hãy đặt mật khẩu của riêng bạn để tiếp tục.",
+      "submit": "Lưu mật khẩu"
+    },
     "errors": {
       "network": "Mất kết nối. Vui lòng kiểm tra mạng rồi thử lại.",
       "unavailable": "Hệ thống đang bận, vui lòng thử lại sau ít phút."

@@ -131,7 +131,7 @@ npm run dev                      # http://localhost:3000
 ```
 
 Tài khoản chủ sân trên `dev` hiện tại: `admin@example.com` / `admin12345` (đổi trong `backend/.env`).
-**Từ T-013** Admin đăng nhập bằng **số điện thoại**: `FIRST_ADMIN_PHONE` (mặc định `0912345678`) và mật khẩu `FIRST_ADMIN_PASSWORD` (mẫu trong `backend/.env.example`: `Admin@12345`) trong `backend/.env`; seed chỉ tạo Admin khi DB chưa có Admin. Xem mục "Đăng nhập, nhân viên và OTP".
+**Từ T-013** Admin đăng nhập bằng **số điện thoại**: `FIRST_ADMIN_PHONE` (mặc định `0912345678`) và mật khẩu `FIRST_ADMIN_PASSWORD` (mẫu trong `backend/.env.example`: `Admin@12345`) trong `backend/.env`; seed chỉ tạo Admin khi DB chưa có Admin, và Admin đó phải đặt mật khẩu mới ở lần đăng nhập đầu. Xem mục "Đăng nhập, nhân viên và OTP".
 
 Chạy toàn bộ bằng Docker: `docker compose --profile app up --build`.
 
@@ -202,7 +202,7 @@ Admin vào **`/admin/cai-dat/thanh-toan`** (menu "Cài đặt thanh toán", ch�
      -ContentType "application/json" -Body '{"pay_ref":"BK20261020023","amount":288000}'
    ```
 
-   **Từ T-013** thay dòng đăng nhập bằng `.../api/v1/auth/sign-in` với body `{"login":"0912345678","password":"<FIRST_ADMIN_PASSWORD trong backend/.env, mẫu Admin@12345>"}` (`/auth/login` bị gỡ). Phiên Admin là cookie `admin_session`; `-WebSession` vẫn giữ cookie như trên.
+   **Từ T-013** thay dòng đăng nhập bằng `.../api/v1/auth/sign-in` với body `{"login":"0912345678","password":"<FIRST_ADMIN_PASSWORD trong backend/.env, mẫu Admin@12345>"}` (`/auth/login` bị gỡ). Phiên Admin là cookie `admin_session`; `-WebSession` vẫn giữ cookie như trên. Admin vừa được seed phải đặt mật khẩu mới trên web trước (chưa thì API trả 403 `E-AUTH-25`), rồi dùng mật khẩu mới trong body.
 
    Kết quả là `BankTransactionOut` (`outcome`, `refund_amount`, `booking_codes`). Lần sau nhớ đổi `Idempotency-Key`. Đổi `localhost:3000` nếu bạn chạy `WEB_PORT` khác (và thêm origin đó vào `ALLOWED_ORIGINS`).
 5. Trang thanh toán tự chuyển sang "Đặt sân thành công". Thử `amount` nhỏ hơn → `partial` (vẫn chờ); lớn hơn → `applied` kèm `refund_amount`.
@@ -256,6 +256,8 @@ Vào `/admin/nhan-vien` (menu "Nhân viên", chỉ Admin):
 
 Mã nhân viên không dùng lại, kể cả khi đã khóa.
 
+**Mật khẩu được giao phải đổi ở lần đăng nhập đầu.** Sau khi thêm nhân viên hoặc đặt lại mật khẩu, người đó đăng nhập sẽ tới màn **Đặt mật khẩu mới** và chưa vào được trang quản trị cho tới khi bấm **Lưu mật khẩu** (mật khẩu mới phải khác mật khẩu được giao). Admin đầu tiên do seed tạo cũng vậy. Tài khoản đã có từ trước không bị bắt đổi; lệnh `reset_admin_password` cũng không, vì người chạy lệnh tự gõ mật khẩu.
+
 ### Biến môi trường mới
 
 Khai báo ở `backend/.env` (máy dev) và `.env` trên server. Danh sách đầy đủ kèm mặc định: [docs/booking-engine-api.md](docs/booking-engine-api.md) mục 6.
@@ -263,7 +265,7 @@ Khai báo ở `backend/.env` (máy dev) và `.env` trên server. Danh sách đ�
 | Biến | Dùng cho | Ghi chú |
 |---|---|---|
 | `FIRST_ADMIN_PHONE` | SĐT Admin đầu tiên (thay `FIRST_ADMIN_EMAIL`) | Link dev: `0912345678`. **Production: SĐT thật, phải có trong `.env` trước khi deploy** (thiếu → migration dừng, API không lên) |
-| `FIRST_ADMIN_PASSWORD` | Mật khẩu Admin đầu tiên (mẫu `Admin@12345`) | Chỉ dùng khi **chưa có Admin**; không bao giờ ghi đè mật khẩu đã có. Production từ chối mật khẩu mẫu hoặc yếu. **Secret** |
+| `FIRST_ADMIN_PASSWORD` | Mật khẩu Admin đầu tiên (mẫu `Admin@12345`) | Chỉ dùng khi **chưa có Admin**; không bao giờ ghi đè mật khẩu đã có. Đăng nhập lần đầu phải đặt mật khẩu mới. Production từ chối mật khẩu mẫu hoặc yếu. **Secret** |
 | `OTP_TEST_MODE` | Hiện mã OTP trên màn hình khi chưa có Zalo | Chỉ máy dev và link dev. `true` + `ENV=production` → API không khởi động |
 | `ADMIN_SESSION_IDLE_DAYS` (T-077) | `30` | Phiên Admin/nhân viên hết hạn sau N ngày không dùng. **Thay `ADMIN_SESSION_HOURS`** (đã bỏ khỏi code; còn trong `.env` thì bị bỏ qua, nên xóa đi) |
 | `REFRESH_TOKEN_DAYS` (T-077) | `30` | Hạn refresh token của khách (trước đây 14). Đang đặt 14 trong `.env` thì đổi hoặc xóa dòng đó |

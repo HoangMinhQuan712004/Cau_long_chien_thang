@@ -416,6 +416,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/account/first-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin First Password
+         * @description Đặt mật khẩu mới thay mật khẩu được giao: giữ phiên này, đăng xuất nơi khác.
+         *
+         *     Lỗi: 403 E-AUTH-2 (tài khoản không bị yêu cầu đổi) · 422 ``weak_password`` / E-AUTH-26 (trùng
+         *     SĐT) / E-AUTH-40 (trùng mật khẩu được giao).
+         */
+        post: operations["admin_first_password_api_v1_admin_account_first_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/account/sessions": {
         parameters: {
             query?: never;
@@ -485,7 +508,8 @@ export interface paths {
         };
         /**
          * Admin Me
-         * @description Thẻ tài khoản + quyền (đọc từ bảng Phân quyền ở mỗi request).
+         * @description Thẻ tài khoản + quyền (đọc từ bảng Phân quyền ở mỗi request). Trả cả khi còn phải đổi mật
+         *     khẩu (``account.must_change_password``) để FE chuyển màn.
          */
         get: operations["admin_me_api_v1_admin_auth_me_get"];
         put?: never;
@@ -3540,11 +3564,27 @@ export interface components {
             role_label: string;
             /** Staff Code */
             staff_code?: string | null;
+            /**
+             * Must Change Password
+             * @description Đang dùng mật khẩu được giao: FE chuyển sang màn đặt mật khẩu mới, các API quản trị khác trả 403 E-AUTH-25
+             */
+            must_change_password: boolean;
         };
         /** AdminAvatarOut */
         AdminAvatarOut: {
             /** Avatar Url */
             avatar_url: string;
+        };
+        /**
+         * AdminFirstPasswordIn
+         * @description Thay mật khẩu được giao ở lần đăng nhập đầu: vừa nhập nó lúc đăng nhập nên không hỏi lại.
+         */
+        AdminFirstPasswordIn: {
+            /**
+             * New Password
+             * @description ≥ 8 ký tự, có ít nhất 1 chữ in hoa và 1 chữ số hoặc ký tự đặc biệt
+             */
+            new_password: string;
         };
         /**
          * AdminPasswordChangeIn
@@ -10239,6 +10279,37 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["AdminPasswordChangeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_first_password_api_v1_admin_account_first_password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminFirstPasswordIn"];
             };
         };
         responses: {

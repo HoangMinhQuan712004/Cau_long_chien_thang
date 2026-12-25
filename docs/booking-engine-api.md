@@ -993,13 +993,14 @@ Lỗi dạng `{detail:{code,message,…}}`. Mọi POST cần `Origin` hợp lệ
 
 | Method | Path | Ai gọi | Ghi chú |
 |---|---|---|---|
-| POST | `/auth/sign-in` `{login 1–50, password 1–128}` | công khai | Khách → `{kind:"member", account:UserOut}`. Admin/nhân viên → `{kind:"admin", account:{kind:"admin"\|"staff", display_name, role_label, staff_code?}, expires_at}` |
+| POST | `/auth/sign-in` `{login 1–50, password 1–128}` | công khai | Khách → `{kind:"member", account:UserOut}`. Admin/nhân viên → `{kind:"admin", account:{kind:"admin"\|"staff", display_name, role_label, staff_code?, must_change_password}, expires_at}` |
 | POST | `/auth/google` `{credential}` | công khai | ID token Google (≤ 4096 ký tự). Kết quả như khách |
 | POST | `/auth/register/request` `{full_name 1–100, phone, password}` → 202 **(T-021)** | công khai | Bước 1 của đăng ký: gửi mã OTP, **chưa** tạo tài khoản. Trả `{resend_after, test_otp?}` (`test_otp` chỉ khi `OTP_TEST_MODE`). Họ tên và mật khẩu (đã băm) giữ ở bảng `registration_requests`, gắn với mã. Không tra SĐT đã có tài khoản hay chưa: mọi SĐT nhận cùng trả lời. Lỗi: 422 mật khẩu yếu hoặc trùng SĐT (`E-AUTH-26`) · 429 `E-SEC-5` (quá 10 lần/giờ/IP) hoặc `E-AUTH-13` · 503 `E-AUTH-23` (không có kênh OTP) |
 | POST | `/auth/register/verify` `{phone, otp}` → 201 **(T-021)** | công khai | Bước 2: mã đúng thì trong **một transaction** tạo tài khoản (SĐT đã xác minh) và hồ sơ hội viên, rồi đăng nhập luôn (cookie JWT). Trả `{account: UserOut, member_code, upgraded_from_temp}`. Lỗi: 400 `E-AUTH-14` / `E-AUTH-15` · 409 `E-AUTH-22` (kèm `phone`; chỉ báo sau khi nhập đúng mã) · 403 `E-AUTH-31` (hội viên cùng SĐT đang Ngừng) |
 | POST | `/auth/register` → **410** `E-AUTH-32` **(T-021)** | công khai | Đăng ký không OTP đã đóng. Trước T-021 route này nhận `{full_name, phone, password}` và tạo tài khoản luôn |
 | POST | `/auth/refresh` · `/auth/logout` · GET `/auth/me` | khách | Như cũ; JWT mang thêm claim `ver` |
-| GET | `/admin/auth/me` | Admin/nhân viên | `{account, expires_at}` |
+| GET | `/admin/auth/me` | Admin/nhân viên | `{account, expires_at}`; gọi được cả khi còn phải đổi mật khẩu |
+| POST | `/admin/account/first-password` `{new_password}` → 204 | Admin/nhân viên đang bị bắt đổi | Thay mật khẩu được giao, không hỏi mật khẩu hiện tại; giữ phiên này, đăng xuất nơi khác. Lỗi: 403 `E-AUTH-2` (không bị yêu cầu đổi) · 422 `weak_password` / `E-AUTH-26` / `E-AUTH-40` |
 | POST | `/admin/auth/logout` | Admin/nhân viên | Thu hồi phiên hiện tại |
 | GET | `/auth/password-reset/channels` | công khai | `{email: bool, phone: bool}`: web đang gửi được mã qua đâu (cả web, không theo SĐT). Giao diện hiện bước chọn khi có cả hai |
 | POST | `/auth/password-reset/request` `{phone, channel?}` → 202 | công khai | `channel`: `email` \| `phone`, chỉ gửi đúng đường đó. Không gửi `channel` = email trước, không có thì SĐT. `{resend_after}`; chế độ thử thêm `test_otp` (mục 11.5). Đường đang không gửi được → 503 `E-AUTH-23`, giống nhau cho mọi số |
@@ -1053,6 +1054,8 @@ Trang `/admin/nhan-vien` (menu "Nhân viên"). Nhân viên gọi các route này
 | DELETE | `/admin/staff/{id}/sessions/{sid}` | Đăng xuất từ xa một phiên (`revoked_by_admin`) |
 
 Giao diện: nút **Tạo mật khẩu ngẫu nhiên**; sau khi tạo hiện mã + tên đăng nhập với nút **Sao chép tên đăng nhập** / **Sao chép cả mật khẩu** (mật khẩu không hiện lại sau khi rời trang); **Khóa** cần bấm hai lần ("Bấm lần nữa để khóa"), rồi **Mở khóa**; **Phiên đang mở (n)** liệt kê phiên với nút **Đăng xuất** từng phiên. Mọi thao tác ghi nhật ký (`staff.create`, `staff.update`, `staff.disable`, `staff.enable`, `staff.password_reset`, `auth.session_revoked`).
+
+**Mật khẩu được giao.** Tạo nhân viên, đặt lại mật khẩu nhân viên và seed Admin đầu tiên bật `must_change_password`. Phiên quản trị còn cờ này nhận 403 `E-AUTH-25` ở mọi API quản trị và `/push/*` cần đăng nhập; chỉ `GET /admin/auth/me`, `POST /admin/account/first-password` và `POST /admin/auth/logout` dùng được. Giao diện chuyển sang `/doi-mat-khau`. Cờ tắt khi đặt mật khẩu mới, Quên mật khẩu hoặc lệnh `reset_admin_password`. Ba websocket chỉ nhận token hội viên hoặc mã màn hình TV.
 
 ### 11.4 OTP và quên mật khẩu
 
@@ -1108,7 +1111,7 @@ Mã đi **email** (`email_verify`, `password_reset` gửi tới email): đã c�
 | E-AUTH-37 | 409 | "Email này đã được xác minh." |
 | E-AUTH-38 | 503 | "Chưa gửi được mã qua email. Vui lòng thử lại sau hoặc liên hệ sân." Chưa có kênh email, hoặc hết trần thư trong ngày |
 | E-AUTH-39 | 409 | "Email trong hồ sơ vừa được đổi ở nơi khác. Vui lòng xem lại email rồi xác minh lại." |
-| E-AUTH-40 | 422 | "Mật khẩu mới phải khác mật khẩu cũ." Người dùng tự đặt mật khẩu: `/auth/password/change`, `/admin/account/password`, `/auth/password-reset/confirm` (ở đây `reset_token` vẫn dùng được để nhập lại). Không áp khi sân hoặc Admin đặt mật khẩu cho người khác |
+| E-AUTH-40 | 422 | "Mật khẩu mới phải khác mật khẩu cũ." Người dùng tự đặt mật khẩu: `/auth/password/change`, `/admin/account/password`, `/admin/account/first-password` (so với mật khẩu được giao), `/auth/password-reset/confirm` (ở đây `reset_token` vẫn dùng được để nhập lại). Không áp khi sân hoặc Admin đặt mật khẩu cho người khác |
 | E-STAFF-1 | 404 | "Không tìm thấy nhân viên." (id không phải nhân viên cũng báo vậy) |
 | E-STAFF-2 | 404 | "Không tìm thấy phiên đăng nhập." |
 | E-WEB-8 | 403 | "Vui lòng xác minh số điện thoại trước khi thanh toán." (mục 10.3; T-023 đổi từ "…trước khi đặt sân.") |

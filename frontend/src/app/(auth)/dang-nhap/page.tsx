@@ -48,7 +48,10 @@ async function RedirectIfSignedIn({ searchParams }: Pick<PageProps<"/dang-nhap">
   const next = safeNext(typeof raw === "string" ? raw : null, "");
   // Máy chủ không phản hồi thì vẫn hiện form, người dùng thử đăng nhập sau
   const admin = await getAdminSession().catch(() => null);
-  if (admin?.ok) redirect(destination("admin", next));
+  if (admin?.ok) {
+    if (!admin.session.account.must_change_password) redirect(destination("admin", next));
+    redirect(next ? `/doi-mat-khau?next=${encodeURIComponent(next)}` : "/doi-mat-khau");
+  }
   const { user } = await readCurrentUser();
   if (user) {
     const isMember = (user as { is_member?: boolean }).is_member === true;
