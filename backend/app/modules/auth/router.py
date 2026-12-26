@@ -18,6 +18,7 @@ from app.modules.auth import (
     cookies,
     google,
     login,
+    member_accounts,
     membership,
     phone,
     recovery,
@@ -258,10 +259,21 @@ async def email_verify(data: EmailOtpIn, user: CurrentCustomer, session: Session
 admin_router = APIRouter(prefix="/admin/auth", tags=["admin: auth"])
 
 
-async def current_admin(state: AuthStateDep) -> tuple[AdminSession, User]:
+async def current_admin_any_state(state: AuthStateDep) -> tuple[AdminSession, User]:
+    """Kể cả còn phải đổi mật khẩu – chỉ cho ``/admin/auth/me`` và đặt mật khẩu lần đầu."""
     if state.admin_session is None or state.user is None:
         raise unauthenticated(state.reason)
     return state.admin_session, state.user
+
+
+AdminSessionAnyState = Annotated[tuple[AdminSession, User], Depends(current_admin_any_state)]
+
+
+async def current_admin(current: AdminSessionAnyState) -> tuple[AdminSession, User]:
+    """Admin / NV đã thay mật khẩu được giao; chưa -> 403 ``E-AUTH-25``."""
+    if current[1].must_change_password:
+        raise member_accounts.must_change()
+    return current
 
 
 AdminSessionDep = Annotated[tuple[AdminSession, User], Depends(current_admin)]

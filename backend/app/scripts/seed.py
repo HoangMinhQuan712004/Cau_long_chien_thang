@@ -173,6 +173,7 @@ async def seed_admin(session) -> None:
             hashed_password=hash_password(password),
             role=Role.ADMIN,
             is_active=True,
+            must_change_password=True,  # mật khẩu đặt trong cấu hình máy chủ
         )
     )
     print("Created admin (FIRST_ADMIN_PHONE)")

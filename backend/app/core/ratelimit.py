@@ -22,8 +22,9 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from app.core.config import settings
 from app.core.context import client_ip
 from app.core.errors import AppError
-from app.core.permissions import OptionalPrincipal
 from app.core.security import decode_token
+from app.modules.auth.deps import AuthStateDep
+from app.modules.auth.sessions import actor_type_of
 
 logger = logging.getLogger(__name__)
 
@@ -220,9 +221,11 @@ def rate_limit(
     (mức cấu hình trong ``settings``).
     """
 
-    async def dependency(principal: OptionalPrincipal) -> None:
-        if key == "user" and principal is not None:
-            k = principal.key
+    # Đọc thẳng phiên, không qua ``OptionalPrincipal``: đếm lượt không phải là kiểm quyền, phiên
+    # còn mật khẩu được giao vẫn dùng đường công khai như thường
+    async def dependency(state: AuthStateDep) -> None:
+        if key == "user" and state.user is not None:
+            k = f"{actor_type_of(state.user.role)}:{state.user.id}"  # như ``Principal.key``
         else:
             k = client_ip() or "unknown"
         retry_after = await check(scope, k, limit() if callable(limit) else limit, window_s)

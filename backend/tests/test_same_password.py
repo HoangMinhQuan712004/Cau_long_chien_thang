@@ -72,6 +72,7 @@ async def member_change(session, current, new):
 
 
 async def admin_change(session, current, new):
+    session.scalars_left.append(9)  # đọc dưới khóa: phiên đang gọi vẫn mở
     await admin_account.change_password(session, 1, 9, current, new)
 
 
