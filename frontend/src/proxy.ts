@@ -197,7 +197,9 @@ export async function proxy(request: NextRequest) {
     }
   }
 
-  const hasSession = request.cookies.has(isAdmin ? ADMIN : ACCESS) || (cookieHeader !== null && /(?:^|;\s*)access_token=/.test(cookieHeader));
+  // /doi-mat-khau dùng chung: hội viên (JWT) và Admin / nhân viên (phiên quản trị)
+  const hasAdminSession = (isAdmin || pathname === "/doi-mat-khau") && request.cookies.has(ADMIN);
+  const hasSession = hasAdminSession || (!isAdmin && request.cookies.has(ACCESS)) || (cookieHeader !== null && /(?:^|;\s*)access_token=/.test(cookieHeader));
   if (protectedPath && !hasSession) {
     const login = new URL("/dang-nhap", request.url);
     login.searchParams.set("next", pathname + search);

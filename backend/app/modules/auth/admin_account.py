@@ -16,6 +16,7 @@ from app.core.audit import AuditActor, audit, audit_change
 from app.core.errors import AppError
 from app.core.security import hash_password, verify_password
 from app.modules.auth import member_accounts, sessions
+from app.modules.auth.deps import unauthenticated
 from app.modules.auth.models import AdminSession, Role, SessionEndReason, User, UserAvatar
 from app.modules.auth.schemas import AdminProfileOut, MySessionOut
 
@@ -44,19 +45,36 @@ def _self_actor(user: User) -> AuditActor:
     )
 
 
-async def _lock_self(session: AsyncSession, user_id: int) -> User:
-    user = await session.scalar(select(User).where(User.id == user_id).with_for_update())
+async def _lock_self(session: AsyncSession, user_id: int, session_id: int) -> User:
+    """Khóa dòng tài khoản của người đang gọi rồi **đọc lại**: lúc kiểm phiên ``User`` đã nạp vào
+    session này, không ``populate_existing`` thì ORM trả bản cũ.
+
+    Phiên đang gọi bị thu hồi trong lúc chờ khóa (Admin vừa đặt lại mật khẩu) -> 401, không ghi gì.
+    """
+    user = await session.scalar(
+        select(User)
+        .where(User.id == user_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
     if user is None or not user.is_active:
-        raise AppError("E-AUTH-1", "Chưa đăng nhập", 401, reason="unauthenticated")
+        raise unauthenticated()
+    open_session = await session.scalar(
+        select(AdminSession.id).where(
+            AdminSession.id == session_id, AdminSession.revoked_at.is_(None)
+        )
+    )
+    if open_session is None:
+        raise unauthenticated("password_changed")
     return user
 
 
-async def rename(session: AsyncSession, user_id: int, full_name: str) -> User:
+async def rename(session: AsyncSession, user_id: int, session_id: int, full_name: str) -> User:
     """Admin tự sửa họ tên (NV không được: họ tên NV do Admin quản lý).
 
     ``full_name`` đã được ``AdminProfileIn`` gộp khoảng trắng và kiểm độ dài.
     """
-    user = await _lock_self(session, user_id)
+    user = await _lock_self(session, user_id, session_id)
     if user.role != Role.ADMIN:
         raise AppError("E-AUTH-2", "Không có quyền thực hiện thao tác này", 403)
     if full_name != user.full_name:
@@ -83,12 +101,44 @@ async def change_password(
     mã phía khách).
     """
     hashed = hash_password(new_password)  # băm trước khi khóa dòng
-    user = await _lock_self(session, user_id)
+    user = await _lock_self(session, user_id, session_id)
     if not (user.hashed_password and verify_password(current, user.hashed_password)):
         raise AppError("E-AUTH-28", "Mật khẩu hiện tại không đúng.", 400)
     if await member_accounts.reuses_password(user, new_password):
         raise member_accounts.same_as_old()
+    await _replace_own_password(session, user, hashed, session_id)
+
+
+async def set_first_password(
+    session: AsyncSession, user: User, session_id: int, new_password: str
+) -> None:
+    """Thay mật khẩu được giao (Admin / NV còn cờ ``must_change_password``), giữ phiên đang dùng.
+
+    Không hỏi mật khẩu hiện tại: vừa nhập lúc đăng nhập. Không còn cờ -> 403 E-AUTH-2 (đổi ở Hồ
+    sơ của tôi); trùng SĐT -> 422 E-AUTH-26; trùng mật khẩu được giao -> 422 E-AUTH-40.
+    """
+    _require_handed_over(user)  # không còn gì phải thay thì khỏi băm
+    hashed = hash_password(new_password)  # băm trước khi khóa dòng
+    user = await _lock_self(session, user.id, session_id)
+    _require_handed_over(user)  # request song song có thể vừa đổi xong
+    if user.phone and new_password == user.phone:
+        raise member_accounts.same_as_phone()
+    if await member_accounts.reuses_password(user, new_password):
+        raise member_accounts.same_as_old()
+    await _replace_own_password(session, user, hashed, session_id)
+
+
+def _require_handed_over(user: User) -> None:
+    if not user.must_change_password:
+        raise AppError("E-AUTH-2", "Không có quyền thực hiện thao tác này", 403)
+
+
+async def _replace_own_password(
+    session: AsyncSession, user: User, hashed: str, session_id: int
+) -> None:
+    """Commit: thay mật khẩu, bỏ cờ bắt đổi, đăng xuất nơi khác, ghi Lịch sử thao tác."""
     revoked = await sessions.replace_password(session, user, hashed, keep_session_id=session_id)
+    user.must_change_password = False
     audit(
         session,
         _self_actor(user),
@@ -100,10 +150,12 @@ async def change_password(
     await session.commit()
 
 
-async def save_avatar(session: AsyncSession, user_id: int, data: bytes, crop: images.Crop) -> str:
+async def save_avatar(
+    session: AsyncSession, user_id: int, session_id: int, data: bytes, crop: images.Crop
+) -> str:
     """Tự đổi ảnh đại diện (ghi đè), trả etag. Giải mã ở thread riêng, trước khi khóa dòng."""
     clean = await asyncio.to_thread(images.process_square, data, crop)
-    user = await _lock_self(session, user_id)
+    user = await _lock_self(session, user_id, session_id)
     etag = images.etag_of(clean)
     # Đã khóa dòng tài khoản -> đọc trạng thái cũ không lệch với lần đổi song song
     had_avatar = await sessions.my_avatar_url(session, user.id) is not None
@@ -128,9 +180,9 @@ async def save_avatar(session: AsyncSession, user_id: int, data: bytes, crop: im
     return etag
 
 
-async def delete_avatar(session: AsyncSession, user_id: int) -> None:
+async def delete_avatar(session: AsyncSession, user_id: int, session_id: int) -> None:
     """Tự xóa ảnh -> về chữ cái; chưa có ảnh -> không làm gì, không ghi nhật ký."""
-    user = await _lock_self(session, user_id)
+    user = await _lock_self(session, user_id, session_id)
     result = await session.execute(delete(UserAvatar).where(UserAvatar.user_id == user.id))
     if result.rowcount:
         change = audit_change("Ảnh đại diện", "Có ảnh", None)

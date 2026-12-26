@@ -136,6 +136,19 @@ export async function getCurrentUser(): Promise<User | null> {
   return user;
 }
 
+// Lý do hết phiên ⇒ câu giải thích ở màn đăng nhập (?ly-do=…): hết hạn (30 ngày không dùng), đổi mật khẩu, Admin khóa tài khoản
+const REASON_PARAM: Partial<Record<AdminSessionError, string>> = {
+  expired: "het-han",
+  password_changed: "doi-mat-khau",
+  account_disabled: "tai-khoan-khoa",
+};
+
+/** Màn đăng nhập cho người vừa mất phiên quản trị. */
+export function adminSignInPath(reason: AdminSessionError): string {
+  const param = REASON_PARAM[reason];
+  return `/dang-nhap?next=/admin${param ? `&ly-do=${param}` : ""}`;
+}
+
 /**
  * Phiên Admin/nhân viên (cookie `admin_session`); lỗi ⇒ lý do để màn đăng nhập giải thích. Một lần mỗi request.
  * `unavailable`: backend quá tải / lỗi (429, 5xx) – phiên có thể vẫn còn, không được đưa về màn đăng nhập.

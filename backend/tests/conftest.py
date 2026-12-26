@@ -153,6 +153,7 @@ async def setup_db() -> AsyncIterator[None]:
     # env.py của alembic tự chạy asyncio.run -> chạy ở thread riêng
     await asyncio.to_thread(_alembic_upgrade_head)
     await seed.main()
+    await finish_handover(User.role == Role.ADMIN)
     yield
     await engine.dispose()
 
@@ -177,6 +178,16 @@ def reset_phone_tokens() -> None:
     from tests.helpers_web import forget_phone_tokens
 
     forget_phone_tokens()
+
+
+async def finish_handover(who) -> None:
+    """Coi như người được giao mật khẩu đã thay xong (``who``: điều kiện trên ``User``).
+
+    Test tạo nhân viên / seed Admin rồi đăng nhập dùng tiếp bằng mật khẩu đó; còn cờ thì mọi API
+    quản trị trả 403 E-AUTH-25. Chính việc chặn được kiểm ở ``test_handover_password*.py``."""
+    async with SessionLocal() as s:
+        await s.execute(update(User).where(who).values(must_change_password=False))
+        await s.commit()
 
 
 def _client() -> AsyncClient:
@@ -334,6 +345,7 @@ async def staff(admin: AsyncClient) -> AsyncIterator[AsyncClient]:
         )
         assert created.status_code == 201, created.text
         _staff_username = created.json()["username"]
+        await finish_handover(User.username == _staff_username)
     async with _client() as c:
         r = await sign_in(c, _staff_username, STAFF_PASSWORD)
         assert r.status_code == 200, r.text

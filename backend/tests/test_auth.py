@@ -20,7 +20,7 @@ from app.modules.auth import site_map
 from app.modules.auth.models import AdminSession, RolePermission, User
 from app.modules.auth.utils import normalize_phone, staff_username
 from app.modules.members.models import Customer
-from tests.conftest import API, _client, register, sign_in, unique_phone
+from tests.conftest import API, _client, finish_handover, register, sign_in, unique_phone
 
 STAFF = f"{API}/admin/staff"
 PASSWORD = "Password123"
@@ -29,6 +29,7 @@ PASSWORD = "Password123"
 async def create_staff(admin, name: str = "Nguyễn Văn An") -> dict:
     r = await admin.post(STAFF, json={"full_name": name, "password": PASSWORD})
     assert r.status_code == 201, r.text
+    await finish_handover(User.id == r.json()["id"])
     return r.json()
 
 
@@ -69,6 +70,7 @@ async def test_admin_signs_in_by_phone(login):
             "display_name": "Chủ sân",  # full_name của Admin trong seed
             "role_label": "Admin",
             "staff_code": None,
+            "must_change_password": False,
         }
         cookie = r.headers.get("set-cookie", "")
         assert "admin_session=" in cookie and "HttpOnly" in cookie

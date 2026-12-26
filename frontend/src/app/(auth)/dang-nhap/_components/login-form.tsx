@@ -81,7 +81,7 @@ export function LoginForm({ t, canRestore }: { t: Dictionary["login"]; canRestor
         router.replace(to);
         router.refresh();
       };
-      // Hội viên đăng nhập lần đầu bằng mật khẩu = SĐT ⇒ bắt đổi mật khẩu trước
+      // Đăng nhập bằng mật khẩu người khác đặt ⇒ bắt đổi mật khẩu trước
       if (result.mustChangePassword) go(next ? `/doi-mat-khau?next=${encodeURIComponent(next)}` : "/doi-mat-khau");
       else if (result.kind === "member") void memberDestination(next).then(go);
       else go(destination(result.kind, next));

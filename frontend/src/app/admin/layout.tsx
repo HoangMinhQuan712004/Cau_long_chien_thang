@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { FeedbackHost } from "@/components/feedback/feedback-host";
 import { getDictionary } from "@/i18n/dictionaries";
-import { type AdminSessionError, getAdminSession, getBranding } from "@/lib/api/server";
+import { adminSignInPath, getAdminSession, getBranding } from "@/lib/api/server";
 import { safeNext } from "@/lib/safe-next";
 import { adminBrand } from "@/lib/site";
 import { AdminShell } from "./_components/admin-shell";
@@ -17,13 +17,6 @@ export async function generateMetadata(): Promise<Metadata> {
     robots: { index: false, follow: false },
   };
 }
-
-// Lý do hết phiên ⇒ câu giải thích ở màn đăng nhập (?ly-do=…): hết hạn (30 ngày không dùng), đổi mật khẩu, Admin khóa tài khoản
-const REASON_PARAM: Partial<Record<AdminSessionError, string>> = {
-  expired: "het-han",
-  password_changed: "doi-mat-khau",
-  account_disabled: "tai-khoan-khoa",
-};
 
 export default function AdminLayout({ children }: LayoutProps<"/admin">) {
   return (
@@ -66,9 +59,11 @@ async function Shell({ children }: { children: React.ReactNode }) {
       </div>
     );
   }
-  if (!result.ok) {
-    const reason = REASON_PARAM[result.reason];
-    redirect(`/dang-nhap?next=/admin${reason ? `&ly-do=${reason}` : ""}`);
+  if (!result.ok) redirect(adminSignInPath(result.reason));
+  // Còn mật khẩu được giao ⇒ mọi trang quản trị về màn đặt mật khẩu mới (máy chủ cũng chặn API)
+  if (result.session.account.must_change_password) {
+    const path = safeNext((await headers()).get("x-pathname"), "/admin");
+    redirect(`/doi-mat-khau?next=${encodeURIComponent(path)}`);
   }
   const { account, avatar_url: avatarUrl, perms, menu_order: menuOrder } = result.session;
   const [t, { name: siteName, logo_url: logoUrl }, cookieStore] = await Promise.all([

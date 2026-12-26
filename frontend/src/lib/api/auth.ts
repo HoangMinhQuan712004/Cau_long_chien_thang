@@ -21,7 +21,7 @@ type LoginErrorCode =
   | "unavailable";
 
 export type LoginResult =
-  // `mustChangePassword`: khách hội viên còn mật khẩu ban đầu (= SĐT) ⇒ đi thẳng /doi-mat-khau (T-015)
+  // `mustChangePassword`: còn mật khẩu người khác đặt (hội viên = SĐT, Admin / NV được giao) ⇒ đi thẳng /doi-mat-khau
   | { ok: true; kind: "admin" | "member"; mustChangePassword: boolean }
   | { ok: false; code: LoginErrorCode; retryAfter?: number };
 
@@ -48,7 +48,7 @@ function toFailure(error: unknown, response?: Response): Extract<LoginResult, { 
 
 // Kết quả đăng nhập thành công (Admin / khách)
 function toSuccess(data: SignInData): LoginResult {
-  return { ok: true, kind: data.kind, mustChangePassword: data.kind === "member" && data.account.must_change_password };
+  return { ok: true, kind: data.kind, mustChangePassword: data.account.must_change_password };
 }
 // Lấy theo response của API (không phụ thuộc tên schema của từng nhánh)
 type SignInData = operations["sign_in_api_v1_auth_sign_in_post"]["responses"][200]["content"]["application/json"];

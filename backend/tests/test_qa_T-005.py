@@ -34,8 +34,9 @@ from sqlalchemy.exc import DBAPIError
 from app.core.config import settings
 from app.core.db import SessionLocal, engine
 from app.main import app
+from app.modules.auth.models import User
 from app.modules.booking_engine.testing import make_allocation, release_allocation
-from tests.conftest import API, vn_today
+from tests.conftest import API, finish_handover, vn_today
 from tests.qa_accounts import db_account
 
 B = f"{API}/booking"
@@ -195,6 +196,7 @@ async def _registered(role_by_admin: tuple | None = None):
                 f"{API}/admin/staff", json={"full_name": f"QA Nhan Vien {n}", "password": password}
             )
             assert r.status_code == 201, r.text
+            await finish_handover(User.id == r.json()["id"])
             r = await c.post(
                 f"{API}/auth/sign-in", json={"login": r.json()["username"], "password": password}
             )

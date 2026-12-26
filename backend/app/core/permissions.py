@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.audit import AuditActor
 from app.core.errors import AppError
 from app.modules.auth.deps import AuthStateDep, SessionDep, unauthenticated
+from app.modules.auth.member_accounts import must_change
 from app.modules.auth.models import RolePermission, User
 from app.modules.auth.sessions import actor_label, actor_type_of
 
@@ -154,9 +155,14 @@ async def load_perms(session: AsyncSession, user: User) -> frozenset[Perm]:
 
 
 async def get_optional_principal(state: AuthStateDep, session: SessionDep) -> Principal | None:
-    """Phiên quản trị (Admin / NV) hoặc JWT khách – ADR-008 §3."""
+    """Phiên quản trị (Admin / NV) hoặc JWT khách – ADR-008 §3.
+
+    Phiên quản trị còn mật khẩu được giao -> 403 ``E-AUTH-25`` ở mọi route đi qua đây.
+    """
     if state.user is None:
         return None
+    if state.admin_session is not None and state.user.must_change_password:
+        raise must_change()
     perms = await load_perms(session, state.user)
     return principal_of(state.user, perms, state.admin_session.id if state.admin_session else None)
 
