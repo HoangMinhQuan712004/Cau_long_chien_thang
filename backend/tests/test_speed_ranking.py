@@ -4,12 +4,14 @@ import uuid
 from datetime import UTC, date, datetime
 
 import pytest
-from sqlalchemy import delete, update
+from sqlalchemy import delete, event, update
+from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 
 from app.core.config import settings
 from app.core.db import SessionLocal
 from app.modules.members.models import Customer
+from app.modules.records import service
 from app.modules.records.models import SpeedRecord
 from app.modules.records.service import period_bounds
 from tests import test_play_rooms as base
@@ -97,6 +99,10 @@ async def test_ranking_order_ties_privacy_gap_and_inactive(people):
         "resource_name": None,
         "is_me": False,
         "video": None,
+        "nickname": None,
+        "tier": None,
+        "racket": None,
+        "play_stats": None,
     }
     assert top[1]["display_name"] == "Tay Vợt 00"
     assert not any(r["is_me"] for r in top)
@@ -117,7 +123,12 @@ async def test_ranking_order_ties_privacy_gap_and_inactive(people):
         "speed_kmh": 300,
         "measured_at": d["me"]["measured_at"],
         "gap_to_top10": None,
+        "resource_name": None,
         "video": None,
+        "nickname": None,
+        "tier": None,
+        "racket": None,
+        "play_stats": None,
     }
 
     # Tháng 4 (giờ VN): chỉ số đo 400 của Tay Vợt 00
@@ -242,6 +253,10 @@ async def test_video_of_anonymous_plays_without_identity(people):
         "resource_name",
         "is_me",
         "video",
+        "nickname",
+        "tier",
+        "racket",
+        "play_stats",
     }
     assert "Tên Bị Ẩn" not in r.text and "Bí Mật" not in r.text
 
@@ -283,6 +298,10 @@ async def test_one_member_can_take_every_step_of_the_podium(admin, people):
     assert d["top"][2]["resource_name"] == court["name"] and d["top"][1]["resource_name"] is None
     assert datetime.fromisoformat(d["top"][1]["measured_at"]) == vn(2032, 1, 2)
     assert (d["me"]["rank"], d["me"]["speed_kmh"], d["me"]["gap_to_top10"]) == (1, 430, None)
+    assert d["me"]["resource_name"] is None  # cú tốt nhất (430) không ghi sân
+    await video_record(hv.customer_id, 440, vn(2032, 1, 10), None, court=court["code"])
+    d = await ranking(hv.client, "month", day)
+    assert d["me"]["resource_name"] == court["name"]
 
 
 async def test_my_rank_counts_every_record_and_ties_by_time_then_id(people):
@@ -365,3 +384,76 @@ async def test_empty_period_points_to_the_latest_record_day(people):
     assert empty["top"] == [] and empty["latest_day"] == "2400-06-15"
     full = await ranking(hv.client, "month", "2400-06-20")
     assert full["total_records"] == 1 and full["latest_day"] is None
+
+
+# ------------------------------------------------------------------ cột thông tin cạnh video (XH-4)
+
+
+def fake_career(monkeypatch) -> list[set[int]]:
+    """Mỗi người được hỏi đều "10 trận 7 thắng"; trả lại các lượt hỏi."""
+    asked: list[set[int]] = []
+
+    async def career(session, ids):
+        asked.append(set(ids))
+        return {cid: service.rooms.CareerStats(10, 7) for cid in ids}
+
+    monkeypatch.setattr(service.rooms, "career_stats", career)
+    return asked
+
+
+CARD = ("nickname", "tier", "racket", "play_stats")
+
+
+async def test_rows_carry_the_profile_card_and_hide_it_for_anonymous(people, monkeypatch):
+    shown, hidden = await people("Hiện Tên"), await people("Bị Ẩn")
+    await set_profile(
+        shown.customer_id, show_on_records=True, nickname="Sấm Sét", tier="Khá", racket="Yonex 99"
+    )
+    await set_profile(
+        hidden.customer_id, show_on_records=False, nickname="Bí Mật", tier="Yếu", racket="Lining"
+    )
+    await video_record(shown.customer_id, 466, vn(2033, 1, 2), YT_A)
+    await video_record(hidden.customer_id, 455, vn(2033, 1, 3), YT_B)
+    asked = fake_career(monkeypatch)
+    stats = {"matches": 10, "wins": 7, "losses": 3}
+
+    r = await shown.client.get(RANKING, params={"period": "month", "date": "2033-01-15"})
+    d = r.json()
+    open_row, anon_row = row_of(d, 466), row_of(d, 455)
+    assert [open_row[k] for k in CARD] == ["Sấm Sét", "Khá", "Yonex 99", stats]
+    assert [anon_row[k] for k in CARD] == [None] * 4
+    assert [d["me"][k] for k in CARD] == ["Sấm Sét", "Khá", "Yonex 99", stats]
+    assert "Bí Mật" not in r.text and "Lining" not in r.text
+    assert asked == [{shown.customer_id}]  # thành tích người ẩn danh không được nạp
+
+    mine = await ranking(hidden.client, "month", "2033-01-15")  # chính mình thì thấy
+    assert [row_of(mine, 455)[k] for k in CARD] == ["Bí Mật", "Yếu", "Lining", stats]
+    assert [mine["me"][k] for k in CARD] == ["Bí Mật", "Yếu", "Lining", stats]
+
+
+async def test_ranking_queries_do_not_grow_with_the_number_of_rows(people):
+    first = await people("Một")
+    await set_profile(first.customer_id, show_on_records=True)
+    await video_record(first.customer_id, 300, vn(2033, 2, 1), None)
+
+    async def statements() -> int:
+        seen = []
+
+        def before(*args):
+            seen.append(1)
+
+        event.listen(Engine, "before_cursor_execute", before)
+        try:
+            async with SessionLocal() as s:
+                await service.ranking(s, first.customer_id, "month", date(2033, 2, 15))
+        finally:
+            event.remove(Engine, "before_cursor_execute", before)
+        return len(seen)
+
+    one = await statements()
+    for i in range(9):
+        _rate_limit_backend.clear()
+        other = await people(f"Người {i}")
+        await set_profile(other.customer_id, show_on_records=True)
+        await video_record(other.customer_id, 290 - i, vn(2033, 2, 2), None)
+    assert one > 0 and await statements() == one

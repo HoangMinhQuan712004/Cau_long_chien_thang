@@ -25,6 +25,9 @@ export function periodTitle(r: Range) {
 /** Phần chữ sau tên kỳ: "tháng 10/2026", "năm 2026", "tuần 01/10 – 07/10/2026". */
 export const periodPhrase = (r: Range) => `${PERIODS.find((p) => p.key === r.period)?.noun ?? ""} ${periodTitle(r).replace(/^(Tháng|Năm) /, "")}`;
 
+/** Nhãn cột thông tin của một cú trên bảng: "Hạng 2 tháng 12/2026". */
+export const rankLabel = (rank: number, r: Range) => `Hạng ${rank} ${periodPhrase(r)}`;
+
 export function PeriodTabs({ period, onPeriod }: { period: Period; onPeriod: (p: Period) => void }) {
   return (
     <div role="tablist" aria-label="Kỳ xếp hạng" className="flex shrink-0 rounded-full bg-surface/15 p-1">

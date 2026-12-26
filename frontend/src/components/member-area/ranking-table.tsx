@@ -2,11 +2,12 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/member-area/avatar";
-import { Bolt, type Clip, type Me, NameText, PlayBadge, Playable, type Row, clipOf, hitText, play } from "@/components/member-area/ranking-parts";
+import { Bolt, type Me, NameText, PlayBadge, Playable, type Row, hitText, play } from "@/components/member-area/ranking-parts";
 import { CrownIcon } from "@/components/member-area/record-card";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { formatDayMonthYear, vnDate } from "@/lib/format";
+import { clipOf, type RowClip } from "@/lib/ranking-card";
 
 // Thẻ "Hạng của tôi" (số hạng leo dần) + bảng hạng 4–10 (dòng trượt vào, thanh tốc độ chạy dài; thứ hạng đổi thì dòng
 // trượt nhẹ tới chỗ mới) của Bảng xếp hạng. Chỉ animate transform / opacity; giảm chuyển động ⇒ hiện ngay.
@@ -56,7 +57,7 @@ function useFlip<T extends HTMLElement>(order: string) {
 }
 
 /** Thẻ "Hạng của tôi": viền vàng nhấn bên trái, các mục ngăn bằng vạch dọc, "Cách top 10" ô vàng bên phải. */
-export function MyRank({ me, total, noun, onPlay }: { me: Me | null; total: number; noun: string; onPlay: (c: Clip) => void }) {
+export function MyRank({ me, total, noun, onPlay }: { me: Me | null; total: number; noun: string; onPlay: (c: RowClip) => void }) {
   const rank = useClimb(me?.rank ?? 0, total);
   return (
     <section aria-label="Hạng của tôi" className="relative z-10 -mt-7 overflow-hidden rounded-card border border-accent/60 bg-surface shadow-[0_0.75rem_2rem_-0.5rem_color-mix(in_srgb,var(--foreground)_28%,transparent)] sm:-mt-10">
@@ -93,7 +94,7 @@ export function MyRank({ me, total, noun, onPlay }: { me: Me | null; total: numb
           </p>
           {me.video ? (
             <Button variant="secondary" className="order-4 h-10 px-3 text-sm sm:order-none sm:mr-4 sm:h-11 sm:px-4" onClick={() => {
-              const c = clipOf(me.display_name, me.speed_kmh, me.measured_at, me.video);
+              const c = clipOf(me);
               if (c) onPlay(c);
             }}>
               <span className="mr-2 inline-flex">
@@ -130,7 +131,7 @@ const TINTS = [
 const tintOf = (name: string) => TINTS[[...name].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % TINTS.length];
 
 /** Bảng hạng 4–10 (không hàng tiêu đề): hạng · hội viên · thanh tốc độ (xanh → vàng, tính từ mốc `floor`) · km/h. */
-export function RankRows({ rows, best, floor, onPlay, kiosk }: { rows: Row[]; best: number; floor: number; onPlay?: (c: Clip) => void; /** Màn hình TV: dòng thấp hơn, cột tên rộng, tên một hàng (đủ 10 người không phải cuộn) */ kiosk?: boolean }) {
+export function RankRows({ rows, best, floor, onPlay, kiosk }: { rows: Row[]; best: number; floor: number; onPlay?: (c: RowClip) => void; /** Màn hình TV: dòng thấp hơn, cột tên rộng, tên một hàng (đủ 10 người không phải cuộn) */ kiosk?: boolean }) {
   const list = useFlip<HTMLOListElement>(rows.map(rowKey).join());
   // Hiệu ứng vào (trượt vào, thanh chạy dài) chỉ cho lần hiện đầu: di chuyển dòng trong DOM làm trình duyệt chạy lại
   // animation CSS ⇒ gỡ class sau khi vào xong để lúc đổi hạng không bị mờ / chạy lại

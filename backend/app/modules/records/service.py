@@ -161,7 +161,19 @@ async def ranking(
             .order_by(*RANK_ORDER)
             .limit(1)
         )
-    courts = await _court_names(session, top)
+    courts = await _court_names(session, [*top, *([mine] if mine else [])])
+    # Cột thông tin cạnh video: nạp gộp một lần cho những người được phép lộ (mình, hoặc đang bật)
+    cards, played = await _profiles(
+        session,
+        {
+            r.customer_id
+            for r in (*top, *([mine] if mine else []))
+            if r.customer_id == customer_id or people[r.customer_id].show_on_records
+        },
+    )
+
+    def card(cid: int) -> dict:
+        return _card_fields(cards.get(cid), played.get(cid))
 
     def row(rank: int, r: SpeedRecord) -> SpeedRankingRow:
         p = people[r.customer_id]
@@ -176,6 +188,7 @@ async def ranking(
             resource_name=courts.get(r.court_code) if r.court_code else None,
             is_me=is_me,
             video=video.parse(r.video_url),
+            **card(r.customer_id),
         )
 
     me = None
@@ -191,8 +204,10 @@ async def ranking(
             avatar_url=_avatar_url(person),
             speed_kmh=mine.speed_kmh,
             measured_at=mine.measured_at,
+            resource_name=courts.get(mine.court_code) if mine.court_code else None,
             gap_to_top10=top[TOP - 1].speed_kmh - mine.speed_kmh if rank > TOP else None,
             video=video.parse(mine.video_url),
+            **card(customer_id),
         )
     return SpeedRanking(
         period=period,
@@ -331,6 +346,27 @@ def _play_stats(s: rooms.CareerStats | None) -> PlayStats | None:
     return PlayStats(matches=s.matches, wins=s.wins, losses=s.matches - s.wins)
 
 
+async def _profiles(
+    session: AsyncSession, ids: set[int]
+) -> tuple[dict[int, members.RecordCard], dict[int, rooms.CareerStats]]:
+    """Hồ sơ trên thẻ và tổng thắng / thua mọi thời gian, nạp gộp. ``ids`` chỉ gồm người được phép
+    lộ: người ẩn danh không nạp, nên không có đường lộ."""
+    return (
+        await members.record_cards(session, ids),
+        await rooms.career_stats(session, ids),
+    )
+
+
+def _card_fields(card: members.RecordCard | None, stats: rooms.CareerStats | None) -> dict:
+    """Các ô hồ sơ chung của thẻ kỷ lục và dòng xếp hạng (ẩn danh: truyền None cả hai)."""
+    return {
+        "nickname": card.nickname if card else None,
+        "tier": card.tier if card else None,
+        "racket": card.racket if card else None,
+        "play_stats": _play_stats(stats),
+    }
+
+
 async def record_breaks(
     session: AsyncSession,
     viewer_id: int,
@@ -431,10 +467,8 @@ async def _break_items(
     session: AsyncSession, viewer_id: int | None, shown: list[tuple[RecordBreak, int]]
 ) -> list[RecordBreakItem]:
     """Dòng trả ra API của các lần phá kỷ lục (kèm số ngày giữ)."""
-    cards = await members.record_cards(session, {b.customer_id for b, _ in shown if b.shown})
+    cards, played = await _profiles(session, {b.customer_id for b, _ in shown if b.shown})
     courts = await engine.resource_names(session) if any(b.court_code for b, _ in shown) else {}
-    # Tổng thắng / thua mọi thời gian; ẩn danh: không lộ thành tích (cùng quy tắc tên / avatar)
-    played = await rooms.career_stats(session, {b.customer_id for b, _ in shown if b.shown})
     items = []
     for b, held_days in shown:
         clip = video.parse(b.video_url)
@@ -454,14 +488,11 @@ async def _break_items(
                 ),
                 # Riêng API này: họ tên thật + biệt danh (người dùng chốt 06/11)
                 display_name=card.full_name if card else b.display_name,
-                nickname=card.nickname if card else None,
-                tier=card.tier if card else None,
                 avatar_url=b.avatar_url,
-                racket=card.racket if card else None,
                 resource_name=courts.get(b.court_code) if b.court_code else None,
                 is_me=b.customer_id == viewer_id,
                 video=clip,
-                play_stats=_play_stats(played.get(b.customer_id)) if b.shown else None,
+                **_card_fields(card, played.get(b.customer_id) if b.shown else None),
             )
         )
     return items

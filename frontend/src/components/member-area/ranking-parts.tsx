@@ -7,6 +7,7 @@ import { StageLights } from "@/components/member-area/stage-lights";
 import type { components } from "@/lib/api/schema";
 import { cn } from "@/lib/cn";
 import { vnDate } from "@/lib/format";
+import { clipOf, type RowClip } from "@/lib/ranking-card";
 import type { RecordVideo } from "@/lib/video";
 
 // Bục top 3 của Bảng xếp hạng (T-030, T-049, T-053) theo mẫu thiết kế: vương miện / huy chương, khối vàng – bạc – đồng số
@@ -14,15 +15,9 @@ import type { RecordVideo } from "@/lib/video";
 
 export type Row = components["schemas"]["SpeedRankingRow"];
 export type Me = components["schemas"]["SpeedMe"];
-/** Cú đập đang mở trong popup. */
-export type Clip = { name: string; speed: number; measuredAt?: string; video: RecordVideo };
-
 const dm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 /** "25/10 · Sân 5": ngày đạt (giờ VN) + sân – phân biệt các bậc của cùng một người (T-053 AC2). */
 export const hitText = (r: Pick<Row, "measured_at" | "resource_name">) => `${dm(vnDate(r.measured_at))}${r.resource_name ? ` · ${r.resource_name}` : ""}`;
-
-export const clipOf = (name: string, speed: number, measuredAt: string | undefined, video: RecordVideo | null | undefined): Clip | null =>
-  video ? { name, speed, measuredAt, video } : null;
 
 export const Bolt = ({ className }: { className?: string }) => (
   <svg viewBox="0 0 20 20" className={cn("size-4 shrink-0", className)} fill="currentColor" aria-hidden>
@@ -76,8 +71,8 @@ export function NameText({ name, tappable, className }: { name: string; tappable
   );
 }
 
-export const play = (r: Row, onPlay?: (c: Clip) => void) => () => {
-  const c = clipOf(r.display_name, r.speed_kmh, r.measured_at, r.video);
+export const play = (r: Row, onPlay?: (c: RowClip) => void) => () => {
+  const c = clipOf(r);
   if (c) onPlay?.(c);
 };
 
@@ -101,7 +96,7 @@ const PODIUM: Record<1 | 2 | 3, { order: string; ring: string; block: string; h:
   3: { order: "order-3", ring: "ring-medal-bronze", block: "from-[color-mix(in_srgb,var(--medal-bronze)_60%,white)] to-medal-bronze", h: "h-9 sm:h-14", avatar: 56, avatarSm: 40 },
 };
 
-function PodiumPlace({ row, place, onPlay, kiosk }: { row: Row; place: 1 | 2 | 3; onPlay?: (c: Clip) => void; kiosk?: boolean }) {
+function PodiumPlace({ row, place, onPlay, kiosk }: { row: Row; place: 1 | 2 | 3; onPlay?: (c: RowClip) => void; kiosk?: boolean }) {
   const video = onPlay ? row.video : null;
   const tight = kiosk && Boolean(video); // TV hẹp hơn 640px: chừa chỗ cho ▶ nằm trong viên tốc độ
   const p = PODIUM[place];
@@ -183,7 +178,7 @@ function PodiumPlace({ row, place, onPlay, kiosk }: { row: Row; place: 1 | 2 | 3
 
 /** Bục top 3 trong banner, có đèn rọi sân khấu. `kiosk` (màn hình TV): người không có video không bấm được gì (tên không mở
  *  rộng), người có video luôn thấy nút ▶ kể cả màn hẹp. */
-export function Podium({ top3, onPlay, kiosk }: { top3: Row[]; onPlay?: (c: Clip) => void; kiosk?: boolean }) {
+export function Podium({ top3, onPlay, kiosk }: { top3: Row[]; onPlay?: (c: RowClip) => void; kiosk?: boolean }) {
   return (
     <div className="relative">
       <StageLights />

@@ -1579,12 +1579,16 @@ Audit `room.lineup_set` (người làm: khách là Host): `detail` có `match_no
 ```json
 { "period": "month", "start": "2026-11-01", "end": "2026-11-30", "total_members": 14, "total_records": 37,
   "top": [ { "rank": 1, "display_name": "Minh", "avatar_url": "…", "speed_kmh": 312,
-             "measured_at": "…", "resource_name": "Sân 2", "is_me": false, "video": null } ],
+             "measured_at": "…", "resource_name": "Sân 2", "is_me": false, "video": null,
+             "nickname": "Minh", "tier": "Khá", "racket": "Yonex 99",
+             "play_stats": { "matches": 10, "wins": 7, "losses": 3 } } ],
   "me": { "rank": 11, "display_name": "Minh", "avatar_url": "…", "speed_kmh": 268,
-          "measured_at": "…", "gap_to_top10": 9, "video": null },
+          "measured_at": "…", "resource_name": "Sân 1", "gap_to_top10": 9, "video": null,
+          "nickname": "Minh", "tier": "Khá", "racket": null, "play_stats": null },
   "bar_floor_kmh": 200 }
 ```
 
+- `nickname`, `tier`, `racket`, `play_stats` (cho cột thông tin cạnh video; `top[]`, `me` và cả `GET /tv/ranking`): như thẻ Video & kỷ lục (mục 13.8). Người ẩn danh: cả bốn `null`; chính mình thì thấy. Nạp gộp một lần cho cả bảng, số câu SQL không tăng theo số dòng.
 - Kỳ theo giờ VN: tuần T2 → CN, tháng dương lịch, năm dương lịch. `start` và `end` là ngày, `end` tính cả ngày đó.
 - `top` tối đa 10 dòng. `me = null` khi mình chưa có số đo trong kỳ. `gap_to_top10` = km/h hạng 10 − km/h của mình; `null` khi đã trong top 10. `bar_floor_kmh` = 200, mốc đầu thanh tốc độ cho giao diện.
 - **Xếp hạng theo từng cú đập (T-053, đã vào `dev`; thay quy tắc "mỗi hội viên một số đo cao nhất" của T-030):** mỗi **cú đập** (số đo `approved` trong kỳ) là một dòng. Thứ tự: km/h giảm dần, bằng nhau thì cú đo sớm hơn xếp trên, rồi tới `id`. Mỗi cú một hạng, không đồng hạng: hạng là 1..n liên tục, và **một người có thể chiếm nhiều bậc** (kể cả cả top 3). `total_records` = số cú trong kỳ (mẫu của "#n / m"); `total_members` giữ nghĩa là số hội viên có số đo trong kỳ, sau khi loại người không đủ điều kiện.

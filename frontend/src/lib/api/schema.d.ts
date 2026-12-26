@@ -8847,6 +8847,20 @@ export interface components {
         /** SpeedMe */
         SpeedMe: {
             /**
+             * Nickname
+             * @description null khi không đặt biệt danh hoặc ẩn danh
+             */
+            nickname: string | null;
+            /** Tier */
+            tier: string | null;
+            /**
+             * Racket
+             * @description Vợt hiện tại trong hồ sơ, không phải vợt lúc đo
+             */
+            racket: string | null;
+            /** @description Tổng thắng / thua mọi thời gian trong Lịch sử chơi; null: ẩn danh hoặc chưa có trận nào đã lưu */
+            play_stats: components["schemas"]["PlayStats"] | null;
+            /**
              * Rank
              * @description Hạng cú tốt nhất của mình trong kỳ (T-053)
              */
@@ -8868,6 +8882,11 @@ export interface components {
              * Format: date-time
              */
             measured_at: string;
+            /**
+             * Resource Name
+             * @description Sân của đúng cú đập đó
+             */
+            resource_name: string | null;
             /**
              * Gap To Top10
              * @description km/h hạng 10 − của mình; null khi mình đã trong top 10
@@ -8925,6 +8944,20 @@ export interface components {
         };
         /** SpeedRankingRow */
         SpeedRankingRow: {
+            /**
+             * Nickname
+             * @description null khi không đặt biệt danh hoặc ẩn danh
+             */
+            nickname: string | null;
+            /** Tier */
+            tier: string | null;
+            /**
+             * Racket
+             * @description Vợt hiện tại trong hồ sơ, không phải vợt lúc đo
+             */
+            racket: string | null;
+            /** @description Tổng thắng / thua mọi thời gian trong Lịch sử chơi; null: ẩn danh hoặc chưa có trận nào đã lưu */
+            play_stats: components["schemas"]["PlayStats"] | null;
             /** Rank */
             rank: number;
             /**

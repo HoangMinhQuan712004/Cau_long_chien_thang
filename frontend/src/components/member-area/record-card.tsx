@@ -6,6 +6,7 @@ import type { RecordBreakItem } from "@/components/records/requests";
 import { RacketIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 import { formatDayMonth, formatTime, vnDate, weekdayIndex } from "@/lib/format";
+import { badgeCrown, type CardItem, racketLabel } from "@/lib/ranking-card";
 import { labelParts } from "@/lib/tv";
 
 // Thẻ kỷ lục bên cạnh trình phát (T-048 AC2, AC4): phần đầu vàng (số km/h có vệt sáng lướt + sao nháy), người phá kỷ lục
@@ -109,15 +110,13 @@ function InfoTile({ icon, label, gold = false, children }: { icon: React.ReactNo
 
 /** Thẻ "Kỷ lục hiện tại" / "Kỷ lục ngày dd/mm" bên cạnh trình phát. Máy tính: phần thân gọn, phần đầu vàng giãn ra
  * cho thẻ cao bằng video 16:9 (không cắt video); thẻ nhiều chữ hơn thì cao hơn video một chút. */
-const labelOf = (item: RecordBreakItem) => (item.is_current ? "Kỷ lục hiện tại" : `Kỷ lục ngày ${formatDayMonth(item.label_date)}`);
-const deltaOf = (item: RecordBreakItem) =>
+export const labelOf = (item: RecordBreakItem) => (item.is_current ? "Kỷ lục hiện tại" : `Kỷ lục ngày ${formatDayMonth(item.label_date)}`);
+export const deltaOf = (item: RecordBreakItem) =>
   item.is_baseline || item.delta_kmh === null ? "Mốc đầu" : `+${item.delta_kmh} km/h${item.previous_kmh !== null ? ` · phá kỷ lục ${item.previous_kmh} km/h` : ""}`;
 
-export function RecordCard({ item, label: labelText }: { item: RecordBreakItem; /** Thay nhãn mặc định (vd. "Kỷ lục tháng 12/2026" khi xem theo kỳ) */ label?: string }) {
-  const label = labelText ?? labelOf(item);
+export function RecordCard({ item, label, delta }: { item: CardItem; label: string; /** null: không có dòng "+n km/h · phá kỷ lục …" */ delta: string | null }) {
   const stats = item.play_stats;
   const speed = useCountUp(item.speed_kmh);
-  const delta = deltaOf(item);
   return (
     <section aria-label={label} className="flex h-full flex-col overflow-hidden rounded-2xl bg-surface text-foreground shadow-card ring-2 ring-cta/80">
       {/* Phần đầu: nền vàng chuyển sắc + vệt sáng chéo + sao lấp lánh, căn giữa */}
@@ -125,7 +124,7 @@ export function RecordCard({ item, label: labelText }: { item: RecordBreakItem; 
         {/* Một vạch sáng chéo hai mép song song bên phải (như ảnh mẫu); tràn qua mép trên / dưới để hai đầu không bị cắt lệch */}
         <span aria-hidden className="pointer-events-none absolute -inset-y-4 right-14 w-14 skew-x-[-20deg] bg-linear-to-b from-surface/60 via-surface/35 to-surface/15" />
         <p className="relative inline-flex items-center gap-1.5 rounded-full bg-cta px-4 py-0.5 text-sm font-bold tracking-wide text-cta-fg uppercase shadow-sm">
-          <CrownIcon className="size-4.5" />
+          {badgeCrown(item.rank) ? <CrownIcon className="size-4.5" /> : null}
           {label}
         </p>
         <p className="relative mt-3 flex items-baseline justify-center gap-2.5">
@@ -150,10 +149,12 @@ export function RecordCard({ item, label: labelText }: { item: RecordBreakItem; 
           </span>
           <span className="text-2xl font-semibold text-muted">km/h</span>
         </p>
-        <p className="relative mt-2 inline-flex max-w-full items-center gap-1.5 rounded-full border border-cta bg-surface px-3 py-1 text-xs font-semibold text-accent-fg">
-          <TrendIcon />
-          <span className="truncate">{delta}</span>
-        </p>
+        {delta ? (
+          <p className="relative mt-2 inline-flex max-w-full items-center gap-1.5 rounded-full border border-cta bg-surface px-3 py-1 text-xs font-semibold text-accent-fg">
+            <TrendIcon />
+            <span className="truncate">{delta}</span>
+          </p>
+        ) : null}
       </div>
 
       <div className="flex flex-col gap-2 px-4 pt-2.5 pb-4 sm:px-5">
@@ -195,7 +196,7 @@ export function RecordCard({ item, label: labelText }: { item: RecordBreakItem; 
         <div className="grid grid-cols-2 gap-2 text-sm">
           {item.racket ? (
             <div className="col-span-2">
-              <InfoTile icon={<RacketIcon size={16} />} label="Vợt phá kỷ lục" gold>
+              <InfoTile icon={<RacketIcon size={16} />} label={racketLabel(item.rank)} gold>
                 <span className="line-clamp-2" title={item.racket}>
                   {item.racket}
                 </span>
@@ -227,18 +228,16 @@ export function RecordCard({ item, label: labelText }: { item: RecordBreakItem; 
  * vừa chiều cao 390px không phải cuộn ở 844x390, không rộng hơn cột hiện tại (video không nhỏ đi). */
 export function RecordPanel({
   item,
-  label: labelText,
-  showDelta = true,
+  label,
+  delta,
   hint = "Esc hoặc nút ⛶ để thoát toàn màn hình",
 }: {
-  item: RecordBreakItem;
-  /** Thay nhãn "Kỷ lục hiện tại / Kỷ lục ngày …" (vd. "Kỷ lục mới" ở màn chúc mừng, "Kỷ lục tháng 12/2026" khi xem theo kỳ) */
-  label?: string;
-  /** false: ẩn dòng "+n km/h · phá kỷ lục …" (cú đập không phải lần phá kỷ lục chung) */
-  showDelta?: boolean;
+  item: CardItem;
+  label: string;
+  /** null: không có dòng "+n km/h · phá kỷ lục …" (cú đập không phải lần phá kỷ lục chung) */
+  delta: string | null;
   hint?: string;
 }) {
-  const label = labelText ?? labelOf(item);
   const stats = item.play_stats;
   const speed = useCountUp(item.speed_kmh);
   return (
@@ -246,7 +245,7 @@ export function RecordPanel({
       <div className="relative flex shrink-0 flex-col items-center overflow-hidden bg-linear-to-br from-accent-soft to-[color-mix(in_srgb,var(--accent)_40%,white)] px-6 pt-[max(4.5rem,7vh)] pb-[4vh] text-center max-sm:portrait:px-4 max-sm:portrait:pt-3 max-sm:portrait:pb-3 [@media(max-height:31.25rem)_and_(orientation:landscape)]:px-3 [@media(max-height:31.25rem)_and_(orientation:landscape)]:pt-10 [@media(max-height:31.25rem)_and_(orientation:landscape)]:pb-2">
         <span aria-hidden className="pointer-events-none absolute -inset-y-10 right-20 w-20 skew-x-[-20deg] bg-linear-to-b from-surface/60 via-surface/30 to-surface/10" />
         <p className="relative inline-flex items-center gap-2 rounded-full bg-cta px-5 py-1.5 text-[clamp(0.875rem,1.9vh,1.3rem)] font-extrabold tracking-wide text-cta-fg uppercase shadow-sm max-sm:portrait:gap-1.5 max-sm:portrait:px-3.5 max-sm:portrait:py-0.5 max-sm:portrait:text-xs [@media(max-width:378px)_and_(orientation:portrait)]:mt-9 [@media(max-height:31.25rem)_and_(orientation:landscape)]:gap-1.5 [@media(max-height:31.25rem)_and_(orientation:landscape)]:px-3 [@media(max-height:31.25rem)_and_(orientation:landscape)]:py-0.5 [@media(max-height:31.25rem)_and_(orientation:landscape)]:text-xs">
-          <CrownIcon className="size-[1.2em]" />
+          {badgeCrown(item.rank) ? <CrownIcon className="size-[1.2em]" /> : null}
           {label}
         </p>
         <p className="relative mt-[2vh] flex items-baseline justify-center gap-3 max-sm:portrait:mt-1.5 max-sm:portrait:gap-1.5 [@media(max-height:31.25rem)_and_(orientation:landscape)]:mt-1 [@media(max-height:31.25rem)_and_(orientation:landscape)]:gap-1.5">
@@ -267,10 +266,10 @@ export function RecordPanel({
           </span>
           <span className="text-[clamp(1.5rem,3.7vh,2.5rem)] font-semibold text-muted max-sm:portrait:text-lg [@media(max-height:31.25rem)_and_(orientation:landscape)]:text-sm">km/h</span>
         </p>
-        {showDelta ? (
+        {delta ? (
           <p className="relative mt-[2vh] inline-flex max-w-full items-center gap-2 rounded-full border-[1.5px] border-cta bg-surface px-5 py-2 text-[clamp(0.875rem,1.85vh,1.25rem)] font-semibold text-accent-fg max-sm:portrait:mt-1.5 max-sm:portrait:gap-1.5 max-sm:portrait:px-3 max-sm:portrait:py-0.5 max-sm:portrait:text-xs [@media(max-height:31.25rem)_and_(orientation:landscape)]:mt-1 [@media(max-height:31.25rem)_and_(orientation:landscape)]:gap-1.5 [@media(max-height:31.25rem)_and_(orientation:landscape)]:px-3 [@media(max-height:31.25rem)_and_(orientation:landscape)]:py-0.5 [@media(max-height:31.25rem)_and_(orientation:landscape)]:text-xs">
             <TrendIcon />
-            <span className="truncate">{deltaOf(item)}</span>
+            <span className="truncate">{delta}</span>
           </p>
         ) : null}
       </div>
@@ -312,7 +311,7 @@ export function RecordPanel({
           <div className="grid grid-cols-2 gap-3 max-sm:portrait:gap-2 [@media(max-height:31.25rem)_and_(orientation:landscape)]:gap-1.5">
             {item.racket ? (
               <div className="col-span-2">
-                <PanelTile icon={<RacketIcon size={18} />} label="Vợt phá kỷ lục" gold>
+                <PanelTile icon={<RacketIcon size={18} />} label={racketLabel(item.rank)} gold>
                   <span className="line-clamp-2" title={item.racket}>
                     {item.racket}
                   </span>
@@ -341,7 +340,7 @@ export function RecordPanel({
  * ô phải nằm trọn trong cột. Mọi cỡ viết bằng em trên cỡ chữ gốc tính theo chính cột (cqh / cqw, không theo cả màn): cột
  * đứng (TV ngang) ở 1920x1080 ra đúng 18px như trước; cột nằm ngang (TV dọc, cột chỉ cao nửa màn) chia hai: số bên trái,
  * người bên phải. Tên dài: chữ nhỏ lại, tối đa 2 hàng. */
-export function TvRecordPanel({ item, label, showDelta }: { item: RecordBreakItem; label: string; showDelta: boolean }) {
+export function TvRecordPanel({ item, label, delta }: { item: CardItem; label: string; delta: string | null }) {
   const stats = item.play_stats;
   const speed = useCountUp(item.speed_kmh);
   const [head, tail] = labelParts(label);
@@ -354,7 +353,7 @@ export function TvRecordPanel({ item, label, showDelta }: { item: RecordBreakIte
             <span className="inline-block rounded-[1.6em] bg-cta px-[1.1em] py-[0.33em] text-cta-fg shadow-sm">
               {/* Vương miện đi liền chữ đầu; phải xuống hàng thì chỉ ngắt trước "tháng" / "năm" */}
               <span className="whitespace-nowrap">
-                <CrownIcon className="mr-[0.45em] inline size-[1.2em] align-[-0.2em]" />
+                {badgeCrown(item.rank) ? <CrownIcon className="mr-[0.45em] inline size-[1.2em] align-[-0.2em]" /> : null}
                 {head}
               </span>
               {tail ? <> <span className="whitespace-nowrap">{tail}</span></> : null}
@@ -378,10 +377,10 @@ export function TvRecordPanel({ item, label, showDelta }: { item: RecordBreakIte
             </span>
             <span className="text-[2.2em] font-semibold text-muted [@container(orientation:landscape)]:text-[2em]">km/h</span>
           </p>
-          {showDelta ? (
+          {delta ? (
             <p className="relative mt-[1.08em] inline-flex max-w-full items-center gap-[0.45em] rounded-full border-[1.5px] border-cta bg-surface px-[1.1em] py-[0.45em] text-[1.11em] font-semibold text-accent-fg [&_svg]:size-[0.9em] [&_svg]:shrink-0">
               <TrendIcon />
-              <span className="text-balance">{deltaOf(item)}</span>
+              <span className="text-balance">{delta}</span>
             </p>
           ) : null}
         </div>
@@ -422,7 +421,7 @@ export function TvRecordPanel({ item, label, showDelta }: { item: RecordBreakIte
           <div className="grid grid-cols-2 gap-[0.75em]">
             {item.racket ? (
               <div className="col-span-2">
-                <TvTile icon={<RacketIcon />} label="Vợt phá kỷ lục" gold>
+                <TvTile icon={<RacketIcon />} label={racketLabel(item.rank)} gold>
                   {item.racket}
                 </TvTile>
               </div>
