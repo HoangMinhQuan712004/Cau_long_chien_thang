@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo } from "react";
 import type { GridCell, GridRow } from "@/components/court-grid/court-grid";
 import { toast } from "@/lib/feedback";
+import { isPastHour } from "@/lib/past-hours";
 import { mmss } from "./pay-parts";
 import { ownsCell, paymentPath, usePending } from "./pending-checkout";
 import { payHref, usePendingOrder } from "./pending-store";
@@ -69,7 +70,7 @@ export function useGridRows({ calendar, date, member, clock, setClock, reload, o
             const left = s.expires_at ? Math.max(0, Math.ceil((Date.parse(s.expires_at) - serverNow) / 1000)) : 0;
             // Hết giờ ⇒ ô trống ngay (giá có lại sau lần tải lịch ngay sau đó)
             if (left <= 0) {
-              out[h] = { kind: "free", price: null };
+              out[h] = isPastHour(date, h, serverNow) ? { kind: "off" } : { kind: "free", price: null };
               continue;
             }
             const local = pending && ownsCell(pending, calendar?.date ?? date, r.code, h) ? paymentPath(pending) : null;
@@ -111,7 +112,7 @@ export function useGridRows({ calendar, date, member, clock, setClock, reload, o
               ring: Boolean(s.has_ticket),
               onClick: eventCode ? (el) => onOpen("event", eventCode, el) : undefined,
             };
-          } else out[h] = { kind: "free", price: s.price ?? null };
+          } else out[h] = isPastHour(date, h, serverNow) ? { kind: "off" } : { kind: "free", price: s.price ?? null }; // vừa hết giờ, lịch chưa tải lại
         }
         return { code: r.code, name: r.name, cells: out };
       }),
