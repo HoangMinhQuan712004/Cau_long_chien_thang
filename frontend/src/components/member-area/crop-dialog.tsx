@@ -46,6 +46,7 @@ export function CropDialog({ file, upload, shape = "round", title = "Cắt ảnh
   return (
     <Modal
       open
+      locked={busy && shape === "wide"}
       onClose={onClose}
       title={title}
       footer={

@@ -22,13 +22,15 @@ type Props = {
   sheet?: boolean;
   /** Dưới md: màn toàn trang (cao hết màn hình, không bo góc); từ md: hộp thoại như thường (T-039). */
   full?: boolean;
+  /** Đang gửi: Esc, ✕ và bấm nền không đóng được hộp (nút ở chân hộp do nơi gọi tự khóa). */
+  locked?: boolean;
 };
 
 /** Hộp thoại dùng <dialog> gốc: tự khóa nền, bẫy phím Tab, đóng bằng Esc. */
-export function Modal({ open, onClose, title, subtitle, children, footer, size = "narrow", footerClassName, sheet = false, full = false }: Props) {
+export function Modal({ open, onClose, title, subtitle, children, footer, size = "narrow", footerClassName, sheet = false, full = false, locked = false }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
-  const backdrop = useBackdropClose(() => ref.current?.close());
+  const backdrop = useBackdropClose(() => !locked && ref.current?.close());
 
   useEffect(() => {
     const el = ref.current;
@@ -42,7 +44,15 @@ export function Modal({ open, onClose, title, subtitle, children, footer, size =
       ref={ref}
       aria-labelledby={titleId}
       // Chỉ khi chính dialog này đóng: popup con mở qua portal vẫn nằm trong cây React, sự kiện close của nó đi ngược lên đây
-      onClose={(e) => e.target === e.currentTarget && onClose()}
+      onClose={(e) => {
+        if (e.target !== e.currentTarget) return;
+        // Esc lần hai liên tiếp: trình duyệt đóng thẳng, không hỏi `cancel` ⇒ mở lại
+        if (locked && open) e.currentTarget.showModal();
+        else onClose();
+      }}
+      onCancel={(e) => {
+        if (e.target === e.currentTarget && locked) e.preventDefault();
+      }}
       {...backdrop}
       className={cn(
         sheet
@@ -87,6 +97,7 @@ export function Modal({ open, onClose, title, subtitle, children, footer, size =
             <IconButton
               icon={<CloseIcon />}
               label="Đóng"
+              disabled={locked}
               onClick={() => ref.current?.close()}
               className="-m-1"
             />

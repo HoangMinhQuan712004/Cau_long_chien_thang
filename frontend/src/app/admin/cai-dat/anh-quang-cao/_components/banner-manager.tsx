@@ -14,7 +14,7 @@ import { toast } from "@/lib/feedback";
 import { fill } from "@/lib/format";
 import { BAD_IMAGE, IMAGE_ACCEPT, isImageFile } from "@/lib/image-file";
 import { AddBannerDialog, EditBannerDialog } from "./banner-dialogs";
-import { type Banner, type BannerList, deleteBanner, editBanner, listBanners, orderBanners, replaceBannerImage } from "./banner-requests";
+import { type Banner, type BannerList, deleteBanner, editBanner, isStale, listBanners, orderBanners, replaceBannerImage } from "./banner-requests";
 import { BannerRow } from "./banner-row";
 
 type Open =
@@ -33,13 +33,16 @@ export function BannerManager({ t }: { t: Dictionary["siteBanners"] }) {
   // Ảnh sắp được đổi khi chọn tệp; null = thêm ảnh mới
   const replacing = useRef<Banner | null>(null);
   const isBusy = useRef(false);
-  // Lượt tải gần nhất: thao tác ghi làm lượt tải đang chạy thành cũ
+  // Lượt tải gần nhất: thao tác ghi làm lượt tải đang chạy thành cũ (bỏ kết quả), xong thao tác thì tải lại
   const loadId = useRef(0);
+  const isLoading = useRef(false);
 
   const load = useCallback(async () => {
     const id = ++loadId.current;
+    isLoading.current = true;
     const data = await listBanners();
     if (id !== loadId.current) return;
+    isLoading.current = false;
     if (data) setList(data);
     setHasFailed(!data);
   }, []);
@@ -50,10 +53,13 @@ export function BannerManager({ t }: { t: Dictionary["siteBanners"] }) {
   }, [load]);
 
   const setItems = (change: (items: Banner[]) => Banner[]) => setList((l) => l && { ...l, items: change(l.items) });
-  const put = (b: Banner) => {
+  /** Ghi kết quả một thao tác đã xong vào danh sách. */
+  const apply = (change: (items: Banner[]) => Banner[]) => {
     loadId.current++;
-    setItems((items) => items.map((x) => (x.id === b.id ? b : x)));
+    setItems(change);
+    if (isLoading.current) void load();
   };
+  const put = (b: Banner) => apply((items) => items.map((x) => (x.id === b.id ? b : x)));
 
   function failed(error: ApiError) {
     toast(errorText(error), undefined, "error");
@@ -86,6 +92,9 @@ export function BannerManager({ t }: { t: Dictionary["siteBanners"] }) {
     setItems(() => items);
     const res = await run(() => orderBanners(items.map((b) => b.id)));
     if (res?.ok) {
+      // Server trả đủ danh sách mới nhất
+      loadId.current++;
+      isLoading.current = false;
       setList(res.data);
       setAnnounce(fill(t.moved, { name: banner.description, pos: from + step + 1, total: items.length }));
     } else if (res) failed(res.error);
@@ -96,8 +105,7 @@ export function BannerManager({ t }: { t: Dictionary["siteBanners"] }) {
     const res = await deleteBanner(b.id);
     // 404: đã bị xóa ở nơi khác (hoặc lần gửi trước đã xóa xong) ⇒ coi như xong
     if (!res.ok && res.error.status !== 404) return errorText(res.error);
-    loadId.current++;
-    setItems((items) => items.filter((x) => x.id !== b.id));
+    apply((items) => items.filter((x) => x.id !== b.id));
     setOpen(null);
     toast(t.removed);
     return null;
@@ -185,7 +193,7 @@ export function BannerManager({ t }: { t: Dictionary["siteBanners"] }) {
             close();
             void load();
           }}
-          onUnsure={() => void load()}
+          onStale={() => void load()}
           t={t}
         />
       ) : null}
@@ -197,6 +205,7 @@ export function BannerManager({ t }: { t: Dictionary["siteBanners"] }) {
             put(b);
             close();
           }}
+          onStale={() => void load()}
           t={t}
         />
       ) : null}
@@ -208,7 +217,10 @@ export function BannerManager({ t }: { t: Dictionary["siteBanners"] }) {
           savedText={t.replaced}
           upload={async (file, crop) => {
             const res = await replaceBannerImage(open.banner.id, file, crop);
-            if (!res.ok) return res;
+            if (!res.ok) {
+              if (isStale(res.error)) void load();
+              return res;
+            }
             put(res.data);
             return { ...res, data: { avatar_url: res.data.image_url } };
           }}

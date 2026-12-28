@@ -15,13 +15,16 @@ const at = (id: number) => ({ params: { path: { banner_id: id } } });
 // Gửi nguyên FormData (trình duyệt tự đặt boundary)
 const bodySerializer = (b: unknown) => b as FormData;
 
+// Khung cắt tính bằng số thực nên lệch cỡ 1e-13 (0 thành -1e-13, 550 thành 549,999…): bù trước khi làm tròn xuống
+const pixel = (v: number) => String(Math.max(0, Math.floor(v + 1e-6)));
+
 /** Ảnh + khung cắt 2:1. Làm tròn xuống: làm tròn lên có thể vượt mép ảnh 1 px và bị server từ chối. */
 export function wideCropForm(file: File, crop: Crop): FormData {
   const form = new FormData();
   form.set("file", file, file.name);
-  form.set("crop_x", String(Math.floor(crop.x)));
-  form.set("crop_y", String(Math.floor(crop.y)));
-  form.set("crop_width", String(Math.floor(crop.size)));
+  form.set("crop_x", pixel(crop.x));
+  form.set("crop_y", pixel(crop.y));
+  form.set("crop_width", pixel(crop.size));
   return form;
 }
 
@@ -62,6 +65,11 @@ export const orderBanners = (ids: number[]): Promise<WriteResult<BannerList>> =>
   write(() => api.PUT("/api/v1/admin/site/banners/order", { body: { ids } }));
 
 export const deleteBanner = (id: number): Promise<WriteResult<unknown>> => write(() => api.DELETE(ONE, at(id)));
+
+/** Mất mạng / server lỗi giữa chừng: không biết lệnh đã chạy xong chưa. */
+export const isUnsure = (e: ApiError) => e.status === 0 || e.status >= 500;
+/** Danh sách đang hiện có thể đã cũ: ảnh không còn (404), máy khác vừa đổi / đã đủ ảnh (409), hoặc chưa rõ kết quả. */
+export const isStale = (e: ApiError) => e.status === 404 || e.status === 409 || isUnsure(e);
 
 /** Lỗi theo ô mô tả / link (422 kèm `fields`). */
 export function fieldErrors(error: ApiError): Partial<BannerValues> {

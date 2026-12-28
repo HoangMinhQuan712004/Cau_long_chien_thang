@@ -12,7 +12,7 @@ import type { Dictionary } from "@/i18n/dictionaries";
 import { errorText, type WriteResult } from "@/lib/api/write";
 import { toast } from "@/lib/feedback";
 import { BAD_IMAGE } from "@/lib/image-file";
-import { addBanner, type Banner, type BannerValues, editBanner, fieldErrors } from "./banner-requests";
+import { addBanner, type Banner, type BannerValues, editBanner, fieldErrors, isStale, isUnsure } from "./banner-requests";
 
 type T = Dictionary["siteBanners"];
 type Errors = Partial<BannerValues>;
@@ -54,8 +54,8 @@ function BannerFields({ values, errors, disabled, onChange, t }: { values: Banne
   );
 }
 
-/** Phần chung của hộp Thêm / Sửa: giá trị ô, kiểm mô tả, gửi, đưa lỗi server về đúng ô. */
-function useBannerForm(initial: BannerValues, t: T) {
+/** Phần chung của hộp Thêm / Sửa: giá trị ô, kiểm mô tả, gửi, đưa lỗi server về đúng ô; danh sách có thể đã khác ⇒ `onStale`. */
+function useBannerForm(initial: BannerValues, onStale: () => void, t: T) {
   const [values, setValues] = useState(initial);
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState("");
@@ -77,6 +77,7 @@ function useBannerForm(initial: BannerValues, t: T) {
     if (byField.description || byField.link) setErrors(byField);
     else if (res.error.code === "E-HV-13") setImageError(res.error.message);
     else setFormError(errorText(res.error));
+    if (isStale(res.error)) onStale();
     return res.error;
   }
 
@@ -97,16 +98,15 @@ function Footer({ isBusy, isBlocked = false, label, onClose, onSubmit, t }: { is
 }
 
 /** Thêm ảnh: cắt 2:1, mô tả, link, bật ngay hay không – gửi một lần. */
-export function AddBannerDialog({ file, onClose, onSaved, onUnsure, t }: {
+export function AddBannerDialog({ file, onClose, onSaved, onStale, t }: {
   file: File;
   onClose: () => void;
   onSaved: (b: Banner) => void;
-  /** Đứt mạng giữa chừng: có thể đã thêm xong ⇒ nơi gọi tải lại danh sách. */
-  onUnsure: () => void;
+  onStale: () => void;
   t: T;
 }) {
   const area = useCropArea(file, CROP_VIEW.wide);
-  const form = useBannerForm({ description: "", link: "" }, t);
+  const form = useBannerForm({ description: "", link: "" }, onStale, t);
   const [isActive, setIsActive] = useState(true);
   const switchId = useId();
   const imageError = area.isBroken ? BAD_IMAGE : form.imageError;
@@ -120,14 +120,12 @@ export function AddBannerDialog({ file, onClose, onSaved, onUnsure, t }: {
         onSaved(b);
       },
     );
-    if (error && (error.status === 0 || error.status >= 500)) {
-      form.setFormError(t.addUnsure);
-      onUnsure();
-    }
+    // Đứt mạng giữa chừng: có thể đã thêm xong
+    if (error && isUnsure(error)) form.setFormError(t.addUnsure);
   }
 
   return (
-    <Modal open onClose={onClose} title={t.addTitle} footer={<Footer isBusy={form.isBusy} isBlocked={!area.isReady} label={t.add} onClose={onClose} onSubmit={() => void submit()} t={t} />}>
+    <Modal open locked={form.isBusy} onClose={onClose} title={t.addTitle} footer={<Footer isBusy={form.isBusy} isBlocked={!area.isReady} label={t.add} onClose={onClose} onSubmit={() => void submit()} t={t} />}>
       {form.formError ? <Alert variant="error">{form.formError}</Alert> : null}
       <div className="flex flex-col items-center gap-3">
         <CropFrame area={area} />
@@ -152,8 +150,8 @@ export function AddBannerDialog({ file, onClose, onSaved, onUnsure, t }: {
 }
 
 /** Sửa mô tả và link (đổi ảnh là nút riêng ở danh sách). */
-export function EditBannerDialog({ banner, onClose, onSaved, t }: { banner: Banner; onClose: () => void; onSaved: (b: Banner) => void; t: T }) {
-  const form = useBannerForm({ description: banner.description, link: banner.link ?? "" }, t);
+export function EditBannerDialog({ banner, onClose, onSaved, onStale, t }: { banner: Banner; onClose: () => void; onSaved: (b: Banner) => void; onStale: () => void; t: T }) {
+  const form = useBannerForm({ description: banner.description, link: banner.link ?? "" }, onStale, t);
   const submit = () =>
     form.submit(
       () => editBanner(banner.id, form.values),
@@ -163,7 +161,7 @@ export function EditBannerDialog({ banner, onClose, onSaved, t }: { banner: Bann
       },
     );
   return (
-    <Modal open onClose={onClose} title={t.editTitle} footer={<Footer isBusy={form.isBusy} label={t.save} onClose={onClose} onSubmit={() => void submit()} t={t} />}>
+    <Modal open locked={form.isBusy} onClose={onClose} title={t.editTitle} footer={<Footer isBusy={form.isBusy} label={t.save} onClose={onClose} onSubmit={() => void submit()} t={t} />}>
       {form.formError ? <Alert variant="error">{form.formError}</Alert> : null}
       <BannerFields values={form.values} errors={form.errors} disabled={form.isBusy} onChange={form.setValues} t={t} />
     </Modal>

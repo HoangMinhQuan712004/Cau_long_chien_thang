@@ -23,7 +23,11 @@ export function PromoBanners({ banners }: { banners: Banner[] }) {
   const scroller = useRef<HTMLUListElement>(null);
   const press = useRef<{ x: number; y: number } | null>(null);
   const [scrolled, setScrolled] = useState(0);
-  const [isPaused, setIsPaused] = useState(false);
+  // Ba lý do dừng độc lập: chuột rời đi mà bàn phím còn ở trong khung thì vẫn dừng
+  const [isHovered, setIsHovered] = useState(false);
+  const [isFocused, setIsFocused] = useState(false);
+  const [isTouching, setIsTouching] = useState(false);
+  const isPaused = isHovered || isFocused || isTouching;
   // Ảnh đầu xong mới tải trước ảnh kế tiếp (không giành mạng lúc mở trang)
   const [isFirstReady, setIsFirstReady] = useState(false);
   const count = banners.length;
@@ -45,7 +49,9 @@ export function PromoBanners({ banners }: { banners: Banner[] }) {
   // Next giữ trang ẩn rồi hiện lại: bắt đầu từ ảnh đầu; chuột đang ở trên ảnh lúc bấm link thì không kẹt "dừng"
   useResetOnHide(() => {
     setScrolled(0);
-    setIsPaused(false);
+    setIsHovered(false);
+    setIsFocused(false);
+    setIsTouching(false);
   });
   useEffect(() => {
     if (scroller.current) scroller.current.scrollLeft = 0;
@@ -58,14 +64,14 @@ export function PromoBanners({ banners }: { banners: Banner[] }) {
     <section
       aria-label="Ảnh quảng cáo"
       // Chạm cũng bắn pointerenter nhưng không có lúc "rời" ⇒ chỉ tính chuột
-      onPointerEnter={(e) => e.pointerType === "mouse" && setIsPaused(true)}
-      onPointerLeave={(e) => e.pointerType === "mouse" && setIsPaused(false)}
-      onTouchStart={() => setIsPaused(true)}
-      onTouchEnd={(e) => e.touches.length === 0 && setIsPaused(false)}
-      onTouchCancel={() => setIsPaused(false)}
+      onPointerEnter={(e) => e.pointerType === "mouse" && setIsHovered(true)}
+      onPointerLeave={(e) => e.pointerType === "mouse" && setIsHovered(false)}
+      onTouchStart={() => setIsTouching(true)}
+      onTouchEnd={(e) => e.touches.length === 0 && setIsTouching(false)}
+      onTouchCancel={() => setIsTouching(false)}
       // Chỉ focus bằng bàn phím: bấm chuột vào chấm cũng để lại focus, dừng theo nó thì không bao giờ chạy lại
-      onFocus={(e) => e.target.matches(":focus-visible") && setIsPaused(true)}
-      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setIsPaused(false)}
+      onFocus={(e) => setIsFocused(e.target.matches(":focus-visible"))}
+      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setIsFocused(false)}
     >
       <ul
         ref={scroller}
