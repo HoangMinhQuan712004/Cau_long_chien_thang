@@ -271,7 +271,7 @@ async def test_ac7_ac8_profile_shape_defaults_and_no_store(admin, made):
     assert d["member_code"] == m["member_code"] and re.fullmatch(r"HV\d{4,5}", d["member_code"])
     assert d["short_name"] == d["full_name"].split()[-1]
     assert d["nickname"] is None and d["email"] is None and d["racket"] is None
-    assert d["tier"] == "Khá" and d["show_on_records"] is False, "OQ-2: mặc định Tắt"
+    assert d["tier"] == "Khá" and d["show_on_records"] is True, "28/12: mặc định hiện tên"
     assert d["avatar_url"] is None and d["record_kmh"] is None
     assert d["phone"] == m["phone"], "chính chủ thấy SĐT đầy đủ"
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", d["joined_at"]) and isinstance(d["version"], int)

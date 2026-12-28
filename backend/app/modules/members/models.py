@@ -77,7 +77,7 @@ class Customer(TimestampMixin, Base):
     email: Mapped[str | None] = mapped_column(String(254))  # chỉ để liên hệ, không đăng nhập
     # Lúc hội viên nhập đúng mã gửi tới ``email``; NULL = chưa. Đổi / xóa ``email`` phải về NULL
     email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    show_on_records: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    show_on_records: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
     # Khóa lạc quan cho Hồ sơ của tôi (E-HV-12) – tăng khi hội viên tự sửa
     version: Mapped[int] = mapped_column(Integer, server_default=text("1"))
     # Ai tạo / nâng thành hội viên: "counter" (quầy, Admin) | "self_register" ("Tự đăng ký online")
