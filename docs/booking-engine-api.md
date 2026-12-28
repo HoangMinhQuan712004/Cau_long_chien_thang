@@ -1276,7 +1276,7 @@ Dành cho khách đã đăng nhập **và là hội viên**: hồ sơ của tài
 | `tier` | Bắt buộc là một trong 8 bậc (E-HV-1). Đang `null` thì được gửi `null` để giữ; đã có hạng thì **không** đổi về `null` |
 | `birth_date` | **(đã vào `dev`, PR ngoài nhóm `fix/ui-ux`)** Ngày sinh `YYYY-MM-DD`, từ 1900 đến hôm nay (giờ VN). **Không gửi = giữ nguyên; gửi `null` = xóa.** Sai → `fields` có `birth_date` mã `E-HV-1` "Ngày sinh không hợp lệ." |
 | `racket` | Tên vợt; chưa có trong danh mục thì tự thêm; rỗng = bỏ chọn. Lỗi tên vợt nằm trong `fields` |
-| `show_on_records` | Mặc định `false` với hội viên mới |
+| `show_on_records` | Mặc định `true` (từ migration `9a3c7e1f5b20`); hội viên tự tắt nếu không muốn hiện tên |
 | `version` | Lấy từ GET, gửi lại. Hồ sơ đã được sửa nơi khác → 409 `E-HV-12`, không ghi đè |
 
 Lỗi nhiều ô cùng lúc → 422 với `detail.fields[{field, code, message}]` (`field` ∈ `full_name | nickname | email | tier | birth_date | racket`); có lỗi thì **không lưu ô nào**. Không đổi gì → trả hồ sơ, không ghi, không tăng `version`.
@@ -1352,6 +1352,7 @@ T-016 thêm gói Python `pillow` và `python-multipart`: phải **build lại im
 - `dad220bfc992` (T-016, đã vào `dev`): `customer.nickname` (≤ 20), `email` (≤ 254, duy nhất theo `lower(email)`), `show_on_records` (mặc định `false`), `version`; bảng `customer_avatar`. Đảo ngược được.
 - `5b98d354dd77` (T-019, đã vào `dev`): đơn đặt sân và mã con, mục 5.1. Ba migration `a3d81f5c2b6e` → `dad220bfc992` → `5b98d354dd77` nối thẳng, một head.
 - `9738bbfe2eb7` (T-021, đã vào `dev`, nối sau `5b98d354dd77`): thêm giá trị `register` cho kiểu `otp_purpose`; bảng `registration_requests`; cột `customer.source` (`counter` mặc định); ràng buộc `ck_users_login_id` nay cho phép tài khoản **vô hiệu** không còn cách đăng nhập; **backfill dữ liệu tự chạy khi deploy** (mục 12.11). Đảo ngược được: hội viên đã được backfill tạo hoặc nâng **giữ nguyên**; ràng buộc `login_id` cũ được dựng lại ở dạng `NOT VALID` để không xóa tài khoản đã vô hiệu; mã OTP đăng ký chờ bị xóa.
+- `9a3c7e1f5b20` (chưa vào `dev`, nối sau `4e8b1d6c92fa`): `customer.show_on_records` mặc định `true`, và bật cho hồ sơ đang có, trừ người mà lần đổi công tắc gần nhất trong nhật ký `member.self_update` là Bật → Tắt. Không tăng `version`. Downgrade chỉ trả mặc định về `false`, không đổi lại dữ liệu.
 
 ### 12.11 Tài khoản web đã xác minh SĐT = hội viên (T-021, đã vào `dev`)
 
@@ -1738,7 +1739,7 @@ Giới hạn gửi: tối đa **5 lượt hợp lệ mỗi 24 giờ** (cửa s�
 
 | Người | `display_name` | `nickname`, `tier`, `avatar_url`, `racket` |
 |---|---|---|
-| Chính mình (`is_me`), hoặc người đã bật "Hiện trên video & kỷ lục" | **Họ tên thật** | giá trị thật (`nickname` là `null` nếu chưa đặt) |
+| Chính mình (`is_me`), hoặc người đang bật "Hiện trên video & kỷ lục" (mặc định bật) | **Họ tên thật** | giá trị thật (`nickname` là `null` nếu chưa đặt) |
 | Người khác đang ẩn | "Hội viên ẩn danh" | `null` |
 
 Tổng quan, Bảng xếp hạng (mục 13.6) và `GET /record-videos` vẫn trả `display_name` là **biệt danh, không có thì họ tên**; có test kiểm cả ba. Vì vậy giao diện không cần so `display_name` với `nickname` ở màn này. Không trả `customer_id` hay mã hội viên. `GET /record-videos` (mục 13.7) giữ nguyên, không bị xóa.
