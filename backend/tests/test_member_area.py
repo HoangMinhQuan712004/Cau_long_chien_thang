@@ -118,7 +118,7 @@ async def test_verified_account_sees_own_member_profile(admin):
         body = r.json()
         assert body["member_code"] == code and body["phone"] == phone
         assert body["full_name"] == "Nguyễn Văn Minh" and body["short_name"] == "Minh"
-        assert body["tier"] == "Trung bình" and body["show_on_records"] is False
+        assert body["tier"] == "Trung bình" and body["show_on_records"] is True
         assert body["avatar_url"] is None and body["racket"] is None
         assert body["nickname"] is None and body["email"] is None
         assert body["record_kmh"] is None and body["version"] == 1

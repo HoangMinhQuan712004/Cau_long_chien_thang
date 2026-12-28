@@ -126,6 +126,15 @@ async def test_ranking_is_the_member_ranking_seen_by_a_stranger(anon, people, mo
         assert "Vợt Ẩn" not in r.text
 
 
+async def test_new_member_shows_name_on_tv_until_turned_off(anon, people):
+    hv = await people("Hội Viên Mới")  # chưa chạm công tắc
+    await record(hv.customer_id, 230, vn(2026, 9, 1, 10))
+    for name in ("Hội Viên Mới", "Hội viên ẩn danh"):
+        (top,) = (await board(anon, "month", date(2026, 9, 2))).json()["top"]
+        assert top["display_name"] == name
+        await profile(hv.customer_id, show_on_records=False)
+
+
 async def test_ranking_month_boundary_follows_vietnam_time(anon, people):
     hv = await people("Người A")
     await record(hv.customer_id, 200, vn(2026, 1, 31, 23, 59, 59))
