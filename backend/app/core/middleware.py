@@ -5,6 +5,7 @@
 - ``BodyLimitMiddleware``: body > ``MAX_BODY_BYTES`` -> 413 ``E-SEC-6``.
 """
 
+import re
 from urllib.parse import urlsplit
 
 from fastapi import Request
@@ -81,12 +82,15 @@ _IMAGE_UPLOADS = {
     f"{settings.API_PREFIX}/member-area/me/avatar",
     f"{settings.API_PREFIX}/admin/auth/me/avatar",
     f"{settings.API_PREFIX}/admin/site/logo",
+    f"{settings.API_PREFIX}/admin/site/banners",
 }
+_BANNER_IMAGE = re.compile(rf"{re.escape(settings.API_PREFIX)}/admin/site/banners/\d+/image")
 
 
 def upload_limit(path: str) -> int | None:
-    """Đường tải ảnh được phép body lớn hơn ``MAX_BODY_BYTES`` (ảnh đại diện, logo)."""
-    if path in _IMAGE_UPLOADS:
+    """Đường tải ảnh được phép body lớn hơn ``MAX_BODY_BYTES`` (ảnh đại diện, logo, ảnh
+    quảng cáo)."""
+    if path in _IMAGE_UPLOADS or _BANNER_IMAGE.fullmatch(path):
         return settings.AVATAR_MAX_BYTES + settings.MAX_BODY_BYTES
     return None
 

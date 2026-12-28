@@ -6,7 +6,7 @@ export type MemberMe = components["schemas"]["MemberMeOut"];
 /** Body PUT /member-area/me: `tier` null chỉ khi hồ sơ chưa từng có hạng; `racket` là tên vợt (BE tự thêm vào danh mục). */
 export type MeInput = components["schemas"]["MemberMeIn"];
 
-/** Khung cắt theo pixel của ảnh gốc. */
+/** Khung cắt theo pixel của ảnh gốc; `size` = cạnh khung vuông, hoặc bề ngang khung 2:1. */
 export type Crop = { x: number; y: number; size: number };
 
 export const NICKNAME_MAX = 20;

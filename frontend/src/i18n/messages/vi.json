@@ -872,8 +872,53 @@
       "info": {
         "label": "Thông tin web",
         "description": "Logo, địa chỉ, bản đồ, liên hệ"
+      },
+      "banners": {
+        "label": "Ảnh quảng cáo",
+        "description": "Ảnh ở trang Tổng quan của hội viên"
       }
     }
+  },
+  "siteBanners": {
+    "about": "Có ảnh đang hiện thì trang Tổng quan của hội viên hiện ảnh thay cho khối lịch chơi và phòng đang trống. Từ 2 ảnh thì tự chuyển.",
+    "hint": "Nên dùng ảnh ngang 1600×800. JPG, PNG hoặc WebP, tối đa 5 MB.",
+    "add": "Thêm ảnh",
+    "full": "Đã đủ {max} ảnh. Xóa bớt một ảnh để thêm ảnh mới.",
+    "loadError": "Không tải được danh sách ảnh.",
+    "retry": "Thử lại",
+    "emptyTitle": "Chưa có ảnh quảng cáo",
+    "emptyBody": "Hội viên đang thấy lịch chơi và phòng đang trống.",
+    "listLabel": "Ảnh quảng cáo theo thứ tự hiện",
+    "noLink": "Không có link",
+    "shown": "Đang hiện",
+    "hidden": "Đang tắt",
+    "toggle": "Hiện ảnh: {name}",
+    "moveUp": "Đưa lên: {name}",
+    "moveDown": "Đưa xuống: {name}",
+    "moved": "{name}: vị trí {pos} trên {total}",
+    "edit": "Sửa mô tả và link: {name}",
+    "replace": "Đổi ảnh: {name}",
+    "remove": "Xóa ảnh: {name}",
+    "removeTitle": "Xóa ảnh quảng cáo?",
+    "removeBody": "“{name}” sẽ bị xóa hẳn. Muốn dùng lại sau thì tắt ảnh thay vì xóa.",
+    "removeConfirm": "Xóa ảnh",
+    "removed": "Đã xóa ảnh quảng cáo",
+    "cropTitle": "Cắt ảnh quảng cáo",
+    "replaced": "Đã đổi ảnh quảng cáo",
+    "addTitle": "Thêm ảnh quảng cáo",
+    "added": "Đã thêm ảnh quảng cáo",
+    "addUnsure": "Mất kết nối khi đang gửi nên chưa rõ ảnh đã được thêm hay chưa. Đóng hộp này và xem danh sách trước khi thử lại.",
+    "editTitle": "Sửa ảnh quảng cáo",
+    "saved": "Đã lưu ảnh quảng cáo",
+    "save": "Lưu",
+    "saving": "Đang lưu…",
+    "cancel": "Hủy",
+    "description": "Mô tả ảnh",
+    "descriptionHint": "Đọc cho người dùng trình đọc màn hình và hiện khi ảnh chưa tải được.",
+    "errDescription": "Vui lòng nhập mô tả ảnh.",
+    "link": "Link khi bấm vào ảnh",
+    "linkHint": "Trang trong web (/hoi-vien/dat-san) hoặc https://… Để trống thì ảnh không bấm được.",
+    "showNow": "Hiện ảnh ngay"
   },
   "siteInfo": {
     "labels": {

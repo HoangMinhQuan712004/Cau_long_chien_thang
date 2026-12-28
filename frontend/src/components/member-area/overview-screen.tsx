@@ -15,11 +15,12 @@ import { formatLongDate, vnMinutes } from "@/lib/format";
 import { UpcomingEvents } from "./overview-events";
 import { NextCard, NoNext } from "./overview-next";
 import { OverviewBanner, type StatItem } from "./overview-banner";
+import { PromoBanners } from "./overview-promo";
 import { RankPanel } from "./overview-rank";
 import { RecordCards } from "./overview-records";
 import { OpenRooms } from "./overview-rooms";
 
-// /hoi-vien – Tổng quan v2 (T-036): banner + 3 thẻ số, Tiếp theo, Phòng đang trống, Sự kiện, Hạng của tôi + Top 3,
+// /hoi-vien – Tổng quan v2 (T-036): banner + 3 thẻ số, ảnh quảng cáo hoặc Tiếp theo + Phòng đang trống, Sự kiện, Hạng của tôi + Top 3,
 // Kỷ lục mới (mỗi khối một file overview-*.tsx).
 // Một lần gọi GET /member-area/overview (kiểu sinh từ schema.d.ts). Khối không có dữ liệu thì ẩn hoặc hiện trạng thái trống.
 
@@ -120,16 +121,20 @@ export function OverviewScreen() {
         ) : (
           <div className="space-y-8 sm:space-y-10">
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-6">
-              {/* Một thẻ: "Tiếp theo" + Phòng đang trống (thiết kế prototype, người dùng 04/11) */}
-              <section className={CARD} aria-labelledby="up-title">
-                <h2 id="up-title" className="sr-only">
-                  Lịch chơi tiếp theo
-                </h2>
-                {next ? <NextCard item={next} today={data.today} /> : <NoNext />}
-                <div className="mt-6">
-                  <OpenRooms rooms={data.open_rooms} busyId={busyId} onJoin={(r) => void requestJoin(r)} />
-                </div>
-              </section>
+              {/* Admin có ảnh đang bật ⇒ chỉ còn ảnh (người dùng chốt 28/12); chưa có thì một thẻ: "Tiếp theo" + Phòng đang trống */}
+              {data.banners?.length ? (
+                <PromoBanners banners={data.banners} />
+              ) : (
+                <section className={CARD} aria-labelledby="up-title">
+                  <h2 id="up-title" className="sr-only">
+                    Lịch chơi tiếp theo
+                  </h2>
+                  {next ? <NextCard item={next} today={data.today} /> : <NoNext />}
+                  <div className="mt-6">
+                    <OpenRooms rooms={data.open_rooms} busyId={busyId} onJoin={(r) => void requestJoin(r)} />
+                  </div>
+                </section>
+              )}
               <div className="lg:sticky lg:top-24">
                 <RankPanel ranking={data.ranking} month={month} />
               </div>

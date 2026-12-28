@@ -6,11 +6,9 @@ import { Modal } from "@/components/ui/modal";
 import { errorText, type WriteResult } from "@/lib/api/write";
 import { cn } from "@/lib/cn";
 import { toast } from "@/lib/feedback";
+import { BAD_IMAGE, IMAGE_ACCEPT, isImageFile } from "@/lib/image-file";
 import { CropDialog } from "./crop-dialog";
 import type { Crop } from "./types";
-
-const MAX_FILE = 5 * 1024 * 1024;
-const FILE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
 // Nút nhìn 32 / 34px, vùng chạm mở rộng vô hình ≈ 44px
 const TOUCH = "relative before:absolute before:-inset-x-0.5 before:-inset-y-2";
@@ -58,8 +56,8 @@ export function AvatarEditor({ hasImage, upload, remove, onChange, shape, action
     // Menu 📷 luôn đóng khi đã có tệp (kể cả khi tệp được đưa vào ô chọn tệp mà không bấm mục menu)
     setMenu(false);
     if (!f) return;
-    if (!FILE_TYPES.includes(f.type) || f.size > MAX_FILE) {
-      toast("Ảnh phải là JPG, PNG hoặc WebP, tối đa 5 MB.", undefined, "error");
+    if (!isImageFile(f)) {
+      toast(BAD_IMAGE, undefined, "error");
       return;
     }
     setFile(f);
@@ -145,7 +143,7 @@ export function AvatarEditor({ hasImage, upload, remove, onChange, shape, action
         <input
           ref={input}
           type="file"
-          accept="image/jpeg,image/png,image/webp"
+          accept={IMAGE_ACCEPT}
           className="sr-only"
           tabIndex={-1}
           aria-hidden

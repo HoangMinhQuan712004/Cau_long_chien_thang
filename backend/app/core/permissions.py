@@ -62,7 +62,8 @@ class Perm(enum.StrEnum):
     REPORTS_VIEW = "reports.view"  # Báo cáo & phân tích (chỉ Admin, SRS Báo cáo BR-001)
     ROLES_MANAGE = "roles.manage"  # tab Phân quyền: chỉ Admin, không gán được cho NV
     SETTINGS_MENU = "settings.menu"  # sắp thứ tự menu khu quản trị: chỉ Admin
-    SETTINGS_SITE = "settings.site"  # logo web: chỉ Admin, không gán được cho NV
+    # Logo, thông tin web, ảnh quảng cáo: chỉ Admin, không gán được cho NV
+    SETTINGS_SITE = "settings.site"
 
 
 ALL_PERMS = frozenset(Perm)
