@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowUpDownIcon, ChevronLeftIcon, ChevronRightIcon, InfoIcon, UsersIcon } from "@/components/ui/icons";
+import { ArrowUpDownIcon, ChevronLeftIcon, ChevronRightIcon, ImageIcon, InfoIcon, UsersIcon } from "@/components/ui/icons";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Dictionary } from "@/i18n/dictionaries";
 import { cn } from "@/lib/cn";
@@ -24,6 +24,7 @@ const SETTINGS_GROUPS = [
     id: "brand",
     items: [
       { id: "info", href: "/admin/cai-dat/thong-tin-web", perm: "settings.site", icon: <InfoIcon size={16} /> },
+      { id: "banners", href: "/admin/cai-dat/anh-quang-cao", perm: "settings.site", icon: <ImageIcon size={16} /> },
     ],
   },
 ] as const satisfies readonly { id: string; items: readonly { id: string; href: string; perm: AdminPerm; icon: React.ReactNode }[] }[];

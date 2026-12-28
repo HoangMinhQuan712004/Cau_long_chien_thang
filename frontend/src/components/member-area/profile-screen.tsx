@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dropdown } from "@/components/ui/dropdown";
 import { Input } from "@/components/ui/input";
 import { RadioGroup } from "@/components/ui/radio-group";
+import { Switch } from "@/components/ui/switch";
 import { useResetOnHide } from "@/hooks/use-reset-on-hide";
 import type { OtpFailure } from "@/lib/api/auth";
 import { errorText } from "@/lib/api/write";
@@ -429,7 +430,7 @@ function ProfileForm({ base, onReload }: { base: MemberMe; onReload: () => Promi
                       Hiện tên, ảnh, trình độ, vợt và kỷ lục của bạn cho hội viên khác và trên màn hình TV tại sân
                     </p>
                   </div>
-                  <Switch id={ids.show} describedBy={`${ids.show}-hint`} checked={v.show_on_records} onChange={(c) => set("show_on_records", c)} />
+                  <Switch id={ids.show} aria-describedby={`${ids.show}-hint`} checked={v.show_on_records} onChange={(c) => set("show_on_records", c)} />
                 </div>
               </>
             ) : (
@@ -564,21 +565,5 @@ function Row({ label, htmlFor, required, children }: { label: string; htmlFor: s
       </label>
       {children}
     </div>
-  );
-}
-
-function Switch({ id, checked, onChange, describedBy }: { id: string; checked: boolean; onChange: (c: boolean) => void; describedBy: string }) {
-  return (
-    <button
-      id={id}
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-describedby={describedBy}
-      onClick={() => onChange(!checked)}
-      className={cn("relative h-6 w-11 shrink-0 rounded-full transition-colors focus-ring", checked ? "bg-primary" : "bg-border-strong")}
-    >
-      <span className={cn("absolute top-0.5 left-0.5 size-5 rounded-full bg-surface shadow-card transition-transform", checked && "translate-x-5")} />
-    </button>
   );
 }
