@@ -5,6 +5,7 @@ import { Modal } from "@/components/ui/modal";
 import { errorText, write, type ApiError } from "@/lib/api/write";
 import { toast } from "@/lib/feedback";
 import { formatLongDate, formatVnd } from "@/lib/format";
+import { pastNotice, trimPastBlocks } from "@/lib/past-hours";
 import {
   CustomerPicker,
   customerErrors,
@@ -16,7 +17,8 @@ import {
 import { blockKey, hourText, type Block } from "./block";
 import { getQuote, sendCounterBooking } from "./requests";
 import type { Calendar, CounterOrder, Quote, Selection } from "./types";
-import { btnCls, btnPrimaryCls, ErrorBanner, Hint, SummaryBox } from "./ui";
+import { btnCls, btnPrimaryCls, ErrorBanner, Hint, InfoBanner, SummaryBox } from "./ui";
+import { useLiveBlocks } from "./use-live-blocks";
 
 
 /** Lỗi cho biết dữ liệu đã đổi ở máy khác: đóng hộp thoại và tải lại lịch (T-006 §9). */
@@ -41,24 +43,32 @@ type BookingProps = {
   initialBlocks?: Block[];
   /** Lịch đang xem: tên sân. */
   calendar: Calendar;
+  /** Giờ server (ms): khung vừa kết thúc tự rời khỏi đơn. */
+  nowMs: number;
   onClose: () => void;
   /** Đã ghi thành công (cha tải lại lịch, tô sáng đơn mới). */
   onBooked: (order: CounterOrder) => void;
   /** Dữ liệu đổi ở máy khác (E-010…): cha đóng popup và tải lại lịch. */
   onStale: () => void;
-  /** Chỉ tải lại lịch, giữ popup (sau 409 E-003: khối trùng được đánh dấu để bỏ đi). */
-  onRefresh: () => void;
+  /** Chỉ tải lại lịch, giữ popup (sau 409 E-003: khối trùng được đánh dấu để bỏ đi; sau E-004: lấy giờ server mới). Null = tải lỗi. */
+  onRefresh: () => Promise<Calendar | null>;
 };
 
-export function BookingDialog({ selection, initialBlocks, calendar, onClose, onBooked, onStale, onRefresh }: BookingProps) {
-  const [blocks, setBlocks] = useState<Block[]>(() => initialBlocks?.length ? initialBlocks : [{ resource_code: selection.resourceCodes[0], start_hour: selection.startHour, end_hour: selection.endHour }]);
+export function BookingDialog({ selection, initialBlocks, calendar, nowMs, onClose, onBooked, onStale, onRefresh }: BookingProps) {
+  const [busy, setBusy] = useState(false);
+  const { blocks, setBlocks, past, clearPast } = useLiveBlocks(
+    initialBlocks?.length ? initialBlocks : [{ resource_code: selection.resourceCodes[0], start_hour: selection.startHour, end_hour: selection.endHour }],
+    selection.date,
+    nowMs,
+    busy,
+  );
   const [quotes, setQuotes] = useState<Record<string, Quote | string>>({});
-  const [conflicts, setConflicts] = useState<string[]>([]);
+  // Giờ trùng lịch server trả về (E-003); so theo giờ nên khối bị cắt phần đã qua vẫn giữ dấu đỏ
+  const [conflicts, setConflicts] = useState<{ resource_code: string; start_hour: number }[]>([]);
   const [customer, setCustomer] = useState<CustomerState>(emptyCustomer);
   const [serverErrors, setServerErrors] = useState<CustomerErrors>({});
   const [submitted, setSubmitted] = useState(false);
   const [banner, setBanner] = useState("");
-  const [busy, setBusy] = useState(false);
   const names = Object.fromEntries(calendar.resources.map((r) => [r.code, r.name]));
 
   // Giá từng khối (bỏ khối thì giữ giá các khối còn lại)
@@ -91,6 +101,7 @@ export function BookingDialog({ selection, initialBlocks, calendar, onClose, onB
     const errors = customerErrors(customer);
     const payload = customerPayload(customer);
     if (Object.keys(errors).length || !payload) return;
+    clearPast();
     setBusy(true);
     try {
       const res = await write((key) => sendCounterBooking(key, { date: selection.date, blocks, customer: payload }));
@@ -99,10 +110,15 @@ export function BookingDialog({ selection, initialBlocks, calendar, onClose, onB
         if (authFailure(e)) return;
         // E-003: có khối trùng lịch (không khối nào được tạo) → đánh dấu khối trùng, người dùng bỏ khối đó rồi đặt lại
         if (e.code === "E-003" && Array.isArray(e.extra.conflicts)) {
-          const hit = e.extra.conflicts as { resource_code: string; start_hour: number }[];
-          setConflicts(blocks.filter((bl) => hit.some((c) => c.resource_code === bl.resource_code && c.start_hour >= bl.start_hour && c.start_hour < bl.end_hour)).map(blockKey));
+          setConflicts(e.extra.conflicts as { resource_code: string; start_hour: number }[]);
           setBanner("Có khối đã có người đặt. Bỏ các khối đánh dấu đỏ rồi đặt lại; chưa có khối nào được tạo.");
-          onRefresh();
+          void onRefresh();
+          return;
+        }
+        // E-004: khung vừa hết giờ lúc đơn tới server. Lịch mới mang giờ server mới ⇒ phần đã qua tự bị cắt khi hết `busy`, người dùng bấm lại
+        if (e.code === "E-004") {
+          const fresh = await onRefresh();
+          if (!fresh || !trimPastBlocks(blocks, selection.date, Date.parse(fresh.now)).past.length) setBanner(errorText(e));
           return;
         }
         if (e.code && STALE_CODES.includes(e.code)) {
@@ -142,12 +158,17 @@ export function BookingDialog({ selection, initialBlocks, calendar, onClose, onB
       }
     >
       {banner ? <ErrorBanner>{banner}</ErrorBanner> : null}
+      {past.length ? (
+        <InfoBanner>
+          {pastNotice(past, blocks.length ? "Kiểm tra lại giờ và tiền rồi bấm Đặt sân." : "Không còn khung nào để đặt. Đóng hộp này rồi chọn giờ khác trên lịch.")}
+        </InfoBanner>
+      ) : null}
       <SummaryBox>
         <p className="text-muted">{formatLongDate(selection.date)}</p>
         <ul className="divide-y divide-border">
           {blocks.map((bl) => {
             const q = quoteOf(bl);
-            const bad = conflicts.includes(blockKey(bl));
+            const bad = conflicts.some((c) => c.resource_code === bl.resource_code && c.start_hour >= bl.start_hour && c.start_hour < bl.end_hour);
             return (
               <li key={blockKey(bl)} className={`flex items-center gap-3 py-2 ${bad ? "text-danger" : ""}`}>
                 <span className="min-w-0 flex-1">
@@ -166,10 +187,7 @@ export function BookingDialog({ selection, initialBlocks, calendar, onClose, onB
                   <button
                     type="button"
                     aria-label={`Bỏ khối ${bl.resource_code} ${hourText(bl.start_hour)}–${hourText(bl.end_hour)}`}
-                    onClick={() => {
-                      setBlocks((all) => all.filter((x) => blockKey(x) !== blockKey(bl)));
-                      setConflicts((c) => c.filter((k) => k !== blockKey(bl)));
-                    }}
+                    onClick={() => setBlocks((all) => all.filter((x) => blockKey(x) !== blockKey(bl)))}
                     className="grid size-11 shrink-0 place-items-center rounded-md text-muted hover:text-danger sm:size-8"
                   >
                     ✕

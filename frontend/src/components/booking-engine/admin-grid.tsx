@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { CourtGrid, cellKey, type GridCell, type GridRow } from "@/components/court-grid/court-grid";
 import { vnDate, vnMinutes } from "@/lib/format";
+import { isPastHour } from "@/lib/past-hours";
 import type { Block } from "./block";
 import type { Calendar, CalendarBlock, Selection } from "./types";
 
@@ -17,8 +18,9 @@ const phoneTail = (phone: string | null | undefined) => {
   return d.length >= 4 ? `…${d.slice(-4)}` : "";
 };
 
-/** Ô bán được (đang hoạt động, trong giờ mở cửa, chưa có khối) – không xét giờ đã qua. */
-export function isSellable(calendar: Calendar, code: string, hour: number): boolean {
+/** Ô bán được: sân đang hoạt động, trong giờ mở cửa, chưa có khối, khung chưa kết thúc theo giờ server `nowMs`. */
+export function isSellable(calendar: Calendar, code: string, hour: number, nowMs: number): boolean {
+  if (isPastHour(calendar.date, hour, nowMs)) return false;
   const res = calendar.resources.find((r) => r.code === code);
   if (!res || !res.is_active || res.off_hours.includes(hour) || !calendar.columns.includes(hour)) return false;
   return !calendar.blocks.some((b) => b.resource_codes.includes(code) && hour >= b.start_hour && hour < b.end_hour);
@@ -62,6 +64,8 @@ export function selectionRect(calendar: Calendar, selected: ReadonlySet<string>,
 
 type Props = {
   calendar: Calendar;
+  /** Giờ server (ms), màn cha giữ nhịp chạy. */
+  nowMs: number;
   selected: ReadonlySet<string>;
   /** false ⇒ chỉ xem (ngày đã qua, không đủ quyền đặt ở ngày này). */
   selectable: boolean;
@@ -74,27 +78,12 @@ type Props = {
   onHoldExpired?: () => void;
 };
 
-export function AdminGrid({ calendar, selected, selectable, unpaidOnly = false, highlightCode = null, onToggle, onClear, onBlockClick, onHoldExpired }: Props) {
+export function AdminGrid({ calendar, nowMs, selected, selectable, unpaidOnly = false, highlightCode = null, onToggle, onClear, onBlockClick, onHoldExpired }: Props) {
   const { columns, resources, date } = calendar;
-
-  // Đồng hồ bám giờ server (tránh lệch đồng hồ máy): mỗi giây khi có giữ chỗ, mỗi 30 giây khi xem hôm nay
-  const offsetRef = useRef(0);
-  const [nowMs, setNowMs] = useState(() => Date.parse(calendar.now));
-  const hasHold = calendar.blocks.some((b) => b.type === "hold");
-  const isToday = vnDate(calendar.now) === date;
-  useEffect(() => {
-    offsetRef.current = Date.parse(calendar.now) - Date.now();
-    const tick = () => setNowMs(Date.now() + offsetRef.current);
-    tick();
-    if (!hasHold && !isToday) return;
-    const id = setInterval(tick, hasHold ? 1000 : 30_000);
-    return () => clearInterval(id);
-  }, [calendar.now, hasHold, isToday]);
 
   const nowIso = new Date(nowMs).toISOString();
   const today = vnDate(nowIso);
   const nowMin = vnMinutes(nowIso);
-  const isPastDay = calendar.is_past || date < today;
 
   // Khối giữ chỗ hết hạn thì biến mất ngay trên màn hình
   const blocks = useMemo(() => calendar.blocks.filter((b) => !(b.type === "hold" && b.expires_at && Date.parse(b.expires_at) <= nowMs)), [calendar.blocks, nowMs]);
@@ -109,7 +98,7 @@ export function AdminGrid({ calendar, selected, selectable, unpaidOnly = false, 
   }, [expiredCount, onHoldExpired]);
 
   const rows = useMemo<GridRow[]>(() => {
-    const isPast = (h: number) => isPastDay || (date === today && (h + 1) * 60 <= nowMin);
+    const isPast = (h: number) => calendar.is_past || isPastHour(date, h, nowMs);
     // T-062: sân ngừng hoạt động ẩn khỏi lưới, trừ khi ngày đang xem còn booking / sự kiện / giữ chỗ trên sân đó
     // (vẫn bấm khối để thu / hủy được; ô trống của sân ngừng là "off" nên không chọn được)
     const shown = resources.filter((res) => res.is_active || blocks.some((b) => b.resource_codes.includes(res.code)));
@@ -154,7 +143,7 @@ export function AdminGrid({ calendar, selected, selectable, unpaidOnly = false, 
       });
       return { code: res.code, name: res.name, sub: res.is_active ? res.code : `${res.code} · Ngừng hoạt động`, muted: !res.is_active, cells };
     });
-  }, [resources, columns, blocks, date, today, nowMin, isPastDay, unpaidOnly, highlightCode, nowMs, onBlockClick]);
+  }, [resources, columns, blocks, date, calendar.is_past, unpaidOnly, highlightCode, nowMs, onBlockClick]);
 
   return (
     <CourtGrid
