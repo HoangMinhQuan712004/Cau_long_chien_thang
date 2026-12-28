@@ -2,9 +2,11 @@
 
 import asyncio
 import io
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 import pytest
-from PIL import Image
+from PIL import Image, ImageCms
 from sqlalchemy import delete, event, select
 
 from app.core import images
@@ -123,6 +125,52 @@ def test_wide_image_keeps_transparency_of_palette_png():
     assert out.convert("RGBA").getchannel("A").getextrema()[0] == 0
 
 
+@pytest.mark.parametrize("mode", ["I;16", "I;16B"])
+def test_16_bit_gray_png_keeps_its_brightness(mode):
+    out = decoded(images.process_wide(picture(color=20000, mode=mode), images.WideCrop(0, 0, 400)))
+    r, g, b = out.convert("RGB").getpixel((200, 100))
+    assert max(r, g, b) - min(r, g, b) <= 2 and abs(r - 20000 / 256) <= 3
+
+
+def _swapped_profile() -> bytes:
+    """ICC hợp lệ khác hẳn sRGB: đổi chỗ màu gốc đỏ và xanh dương -> (255, 0, 0) là xanh dương."""
+    icc = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+    assert icc.count(b"rXYZ") == icc.count(b"bXYZ") == 1
+    return icc.replace(b"rXYZ", b"tmp_").replace(b"bXYZ", b"rXYZ").replace(b"tmp_", b"bXYZ")
+
+
+@pytest.mark.parametrize("mode", ["RGB", "RGBA", "P"])
+@pytest.mark.parametrize("width", [400, 3200])
+def test_colors_are_converted_to_srgb_before_the_profile_is_dropped(mode, width):
+    src = Image.new("RGBA" if mode == "RGBA" else "RGB", (width, width // 2), (255, 0, 0))
+    if mode == "RGBA":
+        src.putalpha(100)
+    buf = io.BytesIO()
+    src.convert(mode).save(buf, "PNG", icc_profile=_swapped_profile())
+    out = decoded(images.process_wide(buf.getvalue(), images.WideCrop(0, 0, width)))
+    assert "icc_profile" not in out.info
+    r, _, b, a = out.convert("RGBA").getpixel((100, 50))
+    assert b > 200 and r < 60 and abs(a - (100 if mode == "RGBA" else 255)) <= 2
+
+
+@pytest.mark.parametrize("icc", [b"rac", b"\0" * 128, _swapped_profile()[:200]])
+def test_broken_color_profile_does_not_reject_the_image(icc):
+    out = images.process_wide(picture(icc_profile=icc), images.WideCrop(0, 0, 400))
+    r, _, b = decoded(out).convert("RGB").getpixel((200, 100))
+    assert r > 180 and b < 60
+
+
+@pytest.mark.parametrize("icc", [None, b"rac", _swapped_profile()])  # profile RGB trên ảnh CMYK
+def test_cmyk_jpeg_is_accepted(icc):
+    src = picture(color=(0, 255, 255, 0), fmt="JPEG", mode="CMYK", icc_profile=icc)
+    r, _, b = (
+        decoded(images.process_wide(src, images.WideCrop(0, 0, 400)))
+        .convert("RGB")
+        .getpixel((200, 100))
+    )
+    assert r > 200 and b < 60
+
+
 @pytest.mark.parametrize(
     "crop", [(0, 0, 402), (1, 0, 400), (0, 1, 400), (-1, 0, 100), (0, -1, 100), (0, 0, 1)]
 )
@@ -204,6 +252,8 @@ GOOD_LINKS = {
     "HTTPS://Example.com:8443/a//b?q=1": "https://Example.com:8443/a//b?q=1",
     "https://sân-cầu.vn/": "https://sân-cầu.vn/",
     "https://www.google.com/maps/@21.02,105.8,15z": "https://www.google.com/maps/@21.02,105.8,15z",
+    "https://127.0.0.1:8080/a": "https://127.0.0.1:8080/a",
+    "https://1.2.3.example.com": "https://1.2.3.example.com",
     "  https://zalo.me/0912345678  ": "https://zalo.me/0912345678",
     "   ": None,
 }
@@ -246,6 +296,18 @@ BAD_LINKS = [
     "https://a.com:abc",
     "https://<b>.com",
     "https://[::1",
+    # Trình duyệt coi nhãn cuối là số thì cả tên miền là IPv4 -> các link này không mở được
+    "https://999999999999",
+    "https://a.123",
+    "https://256.1.1.1",
+    "https://1.2.3",
+    "https://a.0x1f",
+    # Chữ vô hình
+    "https://\u3164",
+    "https://a\u3164.com",
+    "/a\u3164",
+    "/a\u2800",
+    "/a\ufe0f",
     "/" + "a" * 500,
 ]
 
@@ -268,7 +330,11 @@ async def test_bad_links_are_rejected_on_add_and_edit(link, admin):
     assert (await listed(admin)) == [banner]
 
 
-@pytest.mark.parametrize("description", ["", "   ", "\x00", "a" * 151], ids=short_id)
+@pytest.mark.parametrize(
+    "description",
+    ["", "   ", "\x00", "\u200b\u200d", " \u3164\u2800 ", "\ufe0f", "a" * 151],
+    ids=short_id,
+)
 async def test_description_is_required_and_short(description, admin):
     r = await admin.post(BANNERS, **form(picture(), description=description))
     assert set(field_errors(r)) == {"description"}
@@ -424,21 +490,38 @@ async def test_members_see_active_banners_in_order(admin):
         assert r.status_code == 200 and [i["id"] for i in r.json()["banners"]] == [a["id"]]
 
 
+@contextmanager
+def banner_reads() -> Iterator[list[str]]:
+    """Các câu SELECT bảng ảnh chạy trong khối."""
+    seen: list[str] = []
+
+    def record(conn, cursor, statement, *_):
+        if statement.startswith("SELECT") and "FROM site_banner" in statement:
+            seen.append(statement)
+
+    event.listen(engine.sync_engine, "before_cursor_execute", record)
+    try:
+        yield seen
+    finally:
+        event.remove(engine.sync_engine, "before_cursor_execute", record)
+
+
 async def test_overview_never_reads_image_bytes(admin):
     await add(admin)
     async with new_registered() as member:
-        seen: list[str] = []
-
-        def record(conn, cursor, statement, *_):
-            seen.append(statement)
-
-        event.listen(engine.sync_engine, "before_cursor_execute", record)
-        try:
+        with banner_reads() as reads:
             assert len(await public_banners(member)) == 1
-        finally:
-            event.remove(engine.sync_engine, "before_cursor_execute", record)
-    queries = [q for q in seen if "site_banner" in q]
-    assert len(queries) == 1 and "bytes" not in queries[0]
+    assert len(reads) == 1 and "bytes" not in reads[0]
+
+
+async def test_admin_list_edit_order_and_delete_never_read_image_bytes(admin):
+    a, b = (await add(admin, "A"))["id"], (await add(admin, "B"))["id"]
+    with banner_reads() as reads:
+        assert len(await listed(admin)) == 2
+        assert (await admin.patch(f"{BANNERS}/{a}", json={"link": "/x"})).status_code == 200
+        assert (await admin.put(f"{BANNERS}/order", json={"ids": [b, a]})).status_code == 200
+        assert (await admin.delete(f"{BANNERS}/{a}")).status_code == 204
+    assert len(reads) == 4 and not [q for q in reads if "bytes" in q]
 
 
 async def test_public_image_is_cached_until_it_changes(admin, anon):

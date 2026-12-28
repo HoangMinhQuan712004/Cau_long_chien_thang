@@ -10,7 +10,7 @@ import hashlib
 import io
 from dataclasses import dataclass
 
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import Image, ImageCms, ImageOps, UnidentifiedImageError
 from starlette.responses import Response
 
 from app.core.config import settings
@@ -148,16 +148,44 @@ def process_logo(data: bytes, crop: Crop) -> tuple[bytes, bytes]:
         raise _rejected() from None
 
 
+def _to_srgb(img: Image.Image, icc: bytes) -> Image.Image:
+    """Đổi màu theo ICC của ảnh sang sRGB (CMYK của nhà in, Display P3 của iPhone), giữ độ trong
+    suốt. ICC hỏng hoặc không hợp mode -> trả ảnh như cũ."""
+    alpha = img.getchannel("A") if img.mode == "RGBA" else None
+    try:
+        rgb = ImageCms.profileToProfile(
+            img.convert("RGB") if alpha else img,
+            ImageCms.ImageCmsProfile(io.BytesIO(icc)),
+            ImageCms.createProfile("sRGB"),
+            outputMode="RGB",
+        )
+    except (ImageCms.PyCMSError, OSError, ValueError, TypeError):
+        return img
+    if alpha:
+        rgb.putalpha(alpha)
+    return rgb
+
+
 def process_wide(data: bytes, crop: WideCrop) -> bytes:
     """Tệp gốc -> WebP 2:1 ≤ 1600×800, không phóng to, không metadata (lỗi -> 422 ``E-HV-13``)."""
     height = crop.width // 2
     wide = _decode_crop(data, crop.x, crop.y, height * 2, height)
     try:
+        icc = wide.info.get("icc_profile")
+        if wide.mode.startswith("I"):  # xám 16 bit: ``convert`` cắt ngọn thành trắng xóa
+            wide = wide.point(lambda v: v * (1 / 256) + 0).convert("L")
+            wide.info.pop("transparency", None)
         # Đổi mode trước khi thu nhỏ: ảnh bảng màu thu nhỏ trực tiếp bị răng cưa
-        has_alpha = wide.mode in ("RGBA", "LA", "PA") or "transparency" in wide.info
-        wide = wide.convert("RGBA" if has_alpha else "RGB")
+        if wide.mode in ("RGBA", "LA", "PA") or "transparency" in wide.info:
+            wide = wide.convert("RGBA")
+        elif wide.mode not in ("L", "CMYK"):  # hai mode này để nguyên cho ICC của nó
+            wide = wide.convert("RGB")
         if wide.width > WIDE_SIZE[0]:
             wide = wide.resize(WIDE_SIZE, Image.Resampling.LANCZOS)
+        if icc:
+            wide = _to_srgb(wide, icc)
+        if wide.mode != "RGBA":
+            wide = wide.convert("RGB")
         out = io.BytesIO()
         # Không truyền exif / icc -> ảnh ra không mang metadata
         wide.save(out, "WEBP", quality=85, method=4)

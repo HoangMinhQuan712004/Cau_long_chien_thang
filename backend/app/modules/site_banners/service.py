@@ -15,7 +15,7 @@ from app.core import images
 from app.core.audit import AuditActor, audit, audit_change, audit_changes, audit_detail
 from app.core.config import settings
 from app.core.errors import AppError
-from app.modules.site_banners.links import clean_link
+from app.modules.site_banners.links import clean_link, is_invisible
 from app.modules.site_banners.models import SiteBanner
 from app.modules.site_banners.schemas import BannerOut, PublicBanner
 
@@ -102,7 +102,7 @@ def _clean(values: dict[str, Any]) -> dict[str, Any]:
         raw = "".join(" " if unicodedata.category(c) == "Cc" else c for c in values["description"])
         description = " ".join(raw.split())
         message = None
-        if not description:
+        if all(map(is_invisible, description)):  # gồm chuỗi rỗng
             message = "Vui lòng nhập mô tả ảnh."
         elif len(description) > MAX_DESCRIPTION:
             message = f"Mô tả tối đa {MAX_DESCRIPTION} ký tự."
