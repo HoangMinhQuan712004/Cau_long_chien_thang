@@ -2,7 +2,7 @@
 
 import asyncio
 import re
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from sqlalchemy import delete, func, select, update
@@ -10,6 +10,7 @@ from sqlalchemy import delete, func, select, update
 from app.core.audit import AuditLog
 from app.core.db import SessionLocal
 from app.modules.auth.models import RolePermission
+from app.modules.booking_engine import common
 from app.modules.booking_engine.api import expire_holds
 from app.modules.booking_engine.models import Allocation, Booking, OutboxEvent
 from app.modules.booking_engine.testing import make_hold
@@ -23,6 +24,7 @@ from tests.helpers_booking import (
     FD,
     at,
     book,
+    book_order,
     calendar,
     member,
     new_court,
@@ -270,6 +272,30 @@ async def test_counter_booking_server_rules(admin, staff):
     # Sân không có – mã không thể có (test khác tạo sân S01…S99+ trong cùng DB test)
     r = await book(staff, "ZZ999", hour)
     assert r.status_code == 404 and r.json()["detail"]["code"] == "E-NOT-FOUND"
+
+
+async def test_counter_booking_past_slot_names_court_and_hours(admin, staff, monkeypatch):
+    """17:00: khung 16–17h vừa hết giờ -> E-004 nêu sân + khung, không tạo khối nào; phần còn lại
+    và khung đang diễn ra vẫn đặt được. Giờ engine đóng băng ở ngày mai."""
+    day = today() + timedelta(days=1)
+    clock = {"now": at(day, 17)}
+
+    class Frozen(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return clock["now"].astimezone(tz)
+
+    monkeypatch.setattr(common, "datetime", Frozen)
+    a, b = [(await new_court(admin))["code"] for _ in range(2)]
+    r = await book_order(staff, [(a, 16, 19), (b, 17, 19)], day=day)
+    assert r.status_code == 422, r.text
+    detail = r.json()["detail"]
+    assert detail["code"] == "E-004"
+    assert detail["message"] == f"Không thể đặt khung giờ đã qua: {a} 16:00–17:00."
+    # Không khối nào bị giữ lại: đặt đúng phần còn lại là được, kể cả khi khung 17h đang diễn ra
+    clock["now"] = at(day, 17) + timedelta(minutes=59)
+    r = await book_order(staff, [(a, 17, 19), (b, 17, 19)], day=day)
+    assert r.status_code == 201, r.text
 
 
 @pytest.mark.parametrize(

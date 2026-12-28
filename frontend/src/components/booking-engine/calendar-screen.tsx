@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cellKey } from "@/components/court-grid/court-grid";
+import { useServerNow } from "@/hooks/use-server-now";
 import { errorText } from "@/lib/api/write";
 import { cn } from "@/lib/cn";
 import { toast } from "@/lib/feedback";
@@ -46,19 +47,22 @@ export function CalendarScreen({ initial, canRecurring }: { initial: Calendar; c
   const canSession = calendar.can.create_session;
 
   const today = vnDate(calendar.now);
+  // Một đồng hồ (giờ server) cho lưới, vùng chọn và các hộp đặt: mỗi giây khi có giữ chỗ (đếm ngược), mỗi 30 giây khi xem hôm nay
+  const hasHold = calendar.blocks.some((b) => b.type === "hold");
+  const nowMs = useServerNow(calendar.now, hasHold ? 1000 : calendar.date === today ? 30_000 : null);
   const unpaidOnly = onlyUnpaid && calendar.unpaid_count > 0; // n = 0 → tự về Tất cả
 
-  /** Tải lịch của một ngày; trả về true nếu thành công. */
-  const load = useCallback(async (date: string, opts?: { quiet?: boolean }): Promise<boolean> => {
+  /** Tải lịch của một ngày; trả về lịch vừa tải, null nếu lỗi. */
+  const load = useCallback(async (date: string, opts?: { quiet?: boolean }): Promise<Calendar | null> => {
     if (!opts?.quiet) setLoading(true);
     const res = await getCalendar(date);
     if (!opts?.quiet) setLoading(false);
     if (!res.ok) {
       if (!opts?.quiet) toast(errorText(res.error), undefined, "error");
-      return false;
+      return null;
     }
     if (dateRef.current === date) setCalendar(res.data);
-    return true;
+    return res.data;
   }, []);
 
   const goto = useCallback(
@@ -72,7 +76,8 @@ export function CalendarScreen({ initial, canRecurring }: { initial: Calendar; c
     [load],
   );
 
-  const refresh = useCallback(() => void load(dateRef.current, { quiet: true }), [load]);
+  const reload = useCallback(() => load(dateRef.current, { quiet: true }), [load]);
+  const refresh = useCallback(() => void reload(), [reload]);
 
   // Tự làm mới mỗi 30 giây khi tab đang hiển thị; làm mới ngay khi quay lại tab
   useEffect(() => {
@@ -96,17 +101,17 @@ export function CalendarScreen({ initial, canRecurring }: { initial: Calendar; c
 
   const names = Object.fromEntries(calendar.resources.map((r) => [r.code, r.name]));
 
-  // Lịch tải lại (30 giây / sau thao tác): bỏ khỏi vùng chọn các ô vừa có người đặt hoặc không còn bán
+  // Lịch tải lại (30 giây / sau thao tác) hoặc sang giờ mới: bỏ khỏi vùng chọn các ô vừa có người đặt, không còn bán hoặc vừa hết giờ
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- đồng bộ vùng chọn với lịch mới tải
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- đồng bộ vùng chọn với lịch mới tải và giờ server
     setSelected((cur) => {
       const kept = [...cur].filter((k) => {
         const [code, h] = k.split("|");
-        return isSellable(calendar, code, Number(h));
+        return isSellable(calendar, code, Number(h), nowMs);
       });
       return kept.length === cur.size ? cur : new Set(kept);
     });
-  }, [calendar]);
+  }, [calendar, nowMs]);
 
   const toggle = useCallback((code: string, hour: number) => {
     setSelected((cur) => {
@@ -197,6 +202,7 @@ export function CalendarScreen({ initial, canRecurring }: { initial: Calendar; c
       <div className={cn("transition-opacity md:flex md:min-h-72 md:flex-col motion-reduce:transition-none", loading && "opacity-60")} aria-busy={loading}>
         <AdminGrid
           calendar={calendar}
+          nowMs={nowMs}
           selected={selected}
           selectable={canPick && dialog === null}
           unpaidOnly={unpaidOnly}
@@ -226,7 +232,8 @@ export function CalendarScreen({ initial, canRecurring }: { initial: Calendar; c
           selection={dialog.selection}
           initialBlocks={dialog.blocks}
           calendar={calendar}
-          onRefresh={refresh}
+          nowMs={nowMs}
+          onRefresh={reload}
           onClose={() => setDialog(null)}
           onBooked={(order) => {
             setDialog(null);
@@ -244,6 +251,8 @@ export function CalendarScreen({ initial, canRecurring }: { initial: Calendar; c
         <SessionFormDialog
           selection={dialog.selection}
           resourceNames={names}
+          nowMs={nowMs}
+          onRefresh={reload}
           onClose={() => setDialog(null)}
           onCreated={() => {
             setDialog(null);

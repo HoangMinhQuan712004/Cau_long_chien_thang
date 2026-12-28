@@ -65,6 +65,15 @@ export function ErrorBanner({ children }: { children: ReactNode }) {
   );
 }
 
+/** Báo một thay đổi người dùng cần xem lại (không phải lỗi). */
+export function InfoBanner({ children }: { children: ReactNode }) {
+  return (
+    <div role="status" className="rounded-md border border-primary/40 bg-primary-softer p-3 text-sm">
+      {children}
+    </div>
+  );
+}
+
 export function Hint({ children }: { children: ReactNode }) {
   return <p className="rounded-md bg-primary-softer p-2.5 text-xs text-muted">{children}</p>;
 }

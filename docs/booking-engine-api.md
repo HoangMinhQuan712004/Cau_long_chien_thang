@@ -81,7 +81,7 @@ vẫn là 422 mặc định của FastAPI, khi đó `detail` là **mảng**.
 | E-001 | 422 | Thiếu ô bắt buộc (tên ô nằm trong `message`) |
 | E-002 | 422 | SĐT sai định dạng (cần `0` + 9 chữ số) |
 | E-003 | 409 | Khung vừa có người khác đặt (chống trùng lịch ở DB). **(T-019)** Đặt quầy nhiều khối kèm `detail.conflicts: [{resource_code, start_hour}]`, không tạo khối nào |
-| E-004 | 422 | Khung hoặc buổi đã qua (khung đã qua = giờ kết thúc ≤ bây giờ; khung đang diễn ra vẫn đặt được) |
+| E-004 | 422 | Khung hoặc buổi đã qua (khung đã qua = giờ kết thúc ≤ bây giờ; khung đang diễn ra vẫn đặt được). Đặt quầy trong hôm nay nêu rõ sân và phần đã qua: "Không thể đặt khung giờ đã qua: S04 16:00–17:00, S05 16:00–17:00." |
 | E-009 | 422 | Số chỗ ngoài 1–99 |
 | E-010 | 409 | Sự kiện vướng khung đã có người đặt: "Khung HH:MM–HH:MM ở {Tên sân} đã có người đặt…" |
 | E-012 | 409 | Dữ liệu vừa được cập nhật ở máy khác (`version` cũ, hoặc booking/vé không còn Chưa thanh toán) – tải lại |

@@ -660,6 +660,18 @@ def _merged_blocks(data: CounterOrderIn) -> dict[str, list[tuple[int, int]]]:
     return {code: ranges_of(hs) for code, hs in hours.items()}
 
 
+def _past_slots(ctx: Ctx, day: date, merged: dict[str, list[tuple[int, int]]]) -> AppError:
+    """E-004 nêu sân + phần đã kết thúc của từng khối trong hôm nay (BR-011)."""
+    ended = ctx.minute_of(day, ctx.now) // 60  # mọi khung trước giờ này đã kết thúc
+    past = [
+        f"{code} {to_hhmm(a * 60)}–{to_hhmm(min(b, ended) * 60)}"
+        for code, spans in merged.items()
+        for a, b in spans
+        if a < ended
+    ]
+    return AppError("E-004", f"{PAST_SLOT.rstrip('.')}: {', '.join(past)}.", 422)
+
+
 async def create_counter_order(
     session: AsyncSession,
     tenant_id: int,
@@ -682,13 +694,14 @@ async def create_counter_order(
         raise AppError("E-004", PAST_SLOT, 422)
 
     planned: list[tuple[Resource, int, int, list]] = []
-    for code, spans in _merged_blocks(data).items():
+    merged = _merged_blocks(data)
+    for code, spans in merged.items():
         r = await _resource_by_code(session, tenant_id, code)
         for start_hour, end_hour in spans:
             _, items = await price_slots(session, ctx.tenant, r, data.date, start_hour, end_hour)
             # Khung đã qua = giờ kết thúc ≤ hiện tại; khung đang diễn ra vẫn đặt được (BR-011)
             if ctx.at(data.date, (start_hour + 1) * 60) <= ctx.now:
-                raise AppError("E-004", PAST_SLOT, 422)
+                raise _past_slots(ctx, data.date, merged)
             planned.append((r, start_hour, end_hour, items))
     if len(planned) > MAX_BLOCKS:
         raise AppError("E-001", f"Mỗi đơn tối đa {MAX_BLOCKS} khối.", 422)

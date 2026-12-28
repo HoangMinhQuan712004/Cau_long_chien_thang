@@ -14,6 +14,7 @@ import { api } from "@/lib/api/client";
 import { errorText, write } from "@/lib/api/write";
 import { cn } from "@/lib/cn";
 import { formatLongDate, vnDate, vnMinutes } from "@/lib/format";
+import { isPastHour, pastNotice } from "@/lib/past-hours";
 import { TIERS } from "@/app/admin/hoi-vien/_components/member-params";
 import type { SiteBranding } from "@/lib/api/server";
 import { isValidPhone, normalizePhone } from "@/lib/phone";
@@ -48,6 +49,13 @@ type Restore = { date: string; items: Cell[]; step?: 2 };
 
 /** Đặt trong khu hội viên (T-018 AC4): họ tên + SĐT lấy từ hồ sơ, khóa; bỏ OTP; server nhận `as_member`. */
 export type MemberIdentity = { name: string; phone: string };
+
+/** Câu báo các ô bị bỏ khỏi lựa chọn: ô vừa hết giờ (`past`) và câu cho ô có người đặt (`takenText`, "" nếu không có). */
+function lostText(past: Cell[], takenText: string, kept: Cell[]): string {
+  const hours = past.map((c) => ({ start_hour: c.hour, end_hour: c.hour + 1 }));
+  const next = kept.length ? "Kiểm tra lại giờ và tiền trước khi đặt." : "Vui lòng chọn khung giờ khác.";
+  return [past.length ? pastNotice(hours, next) : "", takenText].filter(Boolean).join(" ");
+}
 
 /** Thông tin sân cần cho luồng đặt (trang server truyền xuống từ getBranding). */
 export type BookingVenue = Pick<SiteBranding, "name" | "address" | "phone">;
@@ -111,6 +119,8 @@ export function WebBookingFlow({ initialDate, initialCalendar, today, venue, tex
   const stepRef = useRef<1 | 2>(1);
   const restoreRef = useRef<Restore | null>(null);
   const ready = useRef(false);
+  // Có ô bị bỏ vì hết giờ từ lần bấm nút gần nhất ⇒ tiền đã đổi: nhập xong OTP không tự đặt, để khách xem lại và bấm
+  const pastDropped = useRef(false);
 
   const applyCells = useCallback((next: Cell[]) => {
     cellsRef.current = next;
@@ -133,9 +143,21 @@ export function WebBookingFlow({ initialDate, initialCalendar, today, venue, tex
     return () => window.removeEventListener(MEMBER_BACK_EVENT, onBack);
   }, [member, applyStep]);
 
-  /** Lịch vừa về: áp dụng "Đặt lại" ở lần đầu của ngày đó; bỏ các ô đang chọn vừa bị người khác đặt (AC4). */
+  /** Bỏ các ô vừa mất, giữ `kept`, báo vì sao; hết ô ⇒ về lưới. */
+  const dropCells = useCallback(
+    (kept: Cell[], past: Cell[], takenText: string) => {
+      applyCells(kept);
+      if (past.length) pastDropped.current = true;
+      setNotice(lostText(past, takenText, kept));
+      if (!kept.length) applyStep(1);
+    },
+    [applyCells, applyStep],
+  );
+
+  /** Lịch vừa về: áp dụng "Đặt lại" ở lần đầu của ngày đó; bỏ các ô đang chọn vừa bị người khác đặt (AC4) hoặc vừa hết giờ. */
   const applyCalendar = useCallback(
     (cal: WebCalendar, d: string) => {
+      const nowMs = Date.parse(cal.server_now);
       const freeSet = new Set<string>();
       for (const r of cal.resources) {
         for (const s of r.slots) if (s.state === "free") freeSet.add(`${r.code}|${s.start_hour}`);
@@ -150,7 +172,9 @@ export function WebBookingFlow({ initialDate, initialCalendar, today, venue, tex
         if (wanted.length) {
           applyCells(wanted);
           const all = wanted.length === restore.items.length;
-          setNotice(all ? "" : "Một số khung đã có người đặt, đã bỏ khỏi lựa chọn.");
+          const gone = restore.items.filter((c) => !freeSet.has(cellKey(c)));
+          const past = gone.filter((c) => isPastHour(d, c.hour, nowMs));
+          setNotice(lostText(past, gone.length > past.length ? "Một số khung đã có người đặt, đã bỏ khỏi lựa chọn." : "", wanted));
           // Vừa đăng nhập từ bước xác nhận và các khung vẫn trống ⇒ về lại bước xác nhận (thông tin hội viên tự điền)
           if (restore.step === 2 && all) applyStep(2);
           return;
@@ -170,13 +194,16 @@ export function WebBookingFlow({ initialDate, initialCalendar, today, venue, tex
       if (!lost.length && cur.some((c) => mineHeld.has(cellKey(c)))) applyCells(cur.filter((c) => freeSet.has(cellKey(c))));
       if (lost.length) {
         const nameOf = (code: string) => cal.resources.find((r) => r.code === code)?.name ?? code;
-        const kept = cur.filter((c) => freeSet.has(cellKey(c)));
-        applyCells(kept);
-        setNotice(`Khung ${lost.map((c) => `${nameOf(c.code)} ${pad2(c.hour)}:00`).join(", ")} vừa có người đặt.`);
-        if (!kept.length) applyStep(1);
+        const past = lost.filter((c) => isPastHour(d, c.hour, nowMs));
+        const taken = lost.filter((c) => !past.includes(c));
+        dropCells(
+          cur.filter((c) => freeSet.has(cellKey(c))),
+          past,
+          taken.length ? `Khung ${taken.map((c) => `${nameOf(c.code)} ${pad2(c.hour)}:00`).join(", ")} vừa có người đặt.` : "",
+        );
       }
     },
-    [applyCells, applyStep, member],
+    [applyCells, applyStep, dropCells, member],
   );
 
   /** Tải lịch của ngày `d` rồi áp dụng. */
@@ -273,8 +300,9 @@ export function WebBookingFlow({ initialDate, initialCalendar, today, venue, tex
     return () => window.removeEventListener(HOLD_CANCELLED_EVENT, onCancelled);
   }, [load, applyStep]);
 
-  // Tự tải lại mỗi 30 giây khi tab đang hiển thị, và ngay khi quay lại tab.
+  // Tự tải lại mỗi 30 giây khi tab đang hiển thị, và ngay khi quay lại tab. Đang gửi đơn thì không: ô và tiền trên màn giữ đúng những gì đã gửi.
   useEffect(() => {
+    if (busy) return;
     const tick = () => {
       if (document.visibilityState === "visible") void load(dateRef.current, true);
     };
@@ -284,7 +312,7 @@ export function WebBookingFlow({ initialDate, initialCalendar, today, venue, tex
       clearInterval(id);
       document.removeEventListener("visibilitychange", tick);
     };
-  }, [load]);
+  }, [load, busy]);
 
   // ---- Dữ liệu dẫn xuất ----
   const priceMap = useMemo(() => {
@@ -309,6 +337,14 @@ export function WebBookingFlow({ initialDate, initialCalendar, today, venue, tex
     const id = setInterval(() => setClock((c) => ({ ...c, nowMs: Date.now() })), 30_000);
     return () => clearInterval(id);
   }, [date, today]);
+  // Ô đang chọn vừa hết giờ thì bỏ ngay theo giờ server, không đợi tải lại lịch
+  useEffect(() => {
+    if (!clock.nowMs || busy) return;
+    const serverNow = clock.nowMs + clock.offset;
+    const cur = cellsRef.current;
+    const past = cur.filter((c) => isPastHour(date, c.hour, serverNow));
+    if (past.length) dropCells(cur.filter((c) => !past.includes(c)), past, "");
+  }, [clock, date, busy, dropCells]);
   const serverNowIso = clock.nowMs ? new Date(clock.nowMs + clock.offset).toISOString() : null;
   const nowAt = serverNowIso && date === today && vnDate(serverNowIso) === today ? vnMinutes(serverNowIso) / 60 : null;
   const onlineOff = calendar ? !calendar.online_enabled : false;
@@ -387,6 +423,13 @@ export function WebBookingFlow({ initialDate, initialCalendar, today, venue, tex
     if (a.becameMember || a.merged) router.refresh();
   }
 
+  /** Nút Tiếp theo: sang bước xác nhận (còn đơn chờ thanh toán thì hộp chặn hiện ra). Thông báo cũ của lưới không theo sang. */
+  async function goConfirm() {
+    if ((await gate.check()) || !cellsRef.current.length) return;
+    setNotice("");
+    applyStep(2);
+  }
+
   // ---- Bước 2: kiểm tra + gửi ----
   const cleanName = form.name.trim().replace(/\s+/g, " ");
   const phone = normalizePhone(form.phone);
@@ -413,6 +456,7 @@ export function WebBookingFlow({ initialDate, initialCalendar, today, venue, tex
     const slots = [...cells]
       .sort((a, b) => (order.get(a.code) ?? 0) - (order.get(b.code) ?? 0) || a.hour - b.hour)
       .map((c) => ({ resource_code: c.code, start_hour: c.hour }));
+    setNotice("");
     const note = form.note.trim();
     const phoneToken = skipOtp ? null : (tokenOverride ?? savedToken(phone));
     if (!skipOtp && !phoneToken) {
@@ -502,9 +546,13 @@ export function WebBookingFlow({ initialDate, initialCalendar, today, venue, tex
         busy={busy}
         onlineOff={onlineOff}
         banner={banner}
+        notice={notice}
         onBack={() => applyStep(1)}
         onLoginLeave={() => writeJson(RESTORE_KEY, { date, items: cellsRef.current, step: 2 } satisfies Restore)}
-        onSubmit={() => void submit()}
+        onSubmit={() => {
+          pastDropped.current = false;
+          void submit();
+        }}
         onChangePhone={() => setOtp(null)}
         onVerified={(token, expiresAt, accountVerified, account) => {
           if (!otp) return;
@@ -513,7 +561,7 @@ export function WebBookingFlow({ initialDate, initialCalendar, today, venue, tex
           if (accountVerified && me?.phone && normalizePhone(me.phone) === otp.phone) setMe({ ...me, phone_verified: true });
           afterAccountVerified(account);
           setOtp(null);
-          void submit(token); // đã xác minh: giữ chỗ + tạo thanh toán luôn
+          if (!pastDropped.current) void submit(token); // đã xác minh: giữ chỗ + tạo thanh toán luôn
         }}
         dialog={gate.dialog}
       />
@@ -571,7 +619,7 @@ export function WebBookingFlow({ initialDate, initialCalendar, today, venue, tex
         }
         bar={
           cells.length > 0 ? (
-            <BookingBar groups={groups} totalHours={totalHours} total={total} holdMinutes={holdMinutes} disabled={onlineOff || !calendar} onNext={() => void gate.check().then((blocked) => !blocked && cellsRef.current.length && applyStep(2))} />
+            <BookingBar groups={groups} totalHours={totalHours} total={total} holdMinutes={holdMinutes} disabled={onlineOff || !calendar} onNext={() => void goConfirm()} />
           ) : null
         }
       />

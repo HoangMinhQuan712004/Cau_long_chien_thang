@@ -44,6 +44,8 @@ type Props = {
   busy: boolean;
   onlineOff: boolean;
   banner: string;
+  /** Lựa chọn vừa bị đổi (khung hết giờ / có người đặt), "" khi không có */
+  notice: string;
   onBack: () => void;
   onSubmit: () => void;
   onChangePhone: () => void;
@@ -195,6 +197,11 @@ export function BookingConfirm(p: Props) {
           </div>
         </div>
 
+        {p.notice ? (
+          <p role="status" className="mt-4 rounded-lg border border-border bg-background p-3 text-sm">
+            {p.notice}
+          </p>
+        ) : null}
         {p.banner ? (
           <p role="alert" className="mt-4 rounded-lg border border-danger/40 bg-danger/10 p-3 text-sm text-danger">
             {p.banner}

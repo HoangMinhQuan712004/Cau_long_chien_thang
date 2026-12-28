@@ -5,11 +5,13 @@ import { Modal } from "@/components/ui/modal";
 import { errorText, write } from "@/lib/api/write";
 import { toast } from "@/lib/feedback";
 import { formatLongDate, formatNumber, formatVnd } from "@/lib/format";
+import { pastNotice, trimPastBlocks } from "@/lib/past-hours";
 import { hourText } from "./block";
 import { authFailure, STALE_CODES } from "./booking-dialogs";
 import { sendCreateSession } from "./requests";
-import type { Selection } from "./types";
-import { btnCls, btnPrimaryCls, ErrorBanner, Hint, inputCls } from "./ui";
+import type { Calendar, Selection } from "./types";
+import { btnCls, btnPrimaryCls, ErrorBanner, Hint, InfoBanner, inputCls } from "./ui";
+import { useLiveBlocks } from "./use-live-blocks";
 
 // Đặt sự kiện (Admin): một hoặc nhiều sân liền nhau, hoặc ngày sau (tách từ booking-dialogs.tsx).
 
@@ -17,6 +19,10 @@ type SessionFormProps = {
   selection: Selection;
   /** Tên sân theo mã để hiển thị. */
   resourceNames: Record<string, string>;
+  /** Giờ server (ms): giờ đầu vừa kết thúc thì sự kiện bắt đầu từ giờ kế tiếp. */
+  nowMs: number;
+  /** Tải lại lịch, giữ popup (sau E-004); null = tải lỗi. */
+  onRefresh: () => Promise<Calendar | null>;
   onClose: () => void;
   onCreated: () => void;
   onStale: () => void;
@@ -24,7 +30,7 @@ type SessionFormProps = {
 
 const digits = (v: string) => v.replace(/\D/g, "");
 
-export function SessionFormDialog({ selection, resourceNames, onClose, onCreated, onStale }: SessionFormProps) {
+export function SessionFormDialog({ selection, resourceNames, nowMs, onRefresh, onClose, onCreated, onStale }: SessionFormProps) {
   const ids = { name: useId(), capacity: useId(), price: useId() };
   const [name, setName] = useState("");
   const [capacity, setCapacity] = useState("");
@@ -32,6 +38,14 @@ export function SessionFormDialog({ selection, resourceNames, onClose, onCreated
   const [submitted, setSubmitted] = useState(false);
   const [banner, setBanner] = useState("");
   const [busy, setBusy] = useState(false);
+  // Các sân cùng một dải giờ ⇒ một khối là đủ để cắt phần đã qua
+  const { blocks, past, clearPast } = useLiveBlocks(
+    [{ resource_code: selection.resourceCodes[0], start_hour: selection.startHour, end_hour: selection.endHour }],
+    selection.date,
+    nowMs,
+    busy,
+  );
+  const span = blocks.at(0);
 
   const errName = !name.trim() ? "Vui lòng nhập Tên sự kiện." : name.trim().length > 100 ? "Tên sự kiện tối đa 100 ký tự." : "";
   const cap = Number(capacity);
@@ -41,15 +55,16 @@ export function SessionFormDialog({ selection, resourceNames, onClose, onCreated
   async function submit() {
     setSubmitted(true);
     setBanner("");
-    if (errName || errCap || errPrice) return;
+    if (!span || errName || errCap || errPrice) return;
+    clearPast();
     setBusy(true);
     try {
       const res = await write((key) =>
         sendCreateSession(key, {
           resource_codes: selection.resourceCodes,
           date: selection.date,
-          start_hour: selection.startHour,
-          end_hour: selection.endHour,
+          start_hour: span.start_hour,
+          end_hour: span.end_hour,
           name: name.trim(),
           capacity: cap,
           ticket_price: Number(price),
@@ -62,6 +77,11 @@ export function SessionFormDialog({ selection, resourceNames, onClose, onCreated
           toast(errorText(e), undefined, "error");
           onStale();
           return;
+        }
+        // E-004: giờ đầu vừa kết thúc lúc gửi – như ở hộp Đặt sân: lấy giờ server mới, cắt rồi để người dùng bấm lại
+        if (e.code === "E-004") {
+          const fresh = await onRefresh();
+          if (fresh && trimPastBlocks(blocks, selection.date, Date.parse(fresh.now)).past.length) return;
         }
         setBanner(errorText(e));
         return;
@@ -84,13 +104,16 @@ export function SessionFormDialog({ selection, resourceNames, onClose, onCreated
           <button type="button" onClick={onClose} disabled={busy} className={btnCls}>
             Hủy
           </button>
-          <button type="button" onClick={submit} disabled={busy} className={btnPrimaryCls}>
+          <button type="button" onClick={submit} disabled={busy || !span} className={btnPrimaryCls}>
             {busy ? "Đang lưu…" : "Lưu sự kiện"}
           </button>
         </>
       }
     >
       {banner ? <ErrorBanner>{banner}</ErrorBanner> : null}
+      {past.length ? (
+        <InfoBanner>{pastNotice(past, span ? "Kiểm tra lại giờ rồi bấm Lưu sự kiện." : "Không còn khung nào cho sự kiện. Đóng hộp này rồi chọn giờ khác trên lịch.")}</InfoBanner>
+      ) : null}
       <div>
         <label htmlFor={ids.name} className="mb-1 block text-sm font-medium">
           Tên sự kiện <span className="text-danger">*</span>
@@ -108,7 +131,7 @@ export function SessionFormDialog({ selection, resourceNames, onClose, onCreated
       </div>
       <div className="grid gap-3 sm:grid-cols-3">
         <ReadOnly label="Ngày" value={formatLongDate(selection.date)} />
-        <ReadOnly label="Từ – Đến" value={`${hourText(selection.startHour)} – ${hourText(selection.endHour)}`} />
+        <ReadOnly label="Từ – Đến" value={span ? `${hourText(span.start_hour)} – ${hourText(span.end_hour)}` : "—"} />
         <ReadOnly label="Số sân" value={`${selection.resourceCodes.length} sân`} />
       </div>
       <ReadOnly label="Sân" value={names} />
