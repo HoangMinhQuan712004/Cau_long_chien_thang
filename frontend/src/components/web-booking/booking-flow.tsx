@@ -195,11 +195,10 @@ export function WebBookingFlow({ initialDate, initialCalendar, today, venue, tex
           .slice(0, MAX_CELLS);
         const gone = restore.items.filter((c) => !freeSet.has(cellKey(c)));
         const past = gone.filter((c) => isPastHour(d, c.hour, nowMs));
-        if (!wanted.length && past.length) setNotice(lostText(past, "", []));
+        setNotice(lostText(past, gone.length > past.length ? "Một số khung đã có người đặt, đã bỏ khỏi lựa chọn." : "", wanted));
         if (wanted.length) {
           applyCells(wanted);
           const all = wanted.length === restore.items.length;
-          setNotice(lostText(past, gone.length > past.length ? "Một số khung đã có người đặt, đã bỏ khỏi lựa chọn." : "", wanted));
           // Vừa đăng nhập từ bước xác nhận và các khung vẫn trống ⇒ về lại bước xác nhận (thông tin hội viên tự điền)
           if (restore.step === 2 && all) applyStep(2);
           return;
@@ -404,6 +403,7 @@ export function WebBookingFlow({ initialDate, initialCalendar, today, venue, tex
   }
 
   function applyDate(d: string) {
+    applyLeaving(false); // đổi ngày lúc đang chờ sang trang QR: lịch ngày mới phải tải được
     dateRef.current = d;
     setDate(d);
     setCalendar(null);
