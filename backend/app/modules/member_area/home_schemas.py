@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 from app.modules.play_rooms.schemas import PersonOut, PlayHistorySummary, RoomCard
 from app.modules.records.schemas import SpeedRankingRow, VideoOut
+from app.modules.site_banners.schemas import PublicBanner
 
 
 class UpcomingItem(BaseModel):
@@ -47,6 +48,10 @@ class Overview(BaseModel):
     upcoming_events: list["EventCard"] = Field(
         default_factory=list,
         description="T-045: tối đa 3 sự kiện chưa bắt đầu trong 14 ngày tới; rỗng -> ẩn khối",
+    )
+    banners: list[PublicBanner] = Field(
+        default_factory=list,
+        description="Ảnh quảng cáo đang bật, theo thứ tự; rỗng -> hiện lịch + phòng đang trống",
     )
 
 

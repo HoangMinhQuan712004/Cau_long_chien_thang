@@ -67,6 +67,11 @@ GROUPS: tuple[ActionGroup, ...] = (
             _t("settings.menu_order", "Sắp xếp menu"),
             _t("settings.logo_update", "Đổi logo"),
             _t("settings.logo_delete", "Xóa logo"),
+            _t("settings.banner_create", "Thêm ảnh quảng cáo"),
+            _t("settings.banner_update", "Sửa ảnh quảng cáo"),  # mô tả, link, bật / tắt
+            _t("settings.banner_image", "Thay ảnh quảng cáo"),
+            _t("settings.banner_order", "Sắp xếp ảnh quảng cáo"),
+            _t("settings.banner_delete", "Xóa ảnh quảng cáo"),
             _t("settings.site_info", "Sửa thông tin web"),
             _t("payments.settings.update", "Sửa cài đặt thanh toán"),
             _t("account.counter_password_change", "Đổi mật khẩu Tài khoản tại máy"),

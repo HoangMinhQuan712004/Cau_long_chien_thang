@@ -27,6 +27,7 @@ from app.modules.members import api as members
 from app.modules.payments import api as payments_api
 from app.modules.play_rooms import api as rooms
 from app.modules.records import api as records
+from app.modules.site_banners import api as site_banners
 
 UPCOMING_MAX = 4
 EVENT_DAYS = 14
@@ -135,6 +136,7 @@ async def overview(session: AsyncSession, customer_id: int, user_id: int) -> Ove
         ranking=await _ranking(session, customer_id, today),
         recent_records=await _recent_records(session, customer_id),
         upcoming_events=(await events(session, customer_id, EVENT_DAYS))[:EVENTS_MAX],
+        banners=await site_banners.active_banners(session),
     )
 
 

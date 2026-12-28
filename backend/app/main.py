@@ -39,6 +39,7 @@ from app.modules.records import live as records_live
 from app.modules.records import router as records
 from app.modules.records import tv as records_tv
 from app.modules.reports import router as reports
+from app.modules.site_banners import router as site_banners
 from app.modules.web_booking import router as web_booking
 from app.modules.web_push import router as web_push
 
@@ -80,6 +81,8 @@ for r in (
     site_logo.public_router,
     site_info.admin_router,
     site_info.public_router,
+    site_banners.admin_router,
+    site_banners.public_router,
     content.router,
     content.admin_router,
     booking_engine.router,

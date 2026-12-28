@@ -929,6 +929,121 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/site/banners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Banners
+         * @description Mọi ảnh quảng cáo theo thứ tự hiện, gồm cả ảnh đang tắt (chỉ Admin).
+         */
+        get: operations["list_banners_api_v1_admin_site_banners_get"];
+        put?: never;
+        /**
+         * Add Banner
+         * @description Thêm ảnh vào cuối (chỉ Admin). Ảnh cắt 2:1, tối đa 1600×800, không phóng to.
+         *
+         *     422 E-001 kèm ``fields`` (description / link) · 422 / 413 E-HV-13 (ảnh) · 409 E-BANNER-1 (đủ
+         *     8 ảnh) · 429 E-SEC-5.
+         */
+        post: operations["add_banner_api_v1_admin_site_banners_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/site/banners/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Order Banners
+         * @description Lưu thứ tự (chỉ Admin). 409 E-012: danh sách vừa đổi ở nơi khác.
+         */
+        put: operations["order_banners_api_v1_admin_site_banners_order_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/site/banners/{banner_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Banner
+         * @description Xóa ảnh (chỉ Admin). Đã xóa ở nơi khác -> 404.
+         */
+        delete: operations["delete_banner_api_v1_admin_site_banners__banner_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Edit Banner
+         * @description Sửa mô tả / link / bật tắt (chỉ Admin), chỉ trường có gửi. 422 E-001 kèm ``fields``.
+         */
+        patch: operations["edit_banner_api_v1_admin_site_banners__banner_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/site/banners/{banner_id}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin Banner Image
+         * @description Ảnh cho màn quản lý, cả khi đang tắt (chỉ Admin).
+         */
+        get: operations["admin_banner_image_api_v1_admin_site_banners__banner_id__image_get"];
+        /**
+         * Replace Banner Image
+         * @description Đổi ảnh, giữ mô tả / link / thứ tự (chỉ Admin); ``image_url`` đổi theo.
+         */
+        put: operations["replace_banner_image_api_v1_admin_site_banners__banner_id__image_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/site/banners/{banner_id}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Banner Image
+         * @description Ảnh đang bật (công khai); tắt / đã xóa -> 404. ``v`` = etag: đúng thì cache 1 năm.
+         */
+        get: operations["banner_image_api_v1_site_banners__banner_id__image_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/posts": {
         parameters: {
             query?: never;
@@ -3940,6 +4055,121 @@ export interface components {
             /** Booking Codes */
             booking_codes: string[];
         };
+        /** BannerListOut */
+        BannerListOut: {
+            /**
+             * Items
+             * @description Theo thứ tự hiện, gồm cả ảnh đang tắt
+             */
+            items: components["schemas"]["BannerOut"][];
+            /** Max Items */
+            max_items: number;
+        };
+        /** BannerOrderIn */
+        BannerOrderIn: {
+            /**
+             * Ids
+             * @description Đủ mọi ảnh đang có, theo thứ tự mới
+             */
+            ids: number[];
+        };
+        /**
+         * BannerOut
+         * @description Ảnh quảng cáo ở màn quản lý; ``image_url`` xem được cả khi ảnh đang tắt (cần quyền).
+         */
+        BannerOut: {
+            /** Id */
+            id: number;
+            /**
+             * Image Url
+             * @description WebP 2:1, đã gồm ?v={etag}: đổi ảnh thì link đổi
+             */
+            image_url: string;
+            /**
+             * Description
+             * @description Chữ thay ảnh (alt)
+             */
+            description: string;
+            /**
+             * Link
+             * @description /... = trang trong web; https://... = mở tab mới; null = không bấm được
+             */
+            link: string | null;
+            /** Is Active */
+            is_active: boolean;
+        };
+        /**
+         * BannerPatchIn
+         * @description Chỉ sửa trường có gửi. Độ dài, link kiểm ở ``service`` (lỗi theo ô, tiếng Việt).
+         */
+        BannerPatchIn: {
+            /** Description */
+            description?: string;
+            /** Link */
+            link?: string | null;
+            /** Is Active */
+            is_active?: boolean;
+        };
+        /** Body_add_banner_api_v1_admin_site_banners_post */
+        Body_add_banner_api_v1_admin_site_banners_post: {
+            /**
+             * File
+             * Format: binary
+             * @description JPG / PNG / WebP ≤ 5 MB; không nhận SVG
+             */
+            file: string;
+            /**
+             * Crop X
+             * @description Theo pixel ảnh gốc, sau khi xoay theo EXIF
+             */
+            crop_x: number;
+            /** Crop Y */
+            crop_y: number;
+            /**
+             * Crop Width
+             * @description Bề ngang khung 2:1; bề cao = một nửa
+             */
+            crop_width: number;
+            /**
+             * Description
+             * @description Bắt buộc, tối đa 150 ký tự
+             * @default
+             */
+            description: string;
+            /**
+             * Link
+             * @description /... hoặc https://...; trống = không bấm được
+             * @default
+             */
+            link: string;
+            /**
+             * Is Active
+             * @default true
+             * @enum {string}
+             */
+            is_active: "true" | "false";
+        };
+        /** Body_replace_banner_image_api_v1_admin_site_banners__banner_id__image_put */
+        Body_replace_banner_image_api_v1_admin_site_banners__banner_id__image_put: {
+            /**
+             * File
+             * Format: binary
+             * @description JPG / PNG / WebP ≤ 5 MB; không nhận SVG
+             */
+            file: string;
+            /**
+             * Crop X
+             * @description Theo pixel ảnh gốc, sau khi xoay theo EXIF
+             */
+            crop_x: number;
+            /** Crop Y */
+            crop_y: number;
+            /**
+             * Crop Width
+             * @description Bề ngang khung 2:1; bề cao = một nửa
+             */
+            crop_width: number;
+        };
         /** Body_upload_avatar_api_v1_member_area_me_avatar_put */
         Body_upload_avatar_api_v1_member_area_me_avatar_put: {
             /**
@@ -6443,6 +6673,11 @@ export interface components {
              * @description T-045: tối đa 3 sự kiện chưa bắt đầu trong 14 ngày tới; rỗng -> ẩn khối
              */
             upcoming_events?: components["schemas"]["EventCard"][];
+            /**
+             * Banners
+             * @description Ảnh quảng cáo đang bật, theo thứ tự; rỗng -> hiện lịch + phòng đang trống
+             */
+            banners?: components["schemas"]["PublicBanner"][];
         };
         /**
          * OverviewRanking
@@ -7138,6 +7373,29 @@ export interface components {
             version: number;
             /** Prices */
             prices: components["schemas"]["PriceCellIn"][];
+        };
+        /**
+         * PublicBanner
+         * @description Ảnh quảng cáo cho hội viên.
+         */
+        PublicBanner: {
+            /** Id */
+            id: number;
+            /**
+             * Image Url
+             * @description WebP 2:1, đã gồm ?v={etag}: đổi ảnh thì link đổi
+             */
+            image_url: string;
+            /**
+             * Description
+             * @description Chữ thay ảnh (alt)
+             */
+            description: string;
+            /**
+             * Link
+             * @description /... = trang trong web; https://... = mở tab mới; null = không bấm được
+             */
+            link: string | null;
         };
         /** PublicCalendarResource */
         PublicCalendarResource: {
@@ -11162,6 +11420,287 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SiteBrandingOut"];
+                };
+            };
+        };
+    };
+    list_banners_api_v1_admin_site_banners_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BannerListOut"];
+                };
+            };
+        };
+    };
+    add_banner_api_v1_admin_site_banners_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_add_banner_api_v1_admin_site_banners_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BannerOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    order_banners_api_v1_admin_site_banners_order_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BannerOrderIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BannerListOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_banner_api_v1_admin_site_banners__banner_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                banner_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_banner_api_v1_admin_site_banners__banner_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                banner_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BannerPatchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BannerOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_banner_image_api_v1_admin_site_banners__banner_id__image_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "if-none-match"?: string | null;
+            };
+            path: {
+                banner_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/webp": unknown;
+                };
+            };
+            /** @description Not Modified */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    replace_banner_image_api_v1_admin_site_banners__banner_id__image_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                banner_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_replace_banner_image_api_v1_admin_site_banners__banner_id__image_put"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BannerOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    banner_image_api_v1_site_banners__banner_id__image_get: {
+        parameters: {
+            query?: {
+                v?: string | null;
+            };
+            header?: {
+                "if-none-match"?: string | null;
+            };
+            path: {
+                banner_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/webp": unknown;
+                };
+            };
+            /** @description Not Modified */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

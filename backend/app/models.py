@@ -13,6 +13,7 @@ from app.modules.members.models import Customer, CustomerAvatar, Racket
 from app.modules.payments.models import BankTransaction
 from app.modules.play_rooms.models import PlayMatch, PlayRoom, PlayRoomMember, PlayRoomRequest
 from app.modules.records.models import SpeedRecord
+from app.modules.site_banners.models import SiteBanner
 from app.modules.web_push.models import PushSubscription
 
 __all__ = [
@@ -35,6 +36,7 @@ __all__ = [
     "PlayRoomRequest",
     "Post",
     "PushSubscription",
+    "SiteBanner",
     "SiteLogo",
     "SpeedRecord",
     "User",
