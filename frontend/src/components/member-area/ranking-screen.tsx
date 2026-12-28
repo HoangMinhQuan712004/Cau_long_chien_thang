@@ -143,7 +143,7 @@ export function RankingScreen() {
             <circle cx="10" cy="10" r="7.5" />
             <path d="M10 9v5M10 6.5v.01" strokeLinecap="round" />
           </svg>
-          Tên hội viên được hiện ở đây và trên màn hình TV tại sân. Không muốn hiện thì tắt “Hiện trên Video &amp; kỷ lục” ở Hồ sơ của tôi.
+          Tên và ảnh hội viên được hiện ở đây và trên màn hình TV tại sân. Không muốn hiện thì tắt “Hiện trên Video &amp; kỷ lục” ở Hồ sơ của tôi.
         </p>
       </div>
       {clip ? <RankClip clip={clip} onClose={() => setClip(null)} /> : null}
