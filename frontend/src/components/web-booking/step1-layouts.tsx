@@ -2,14 +2,17 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { PriceButton } from "./price-dialog";
 import { BOOKING_BANNER_SLOT } from "./types";
 
 // Bước 1 màn Đặt sân – bố cục người dùng chọn 12/11 ("tiêu đề thẻ"): bộ chọn ngày nằm trong banner xanh (một khối, một
-// lớp lưới); thẻ trắng trồi nhẹ lên đáy banner: đầu thẻ "Lịch sân" + ngày đang xem | chú thích màu, giữa là lưới sân,
+// lớp lưới); thẻ trắng trồi nhẹ lên đáy banner: đầu thẻ "Lịch sân" + ngày đang xem | chú thích màu (máy tính) + nút Bảng giá, giữa là lưới sân,
 // chân thẻ là lưu ý (đặt online tạm ngưng). Chỉ trình bày – các phần do booking-flow dựng sẵn; logic chọn ô / giá / giữ chỗ không đổi.
 
 export type Step1Parts = {
   dayStrip: React.ReactNode;
+  /** Ngày đang xem (YYYY-MM-DD) và dạng đọc được. */
+  date: string;
   dateLabel: string;
   legendItems: React.ReactNode;
   /** Lưu ý quan trọng (vd đặt online tạm ngưng); null ⇒ không hiện. */
@@ -48,14 +51,15 @@ export function Step1Layout(p: Step1Parts) {
       </InBanner>
       {/* Điện thoại: lưới sát mép màn, ngay dưới banner (không thẻ nổi); máy tính: thẻ trắng trồi nhẹ lên đáy banner */}
       <div className="relative -mx-4 -mt-6 bg-surface sm:-mt-8 lg:mx-0 lg:-mt-18 lg:overflow-hidden lg:rounded-2xl lg:shadow-card">
-        <div className="hidden border-b border-border px-5 py-4 lg:flex lg:items-end lg:justify-between lg:gap-3">
-          <div>
+        <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-2.5 lg:items-end lg:px-5 lg:py-4">
+          <div className="min-w-0 lg:shrink-0">
             <h2 className="text-lg font-extrabold tracking-tight">Lịch sân</h2>
             <p className="text-sm text-muted">{p.dateLabel}</p>
           </div>
-          <ul aria-label="Chú thích màu" className="flex flex-wrap justify-end gap-x-4 gap-y-1.5 text-xs text-muted">
+          <ul aria-label="Chú thích màu" className="hidden flex-1 flex-wrap justify-end gap-x-4 gap-y-1.5 text-xs text-muted lg:flex">
             {p.legendItems}
           </ul>
+          <PriceButton date={p.date} dateLabel={p.dateLabel} />
         </div>
         {p.alert ? (
           <p role="status" className="px-4 py-3 text-sm text-danger lg:hidden">

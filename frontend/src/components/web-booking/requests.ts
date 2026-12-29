@@ -2,6 +2,7 @@ import "client-only";
 import { callOtpApi } from "@/lib/api/auth";
 import { api } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
+import type { PublicPrices } from "@/lib/api/server";
 import { toApiError, type ApiError } from "@/lib/api/write";
 import type { Checkout, EventCheckoutBody, EventDetail, Lookup, WebCalendar } from "./types";
 
@@ -21,6 +22,10 @@ export async function read<T>(call: () => Promise<{ data?: T; error?: unknown; r
 
 export const getWebCalendar = (date: string) =>
   read<WebCalendar>(() => api.GET("/api/v1/web/booking/calendar", { params: { query: { date } } }));
+
+/** Bảng giá của ngày đang xem; bỏ bản nhớ đệm 5 phút của trình duyệt để không lệch giá trên lưới. */
+export const getPriceTable = (date: string) =>
+  read<PublicPrices>(() => api.GET("/api/v1/booking/prices/public", { params: { query: { date } }, cache: "no-store" }));
 
 export const getCheckout = (token: string) =>
   read<Checkout>(() => api.GET("/api/v1/web/booking/checkouts/{token}", { params: { path: { token } } }));
