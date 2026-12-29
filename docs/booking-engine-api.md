@@ -99,7 +99,7 @@ vẫn là 422 mặc định của FastAPI, khi đó `detail` là **mảng**.
 | E-BOOK-4 | 409 | **(T-019)** "Đơn không còn khối nào chưa thanh toán." (thu cả đơn; T-064: Không thu được cả đơn khi không còn khối chưa thu; QR cả đơn không còn trả mã này, xem mục 5.3) |
 | E-PAY-0 | 422 | Thu chuyển khoản tại quầy – chưa hỗ trợ (chờ T-007); cả với thu cả đơn |
 | E-PAY-1 | 422 | Đánh dấu Không thu được với booking online, hoặc chưa tới giờ chơi |
-| E-PAY-5 | 422 | **(T-051, đổi ở T-052)** Hủy khoản **chưa thu** của buổi đã bắt đầu (dùng Không thu được) |
+| E-PAY-5 | 422 | **(T-051, đổi ở T-052)** Hủy khoản **chưa thu** của buổi đang chơi (dùng Không thu được); buổi đã kết thúc → `E-PAY-10` |
 | E-PAY-6 | 409 | **(T-051)** Mục đã Đã hủy / Không thu được: không hủy được; `collect` hoặc `uncollectible` lên mục đã hủy |
 | E-PAY-7 | 422 | **(T-051)** Hủy khoản đã thu mà chưa xác nhận hoàn tiền (`refund_confirmed`) |
 | E-PAY-8 | 422 | **(T-051; đã bỏ ở T-052)** Không còn trả ở hủy từng mục. Mã giữ chỗ, không dùng lại |
@@ -128,7 +128,7 @@ Quyền khai báo tập trung ở `backend/app/core/permissions.py`. Router dùn
 | `booking.session.manage` | ✔ | | Tạo và xóa sự kiện |
 | `booking.collect` | ✔ | ✔ | Thu tiền, kèm QR cả đơn, từng buổi, từng vé (`GET /front-desk/orders/{code}/collect-qr`, `/items/{code}/collect-qr`; T-065) |
 | `booking.uncollectible` | ✔ | ✔ | Đánh dấu Không thu được |
-| `booking.cancel` (T-051) | ✔ | | Hủy booking, vé, đơn (khoản đã thu: mọi lúc; chưa thu: trước giờ bắt đầu; hủy cả đơn: chỉ buổi chưa bắt đầu) (`/front-desk/items/{code}/cancel`, `/front-desk/orders/{order_code}/cancel-preview` và `/cancel`). Chỉ Admin, không gán được; ẩn ở tab Phân quyền |
+| `booking.cancel` (T-051) | ✔ | | Hủy booking, vé, đơn (khoản đã thu: trước giờ kết thúc; chưa thu: trước giờ bắt đầu; hủy cả đơn: chỉ buổi chưa bắt đầu) (`/front-desk/items/{code}/cancel`, `/front-desk/orders/{order_code}/cancel-preview` và `/cancel`). Chỉ Admin, không gán được; ẩn ở tab Phân quyền |
 | `booking.transactions.view` | ✔ | ✔ (mặc định) | Lịch sử giao dịch (T-057). Admin tắt được cho Nhân viên ở tab Phân quyền. **Ngoại lệ ADR-004 S12 (T-061):** người có quyền này thấy SĐT khách **đầy đủ** ở màn này, mọi chỗ khác vẫn che |
 | `play_rooms.monitor` (T-069) | ✔ | | Theo dõi sân: xem mọi phòng chơi theo ngày (mục 13.9). Nhân viên **mặc định không có**, Admin bật được ở tab Phân quyền (nhóm "Theo dõi sân"); không thuộc nhóm chỉ Admin |
 | `member.search` | ✔ | ✔ | `GET /members/search` |
@@ -375,7 +375,7 @@ Một lượt đặt (một checkout online, hoặc một lần bấm Đặt sâ
 - Payload `booking.cancelled` có thêm `past: bool` (T-052): buổi đã qua lúc hủy. Nay luôn `false` vì buổi đã kết thúc không hủy được; giữ trường cho sự kiện cũ.
 - **Phòng chơi** (`play_rooms`), buổi **chưa qua** lúc hủy: đóng phòng; yêu cầu xin vào và lời mời → `cancelled`; trận `drawn` hoặc `playing` → `abandoned`, trận `finished` giữ nguyên; thông báo `room.cancelled` cho thành viên, người xin vào và người được mời, **trừ chủ đơn**. Phát lại không báo hai lần. Có thêm job mỗi phút đóng phòng còn mở mà booking đã hủy, phòng khi lỡ sự kiện.
 - **Buổi đã qua lúc hủy (`past = true`):** phòng **không** đóng và **không** báo thành viên; phòng tự đóng theo `close_expired` như thường. Chủ đơn vẫn nhận một thông báo. Job mỗi phút không đụng tới. Giới hạn nhỏ: với buổi đang chơi mà sự kiện hủy bị lỡ tới sau giờ kết thúc thì job không đóng hộ, phòng tự đóng theo `close_expired` và không gửi thông báo đóng phòng.
-- **Phòng của booking đã hủy:** mọi thao tác **ghi** trên phòng trả 409 `E-ROOM-1` ngay sau commit hủy, kể cả buổi đã qua còn trong 10 phút ân hạn; nên không lưu được kết quả trận sau khi đã hủy. Hủy cùng lúc lưu kết quả: hoặc trận đã lưu được giữ nguyên, hoặc bị từ chối và thành `abandoned`.
+- **Phòng của booking đã hủy:** mọi thao tác **ghi** trên phòng trả 409 `E-ROOM-1` ngay sau commit hủy, nên không lưu được kết quả trận sau khi đã hủy. Riêng dữ liệu cũ hủy từ giờ kết thúc trở đi (nay không hủy được nữa): người trong phòng vẫn ghi được tới hết ân hạn. Hủy cùng lúc lưu kết quả: hoặc trận đã lưu được giữ nguyên, hoặc bị từ chối và thành `abandoned`.
 - **Chủ đơn** (`member_area/handlers.py`, mới; đã đăng ký ở `main.py` và `worker.py`): nếu là hội viên có tài khoản liên kết thì nhận thông báo `booking.cancelled` (dùng mã đơn, có số tiền hoàn khi đã thu, không có lý do). Hai kind mới `booking.cancelled`, `room.cancelled` đều không có `link`.
 - **Nhật ký:** `payment.cancelled`, mỗi khối một dòng (người làm: Admin).
 

@@ -361,12 +361,14 @@ async def test_ac7_report_money_follows_receipt_day_but_bookings_follow_play_day
     clock(receipt, 11)
     court = await new_court(admin)
     ahead = cancel_day + timedelta(days=1)
+    _, ahead_before = await revenue_of(ahead)
     order = await create(
         admin, court, "Khách Đặt Trước", random_phone(), ahead, (ahead.isoweekday(),)
     )
     c = order["bookings"][0]
     assert (await collect(admin, c["code"])).status_code == 200
     amount_c = c["payment"]["amount"]
+    assert (await revenue_of(ahead))[1] == ahead_before + 1
     clock(cancel_day, 9)
     r = await cancel(c)
     assert r.status_code == 200, r.text
@@ -382,7 +384,9 @@ async def test_ac7_report_money_follows_receipt_day_but_bookings_follow_play_day
     assert [x.revenue for x in days] == [0, 0, 0, amount + amount_c, 0, -amount_c]
     assert sum(x.revenue for x in days) == whole.revenue == amount
     assert whole.bookings == play_before[1] + 1
-    assert (await revenue_of(ahead))[1] == 0, "booking đã hủy không còn là lượt đặt (T-051)"
+    assert (await revenue_of(ahead))[1] == ahead_before, (
+        "booking đã hủy không còn là lượt đặt (T-051)"
+    )
 
 
 # ---------------------------------------------------------------- vé sự kiện
