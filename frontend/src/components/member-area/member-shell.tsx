@@ -55,6 +55,7 @@ const MAIN_NAV: readonly NavItem[] = [
   { href: "/hoi-vien/danh-sach-san", label: "Danh sách sân", also: "/hoi-vien/phong" },
   { href: "/hoi-vien/bang-xep-hang", label: "Bảng xếp hạng" },
   { href: "/hoi-vien/video-ky-luc", label: "Video & kỷ lục" },
+  { href: "/hoi-vien/xem-lai-video", label: "Xem lại video" },
   { href: "/hoi-vien/lich-su-choi", label: "Lịch sử chơi" },
 ];
 
@@ -71,6 +72,7 @@ const ACCOUNT_LINKS: readonly NavItem[] = [
   { href: "/hoi-vien/lich-su-choi", label: "Lịch sử chơi" },
   { href: "/hoi-vien/lich-su-thanh-toan", label: "Lịch sử thanh toán" },
   { href: "/hoi-vien/video-ky-luc", label: "Video & kỷ lục" },
+  { href: "/hoi-vien/xem-lai-video", label: "Xem lại video" },
 ];
 
 /** Tiêu đề app bar (in hoa) và màn cha để nút quay lại về đúng chỗ. */
@@ -80,6 +82,7 @@ const SCREENS: { prefix: string; title: string; back: string }[] = [
   { prefix: "/hoi-vien/ho-so", title: "Hồ sơ của tôi", back: HOME_HREF },
   { prefix: "/hoi-vien/lich-su-choi", title: "Lịch sử chơi", back: HOME_HREF },
   { prefix: "/hoi-vien/video-ky-luc", title: "Video & kỷ lục", back: HOME_HREF },
+  { prefix: "/hoi-vien/xem-lai-video", title: "Xem lại video", back: HOME_HREF },
   { prefix: "/hoi-vien/bang-xep-hang", title: "Bảng xếp hạng", back: HOME_HREF },
   { prefix: "/hoi-vien/danh-sach-san", title: "Danh sách sân", back: HOME_HREF },
   { prefix: "/hoi-vien/phong", title: "Phòng chơi", back: "/hoi-vien/danh-sach-san" },
