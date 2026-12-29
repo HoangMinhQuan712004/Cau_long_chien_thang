@@ -259,7 +259,8 @@ async def room_sources_ending_after(
     *,
     tenant_id: int | None = None,
 ) -> list[RoomSource]:
-    """Khối booking các ngày ``play_dates`` chưa kết thúc tại ``after`` (backfill phòng chơi)."""
+    """Khối booking các ngày ``play_dates`` chưa kết thúc tại ``after``, cộng lượt ``phone:…`` của
+    mọi ngày sau đó (backfill phòng chơi)."""
     return await rooms_feed.ending_after(session, _tid(tenant_id), after, play_dates)
 
 

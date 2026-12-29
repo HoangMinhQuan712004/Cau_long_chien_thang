@@ -19,7 +19,7 @@ from app.modules.members.audit_fields import GENDERS
 from app.modules.members.avatar import avatar_url
 from app.modules.members.enrollment import MemberEnsured
 from app.modules.members.models import TIERS, Customer
-from app.modules.members.room_people import RoomPerson
+from app.modules.members.room_people import PHONE_REF, RoomPerson
 from app.modules.members.schemas import CustomerIn, CustomerProfile, Gender, MemberSearchItem, Tier
 from app.modules.members.self_service import SelfProfile, SelfUpdate, not_member
 from app.modules.members.service import PHONE_RE, normalize_phone
@@ -37,6 +37,7 @@ __all__ = [
     "admin_contacts",
     "RoomPerson",
     "customer_id_of_ref",
+    "customer_ids_of_refs",
     "booking_refs_of",
     "count_new_members",
     "room_people",
@@ -54,6 +55,7 @@ __all__ = [
     "CustomerIn",
     "CustomerProfile",
     "PHONE_RE",
+    "PHONE_REF",
     "find_by_phone",
     "normalize_phone",
     "MemberSearchItem",
@@ -175,8 +177,14 @@ async def member_ids(session: AsyncSession) -> list[int]:
 
 
 async def customer_id_of_ref(session: AsyncSession, ref: str) -> int | None:
-    """``customer_ref`` trên booking -> id hồ sơ khách (chưa có hồ sơ -> None)."""
-    return await room_people_mod.id_of_ref(session, ref)
+    """``customer_ref`` trên booking -> id hồ sơ khách. ``phone:<sđt>`` -> hội viên đang giữ số;
+    chưa có hồ sơ / mới có hồ sơ tạm -> None."""
+    return (await customer_ids_of_refs(session, {ref})).get(ref)
+
+
+async def customer_ids_of_refs(session: AsyncSession, refs: set[str]) -> dict[str, int]:
+    """Như ``customer_id_of_ref`` cho nhiều ref trong một câu; ref không tìm ra thì không có."""
+    return await room_people_mod.ids_of_refs(session, refs)
 
 
 async def member_id_by_code(session: AsyncSession, member_code: str) -> int | None:
