@@ -396,6 +396,8 @@ Khách tự đăng ký ở `/dang-ky` là đường khác: xem "Đăng ký tài 
 docker compose -p caulong-dev exec api python -m app.scripts.backfill_member_accounts   # production: -p caulong
 ```
 
+> Script bỏ qua khách do Host thêm vào phòng chơi (nguồn "Host thêm"): số đó do Host gõ, chưa ai xác nhận.
+>
 > Không có bước nào chạy script này tự động khi deploy. RELEASE quyết định chạy khi lên dev / production.
 
 ### Khu hội viên trên web (T-016)

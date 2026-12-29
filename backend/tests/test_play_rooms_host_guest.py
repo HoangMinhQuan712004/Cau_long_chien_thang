@@ -23,6 +23,7 @@ from app.modules.members import enrollment
 from app.modules.members.models import Customer
 from app.modules.play_rooms.models import PlayRoom, PlayRoomMember, PlayRoomRequest
 from app.modules.records.models import SpeedRecord
+from app.scripts.backfill_member_accounts import backfill
 from tests import test_play_rooms_admin as adm
 from tests import test_play_rooms_open as opened
 from tests.conftest import API, idem, last_audit_id, new_registered, sign_in
@@ -490,6 +491,19 @@ async def test_counter_cannot_give_an_account_to_a_number_a_host_typed(
     assert await user_of(phone) is None
     assert await logs_since(mark) == [] and await notified(phone) == told
     assert (await sign_in(anon, phone, phone)).status_code == 401
+
+
+async def test_account_script_skips_guests_a_host_added(staff, admin, people, phones, anon):
+    """Script tạo tài khoản hàng loạt: hội viên quầy chưa có tài khoản thì tạo, khách Host thêm thì
+    không, vì số đó do Host gõ."""
+    host, room = await host_room(people, staff, admin)
+    typed, at_counter = phones(), phones()
+    assert (await add(host.client, room.id, "Nạn Nhân", typed)).status_code == 200
+    await member_without_account(admin, "Hội Viên Quầy", at_counter)
+    await backfill()
+    assert await user_of(typed) is None
+    assert (await sign_in(anon, typed, typed)).status_code == 401
+    assert (await user_of(at_counter)).must_change_password is True
 
 
 async def test_added_guest_who_books_online_can_get_an_account(
