@@ -22,7 +22,7 @@ import { boardOf } from "./board";
 import { personMeta, personName, teamNames } from "./person";
 import * as roomApi from "./requests";
 import { Score } from "./score";
-import { isLive, QUEUE_LABEL, STATUS_LABEL, STATUS_VARIANT } from "./status";
+import { isLive, LIVE_LABEL, QUEUE_LABEL, STATUS_LABEL, STATUS_VARIANT } from "./status";
 import type { MonitorAccess, MonitorMember, MonitorRoomDetail } from "./types";
 
 // Chi tiết phòng (T-069 AC5): thành viên, mọi trận kèm tỉ số, bảng xếp hạng. Người có quyền điều khiển (mục 335) và phòng
@@ -44,7 +44,7 @@ type Props = {
   onChanged: () => void;
 };
 
-type Dialog = null | { kind: "add" | "result" } | { kind: "kick" | "transfer"; m: MonitorMember };
+type Dialog = null | { kind: "add" | "result" | "account" } | { kind: "kick" | "transfer"; m: MonitorMember };
 
 /** Đặt `key` theo phòng: bản nháp đội hình và hộp đang mở không lẫn sang phòng khác. */
 export function RoomDetailDialog({ target, live, access, onClose, onChanged }: Props) {
@@ -91,6 +91,14 @@ export function RoomDetailDialog({ target, live, access, onClose, onChanged }: P
   const board = detail && access.manage ? boardOf(detail) : null;
   const cur = board?.current_match;
   const tierText = room ? tierRangeText({ min: room.min_tier, max: room.max_tier }) : null;
+
+  // Host chưa làm Host được trong app ⇒ phòng đang ẩn với mọi hội viên
+  const hostRow = detail?.members.find((m) => m.role === "host");
+  const hostIssue = detail?.host_needs_account
+    ? `Host chưa có tài khoản nên người chơi chưa thấy phòng trên điện thoại.${access.createMember ? "" : " Nhờ người có quyền Hội viên tạo tài khoản, hoặc chuyển Host."}`
+    : hostRow?.member_code && !hostRow.can_be_host
+      ? "Tài khoản của Host chưa dùng được nên người chơi chưa thấy phòng trên điện thoại. Kiểm tra ở màn Hội viên, hoặc chuyển Host."
+      : null;
 
   /** Gửi một lệnh ghi kèm version. Phòng vừa đổi / vừa đóng: tải lại, `error` null, `note` là câu báo. */
   async function send(fn: (roomId: number, v: number) => Promise<WriteResult<MonitorRoomDetail>>): Promise<{ ok: true } | { ok: false; error: ApiError | null; note: string; closed?: boolean }> {
@@ -175,6 +183,17 @@ export function RoomDetailDialog({ target, live, access, onClose, onChanged }: P
               ) : null}
             </div>
 
+            {canControl && hostIssue ? (
+              <div role="note" className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg bg-accent-soft px-3 py-2.5 text-sm text-accent-fg">
+                <p className="min-w-0 flex-1 basis-64">{hostIssue}</p>
+                {detail.host_needs_account && access.createMember ? (
+                  <Button className="h-11 max-sm:w-full sm:h-10" onClick={() => setDialog({ kind: "account" })}>
+                    Tạo tài khoản cho Host
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
+
             {canControl && board ? (
               <MatchBoard
                 room={board}
@@ -254,7 +273,7 @@ export function RoomDetailDialog({ target, live, access, onClose, onChanged }: P
                         <tr key={m.no} className="border-b border-border last:border-0">
                           <td className="px-3 py-2 font-semibold">#{m.no}</td>
                           <td className="px-3 py-2">{teamNames(m.team_a)}</td>
-                          <td className="px-3 py-2 text-center">{isLive(m) ? <span className="text-xs font-bold text-primary">Đang đánh</span> : <Score m={m} />}</td>
+                          <td className="px-3 py-2 text-center">{isLive(m) ? <span className={cn("text-xs font-bold", m.status === "playing" ? "text-primary" : "text-muted")}>{LIVE_LABEL[m.status]}</span> : <Score m={m} />}</td>
                           <td className="px-3 py-2">{teamNames(m.team_b)}</td>
                           <td className="px-3 py-2 text-xs whitespace-nowrap text-muted tabular-nums">{m.ended_at ? formatTime(m.ended_at) : m.started_at ? `từ ${formatTime(m.started_at)}` : "–"}</td>
                         </tr>
@@ -328,6 +347,15 @@ export function RoomDetailDialog({ target, live, access, onClose, onChanged }: P
           match={cur}
           onClose={() => setDialog(null)}
           onSave={(a, b) => confirm((i, v) => roomApi.saveResult(i, cur.no, a, b, v), [`Đã lưu trận #${cur.no}`, `Đội ${a > b ? "A" : "B"} thắng ${Math.max(a, b)} – ${Math.min(a, b)}`])}
+        />
+      ) : null}
+      {dialog?.kind === "account" && room ? (
+        <ConfirmDialog
+          title={`Tạo tài khoản cho ${personName(room.host)}?`}
+          body={`${personName(room.host)} sẽ thành hội viên; mật khẩu ban đầu là số điện thoại đã đặt sân, đăng nhập lần đầu phải đổi.`}
+          confirmLabel="Tạo tài khoản"
+          onClose={() => setDialog(null)}
+          onConfirm={() => confirm(() => roomApi.openRoom(room.booking_code), ["Đã tạo tài khoản cho Host", personName(room.host)])}
         />
       ) : null}
       {dialog?.kind === "kick" ? (

@@ -18,7 +18,7 @@ from tests import test_rooms_new_member as online
 from tests.conftest import API, _client, idem, last_audit_id, sign_in
 from tests.helpers_booking import new_court, today
 from tests.helpers_web import checkout, simulate
-from tests.test_play_rooms import code_of
+from tests.test_play_rooms import ROOMS, code_of
 from tests.test_play_rooms_admin import (
     act,
     customer_of,
@@ -29,11 +29,11 @@ from tests.test_play_rooms_admin import (
     user_of,
     view,
 )
-from tests.test_rooms_new_member import cancel, end_play, guest_books, rooms_of, tick
+from tests.test_rooms_new_member import cancel, end_play, guest_books, notified, rooms_of, tick
 
 DAY = f"{API}/play-rooms/admin/day"
 OPEN = f"{API}/play-rooms/admin/bookings"
-phones, published = adm.phones, adm.published
+phones, published, people = adm.phones, adm.published, adm.people
 sign_up = online.sign_up
 
 
@@ -286,12 +286,79 @@ async def test_open_needs_both_permissions(anon, admin, staff, customer):
     assert (await open_room(anon, "BK-1")).status_code == 401
     assert (await open_room(customer, "BK-1")).status_code == 403
     assert (await open_room(staff, "BK-1")).status_code == 403  # có member.manage, thiếu manage
+    both = {Perm.PLAY_ROOMS_MANAGE, Perm.PLAY_ROOMS_MONITOR}
     async with staff_perms({Perm.PLAY_ROOMS_MANAGE}):
+        assert (await open_room(staff, "BK-1")).status_code == 403
+    async with staff_perms(both):
         assert (await open_room(staff, "BK-1")).status_code == 404
-    async with staff_perms({Perm.PLAY_ROOMS_MANAGE}, {Perm.MEMBER_MANAGE}):
+    async with staff_perms(both, {Perm.MEMBER_MANAGE}):
         assert (await open_room(staff, "BK-1")).status_code == 403
     r = await admin.post(f"{OPEN}/BK-1/room")
     assert r.status_code == 400 and code_of(r) == "E-SEC-2"
+
+
+# ------------------------------------------------------------------ Host chưa có tài khoản (KV-16)
+
+
+async def test_walk_in_host_gets_an_account_and_the_room_shows(staff, admin, people, phones):
+    phone = phones()
+    room = await adm.counter_room(staff, admin, phone)
+    friend = await people("Bạn Chơi")
+    d = await done(admin, room.id, "/members", {"member_code": friend.code})
+    assert d["host_needs_account"] is True
+    assert (await friend.client.get(f"{ROOMS}/{room.id}")).status_code == 404
+    before, mark = await customer_of(phone), await last_audit_id()
+
+    r = await open_room(admin, room.booking_code)
+    assert r.status_code == 200, r.text
+    d, after = r.json(), await customer_of(phone)
+    assert d["host_needs_account"] is False and row_of(d, "Khách Quầy")["can_be_host"] is True
+    assert (after.id, after.kind, after.full_name) == (before.id, "member", "Khách Quầy")
+    assert (await user_of(phone)).must_change_password is True
+    assert (await friend.client.get(f"{ROOMS}/{room.id}")).status_code == 200
+    assert [x.action for x in await logs_since(mark)] == ["member.promote"]
+    assert phone not in r.text
+
+    again = await open_room(admin, room.booking_code)  # bấm lần nữa: không đổi gì thêm
+    assert again.status_code == 200 and again.json() == d
+    assert (await customer_of(phone)).version == after.version
+    assert len(await logs_since(mark)) == 1
+    assert await notified(phone) == ["room.host_assigned"]
+
+
+async def test_second_online_booking_of_a_known_guest(anon, admin, phones):
+    """Đặt online lần hai khi đã có hồ sơ tạm: job tạo phòng ngay, Host chưa có tài khoản."""
+    phone = phones()
+    await guest_books(anon, admin, phone, today() + timedelta(days=1))
+    code = await book_paid(anon, admin, phone, today() + timedelta(days=1))
+    await tick()
+    [room] = await rooms_of([code])
+    assert (await view(admin, room.id))["host_needs_account"] is True
+    r = await open_room(admin, code)
+    assert r.status_code == 200, r.text
+    assert r.json()["room"]["room_id"] == room.id and r.json()["host_needs_account"] is False
+    assert (await user_of(phone)).must_change_password is True
+
+
+async def test_two_presses_at_once_make_one_account(staff, admin, phones):
+    phone = phones()
+    room = await adm.counter_room(staff, admin, phone)
+    mark = await last_audit_id()
+    results = await asyncio.gather(*(open_room(admin, room.booking_code) for _ in range(2)))
+    assert [r.status_code for r in results] == [200, 200]
+    assert [x.action for x in await logs_since(mark)] == ["member.promote"]
+    assert await notified(phone) == ["room.host_assigned"]
+
+
+async def test_inactive_host_is_not_switched_back_on(staff, admin, people):
+    host = await people("Chủ Nghỉ")
+    room = (await adm.room_for(staff, admin, host.code))["room"]
+    await adm.set_customer(host.phone, is_active=False)
+    assert (await view(admin, room.id))["host_needs_account"] is False  # không mời bấm nút
+    r = await open_room(admin, room.booking_code)
+    assert r.status_code == 200, r.text
+    assert (await customer_of(host.phone)).is_active is False
+    assert row_of(r.json(), "Chủ Nghỉ")["can_be_host"] is False
 
 
 # ------------------------------------------------------------------ đi trọn

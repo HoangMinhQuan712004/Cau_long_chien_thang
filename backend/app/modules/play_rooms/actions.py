@@ -26,6 +26,7 @@ from app.modules.play_rooms.common import (
     audit_room,
     eligible,
     is_ended,
+    lock_room,
     member_count,
     member_row,
     member_rows,
@@ -82,6 +83,13 @@ def _notify(
 ) -> None:
     extra = {"push_text": push_text} if push_text else {}
     inbox.notify(session, customer_id, kind, text, room_link(room.id), room_id=room.id, **extra)
+
+
+async def _can_open(session: AsyncSession, room: PlayRoom, customer_id: int) -> bool:
+    """Người này có tài khoản và phòng đang hiện với hội viên (Host đủ điều kiện). Không thì thôi
+    báo tin: link phòng sẽ ra 404 (KV-17)."""
+    ids = {customer_id, room.host_customer_id}
+    return await eligible(session, ids) == ids
 
 
 async def _pending(
@@ -362,7 +370,7 @@ async def kick(
     if not isinstance(by, Manager):
         text = f"Bạn đã được mời ra khỏi phòng {room_label(room)}."
         _notify(session, room, kicked, "room.kicked", text)
-    elif await eligible(session, {kicked}):
+    elif await _can_open(session, room, kicked):
         text = f"Sân đã mời bạn ra khỏi phòng {room_label(room)}."
         _notify(session, room, kicked, "room.kicked", text)
     await audit_room(
@@ -383,8 +391,8 @@ async def transfer_host(
     now = datetime.now(UTC)
     room = await operated_room(session, by, room_id, version, now)
     row = await _target(session, room, by, member_id)
-    if isinstance(by, Manager) and not await eligible(session, {row.customer_id}):
-        raise errors.cannot_be_host()
+    if not await eligible(session, {row.customer_id}):
+        raise errors.cannot_be_host(by_manager=isinstance(by, Manager))
     touch(room)
     await _hand_over(session, room, row.customer_id, by, reason="transfer")
     await session.flush()
@@ -440,7 +448,7 @@ async def _seat(
             )
         )
     touch(room)
-    if await eligible(session, {customer_id}):
+    if await _can_open(session, room, customer_id):
         _notify(
             session,
             room,
@@ -497,9 +505,31 @@ async def _room_of_booking(session: AsyncSession, code: str) -> PlayRoom | None:
     return await session.scalar(select(PlayRoom).where(PlayRoom.booking_code == code))
 
 
+def _tell_opened(session: AsyncSession, room: PlayRoom) -> None:
+    text = f"Sân đã mở phòng {room_label(room)}, bạn là Host."
+    _notify(session, room, room.host_customer_id, "room.host_assigned", text)
+
+
+async def _give_host_account(session: AsyncSession, by: Manager, room_id: int) -> PlayRoom:
+    """Host đang là hồ sơ tạm (khách ở quầy, khách quen đặt online) thành hội viên có tài khoản trên
+    cùng dòng, để phòng hiện với hội viên (KV-16). Host đã là hội viên, kể cả đang Ngừng -> không
+    đổi gì. Khóa phòng trước: bấm hai lần thì lần sau thấy Host đã là hội viên."""
+    room = await lock_room(session, room_id)
+    host = room.host_customer_id
+    person = (await members.room_people(session, {host})).get(host)
+    if person is None or person.member_code is not None:
+        return room
+    await members.ensure_booker(session, by.audit_actor, person.full_name, person.phone)
+    if await eligible(session, {host}):
+        _tell_opened(session, room)
+    await session.flush()
+    return room
+
+
 async def open_room(session: AsyncSession, by: Manager, code: str) -> PlayRoom:
     """Mở phòng cho lượt đặt online mà người đặt chưa là hội viên (KV-15): người đặt thành hội viên
-    có tài khoản rồi làm Host, cùng một transaction. Đã có phòng -> trả phòng đó, không đổi gì.
+    có tài khoản rồi làm Host, cùng một transaction. Đã có phòng -> trả phòng đó; Host còn là hồ sơ
+    tạm thì tạo tài khoản (KV-16).
 
     Các khối khác của cùng khách có phòng ở lượt job kế tiếp, như khi khách tự đăng ký."""
     sources = await engine.room_sources(session, [code])  # không gồm booking đã hủy
@@ -512,7 +542,7 @@ async def open_room(session: AsyncSession, by: Manager, code: str) -> PlayRoom:
         raise errors.booking_ended()
     room = await _room_of_booking(session, code)
     if room is not None:
-        return room
+        return await _give_host_account(session, by, room.id)
     if src.customer_ref.startswith(members.PHONE_REF):
         phone = src.customer_ref.removeprefix(members.PHONE_REF)
         await members.ensure_booker(session, by.audit_actor, src.customer_name, phone)
@@ -525,8 +555,7 @@ async def open_room(session: AsyncSession, by: Manager, code: str) -> PlayRoom:
     host = room.host_customer_id
     people = await members.room_people(session, {host})
     if await eligible(session, {host}):
-        text = f"Sân đã mở phòng {room_label(room)}, bạn là Host."
-        _notify(session, room, host, "room.host_assigned", text)
+        _tell_opened(session, room)
     change = audit_change("Host", None, name_of(people, host))
     await audit_room(session, by, "room.opened", room, [change], customer_id=host)
     await session.flush()

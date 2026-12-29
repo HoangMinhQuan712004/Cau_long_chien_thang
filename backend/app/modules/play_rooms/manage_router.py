@@ -1,4 +1,5 @@
-"""Người quản trị thêm người chơi, điều khiển phòng thay Host (mục 335): ``play_rooms.manage``.
+"""Người quản trị thêm người chơi, điều khiển phòng thay Host (mục 335): ``play_rooms.manage``
+cùng ``play_rooms.monitor``.
 
 Cùng hàm nghiệp vụ với Host (``actions``, ``matches``) nên cùng luật và mã lỗi; khác ở chỗ vào được
 cả phòng có Host chưa có tài khoản (khách đặt ở quầy), và mở được phòng cho khách đặt online chưa
@@ -34,7 +35,8 @@ from app.modules.play_rooms.schemas import (
 router = APIRouter(
     prefix="/play-rooms/admin",
     tags=["admin: play rooms"],
-    dependencies=[Depends(require_origin)],
+    # Kết quả là chi tiết phòng (tên thật, mã HV) nên phải có cả quyền xem
+    dependencies=[Depends(require_origin), Depends(require(Perm.PLAY_ROOMS_MONITOR))],
 )
 
 # Đứng trước ``room_id``: không có quyền -> 403 dù id ngoài khoảng
@@ -69,7 +71,8 @@ async def open_room(
     session: SessionDep,
 ):
     """Mở phòng cho lượt ở ``bookings_without_room``: người đặt thành hội viên có tài khoản (mật
-    khẩu ban đầu = SĐT, bắt đổi) và là Host. Đã có phòng -> trả phòng đó. Cần ``member.manage``.
+    khẩu ban đầu = SĐT, bắt đổi) và là Host. Cần ``member.manage``. Đã có phòng -> trả phòng đó;
+    Host còn là khách chưa thành hội viên (``host_needs_account``) thì cũng tạo tài khoản như vậy.
 
     404 E-NOT-FOUND (không có booking; vé sự kiện) · 409 E-ROOM-17 (đã hủy / đã kết thúc) /
     E-MEM-10 (hội viên Ngừng)."""

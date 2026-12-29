@@ -259,6 +259,9 @@ async def room_view(session: AsyncSession, room_id: int) -> MonitorRoomDetail:
     people = await members.room_people(session, ids)
     hosts = await eligible(session, {m.customer_id for m in rows})
     cancelled = await engine.cancelled_booking_codes(session, [room.booking_code])
+    host = people.get(room.host_customer_id)
+    host_is_temp = host is not None and host.member_code is None
+    writable = await is_writable(session, room, now)
     return MonitorRoomDetail(
         room=_room(
             room,
@@ -268,8 +271,9 @@ async def room_view(session: AsyncSession, room_id: int) -> MonitorRoomDetail:
             people=people,
         ),
         version=room.version,
-        writable=await is_writable(session, room, now),
+        writable=writable,
         can_start_from=room.start_at - START_EARLY,
+        host_needs_account=writable and now < room.end_at and host_is_temp,
         members=[
             MonitorMember(
                 **_person(people, m.customer_id).model_dump(),

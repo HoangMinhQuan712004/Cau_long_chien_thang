@@ -77,13 +77,14 @@ def is_host() -> AppError:
     )
 
 
-def cannot_be_host() -> AppError:
-    """Chuyển cho người không đủ điều kiện làm Host thì phòng bị ẩn với mọi hội viên."""
-    return AppError(
-        "E-ROOM-16",
-        "Người này chưa có tài khoản hội viên đang hoạt động, không làm Host được.",
-        409,
-    )
+def cannot_be_host(by_manager: bool) -> AppError:
+    """Chuyển cho người không đủ điều kiện làm Host thì phòng bị ẩn với mọi hội viên. Host trong app
+    không được biết lý do (chuyện tài khoản của người khác)."""
+    if by_manager:
+        message = "Người này chưa có tài khoản hội viên đang hoạt động, không làm Host được."
+    else:
+        message = "Người này chưa làm Host được. Chọn người khác hoặc nhờ quầy hỗ trợ."
+    return AppError("E-ROOM-16", message, 409)
 
 
 def booking_cancelled() -> AppError:

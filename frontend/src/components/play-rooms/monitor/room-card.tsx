@@ -4,7 +4,7 @@ import { FORMAT_LABEL, MAX_MEMBERS } from "../types";
 import { hourRange, tierRangeText } from "../utils";
 import { teamNames } from "./person";
 import { Score } from "./score";
-import { STATUS_LABEL, STATUS_VARIANT } from "./status";
+import { isLive, LIVE_LABEL, STATUS_LABEL, STATUS_VARIANT } from "./status";
 import type { MonitorRoom } from "./types";
 
 /** Thẻ một phòng trong hàng của sân: bấm mở chi tiết chỉ đọc. */
@@ -43,7 +43,7 @@ export function MonitorRoomCard({ room: r, onOpen }: { room: MonitorRoom; onOpen
   );
 }
 
-/** Trận đang đánh (chỉ "Đang đánh", hệ thống không có tỉ số từng điểm) hoặc trận gần nhất kèm tỉ số. */
+/** Trận đã bốc / đang đánh (chỉ nhãn, hệ thống không có tỉ số từng điểm) hoặc trận gần nhất kèm tỉ số. */
 function MatchLine({ room: r }: { room: MonitorRoom }) {
   const m = r.current_match;
   const last = r.last_match;
@@ -51,9 +51,9 @@ function MatchLine({ room: r }: { room: MonitorRoom }) {
     <span className="mt-auto block rounded-lg bg-background px-3 py-2 text-sm">
       {m ? (
         <>
-          <span className="flex items-center gap-1.5 text-xs font-bold text-primary">
-            <span aria-hidden className="size-2 animate-pulse rounded-full bg-primary motion-reduce:animate-none" />
-            Đang đánh · Trận #{m.no}
+          <span className={cn("flex items-center gap-1.5 text-xs font-bold", m.status === "playing" ? "text-primary" : "text-muted")}>
+            {m.status === "playing" ? <span aria-hidden className="size-2 animate-pulse rounded-full bg-primary motion-reduce:animate-none" /> : null}
+            {isLive(m) ? LIVE_LABEL[m.status] : ""} · Trận #{m.no}
           </span>
           <span className="block truncate">
             {teamNames(m.team_a)} <span className="text-muted">vs</span> {teamNames(m.team_b)}

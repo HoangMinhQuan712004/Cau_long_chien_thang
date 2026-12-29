@@ -2461,7 +2461,8 @@ export interface paths {
         /**
          * Open Room
          * @description Mở phòng cho lượt ở ``bookings_without_room``: người đặt thành hội viên có tài khoản (mật
-         *     khẩu ban đầu = SĐT, bắt đổi) và là Host. Đã có phòng -> trả phòng đó. Cần ``member.manage``.
+         *     khẩu ban đầu = SĐT, bắt đổi) và là Host. Cần ``member.manage``. Đã có phòng -> trả phòng đó;
+         *     Host còn là khách chưa thành hội viên (``host_needs_account``) thì cũng tạo tài khoản như vậy.
          *
          *     404 E-NOT-FOUND (không có booking; vé sự kiện) · 409 E-ROOM-17 (đã hủy / đã kết thúc) /
          *     E-MEM-10 (hội viên Ngừng).
@@ -6458,6 +6459,11 @@ export interface components {
              * @description Bắt đầu trận được từ 15 phút trước giờ
              */
             can_start_from: string;
+            /**
+             * Host Needs Account
+             * @description Host là khách chưa thành hội viên nên phòng đang ẩn với hội viên. Tạo tài khoản: POST /play-rooms/admin/bookings/{booking_code}/room. Buổi đã kết thúc / hủy: false
+             */
+            host_needs_account: boolean;
             /** Members */
             members: components["schemas"]["MonitorMember"][];
             /**

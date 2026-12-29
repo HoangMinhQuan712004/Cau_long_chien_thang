@@ -16,7 +16,7 @@ export type MonitorRoomDetail = S["MonitorRoomDetail"];
 
 /** Quyền ghi ở màn này (mục 335); mọi cờ false = màn chỉ xem như cũ. */
 export type MonitorAccess = {
-  /** `play_rooms.manage`: điều khiển phòng. */
+  /** `play_rooms.manage`: điều khiển phòng (trang này đã đòi `play_rooms.monitor`). */
   manage: boolean;
   /** `member.manage`: thêm khách mới, mở phòng (đều tạo hội viên). */
   createMember: boolean;

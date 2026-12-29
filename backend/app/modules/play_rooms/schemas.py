@@ -344,6 +344,10 @@ class MonitorRoomDetail(BaseModel):
     version: int = Field(description="Gửi lại khi thao tác; cũ -> 409 E-ROOM-6")
     writable: bool = Field(description="false: phòng đã đóng / hết ân hạn / booking hủy, chỉ xem")
     can_start_from: dt.datetime = Field(description="Bắt đầu trận được từ 15 phút trước giờ")
+    host_needs_account: bool = Field(
+        description="Host là khách chưa thành hội viên nên phòng đang ẩn với hội viên. Tạo tài "
+        "khoản: POST /play-rooms/admin/bookings/{booking_code}/room. Buổi đã kết thúc / hủy: false"
+    )
     members: list[MonitorMember]
     matches: list[MonitorMatch] = Field(description="Mọi trận, mới nhất trên cùng")
     ranking: list[MonitorRankingRow]

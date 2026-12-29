@@ -1811,7 +1811,7 @@ Người xem luôn là khách lạ: ẩn danh như bảng trên, `is_me` luôn `
 Chi tiết chỉ đọc, `MonitorRoomDetail`:
 
 - `room`: `MonitorRoom` như trên.
-- `version`, `writable` (`false`: đã đóng, hết ân hạn hoặc booking hủy, chỉ xem), `can_start_from` (bắt đầu trận được từ giờ này): cho các thao tác ở mục 13.10.
+- `version`, `writable` (`false`: đã đóng, hết ân hạn hoặc booking hủy, chỉ xem), `can_start_from` (bắt đầu trận được từ giờ này), `host_needs_account`: cho các thao tác ở mục 13.10.
 - `members`: Host đầu tiên; mỗi người là `MonitorPerson` cộng `id` (id dòng thành viên, dùng khi thao tác), `role` (`host` | `member`), `queue_state` (`waiting` | `playing`) và `can_be_host` (hội viên Hoạt động có tài khoản). Host có `can_be_host = false` là khách đặt ở quầy: phòng đang ẩn với hội viên.
 - `matches`: mọi trận, mới nhất trên cùng.
 - `ranking`: `MonitorPerson` cộng `rank`, `wins`, `losses`, `played`, `win_rate` (0 đến 1, làm tròn 4 chữ số). Cùng cách tính với bảng xếp hạng phòng (`matches.standings` dùng chung); đồng hạng khi bằng cả số thắng và tỉ lệ thắng.
@@ -1829,7 +1829,7 @@ Cả hai endpoint có `ETag` (yếu, theo nội dung) và `Cache-Control: no-cac
 
 ### 13.10 Người quản trị thêm người chơi và điều khiển phòng (mục 335, nhánh `feat/room-guests`, chưa vào `dev`)
 
-Tiền tố `/api/v1/play-rooms/admin/rooms/{room_id}`, quyền `play_rooms.manage`. Mọi lệnh cần `Origin`, `Idempotency-Key` và `version` (lấy từ `MonitorRoomDetail.version`), trả **`MonitorRoomDetail` mới nhất** (không SĐT). Dùng chung hàm nghiệp vụ với Host nên cùng luật, cùng mã lỗi; khác ở chỗ làm được cả khi Host chưa có tài khoản (khách đặt ở quầy).
+Tiền tố `/api/v1/play-rooms/admin/rooms/{room_id}`, quyền `play_rooms.manage` **và** `play_rooms.monitor` (kết quả có tên thật, mã HV). Mọi lệnh cần `Origin`, `Idempotency-Key` và `version` (lấy từ `MonitorRoomDetail.version`), trả **`MonitorRoomDetail` mới nhất** (không SĐT). Dùng chung hàm nghiệp vụ với Host nên cùng luật, cùng mã lỗi; khác ở chỗ làm được cả khi Host chưa có tài khoản (khách đặt ở quầy).
 
 | Lệnh | Nội dung (thêm `version`) | Lỗi riêng |
 |---|---|---|
@@ -1845,12 +1845,12 @@ Tiền tố `/api/v1/play-rooms/admin/rooms/{room_id}`, quyền `play_rooms.mana
 
 Lỗi chung: 401 · 403 `E-AUTH-2` · 404 `E-NOT-FOUND` · 409 `E-ROOM-1` (đã đóng, hết ân hạn hoặc booking hủy) · 409 `E-ROOM-6` (`version` cũ).
 
-**Mở phòng cho lượt đặt online (KV-15):** `POST /api/v1/play-rooms/admin/bookings/{code}/room` (`code` = `booking_code` ở `bookings_without_room`; không thân, không `version`; cần `play_rooms.manage` và `member.manage`). Người đặt thành hội viên có tài khoản theo tên và SĐT trên booking, hoặc hồ sơ tạm cùng số được nâng trên cùng dòng và giữ Họ tên của hồ sơ (không so tên), rồi phòng được tạo với người đặt là Host; tất cả trong một transaction. Trả `MonitorRoomDetail`. Phòng đã có (khách vừa đăng ký, job hoặc người khác vừa tạo) → trả phòng đó, không đổi gì. Các khối khác của cùng khách có phòng ở lượt job kế tiếp (khoảng một phút). Lỗi: 404 `E-NOT-FOUND` (không có booking, hoặc là vé) · 409 `E-ROOM-17` (đã hủy / đã kết thúc) · 409 `E-MEM-10` (hội viên Ngừng). Nhật ký `room.admin.opened`; người đặt nhận thông báo `room.host_assigned`.
+**Mở phòng cho lượt đặt online (KV-15):** `POST /api/v1/play-rooms/admin/bookings/{code}/room` (`code` = `booking_code` ở `bookings_without_room`; không thân, không `version`; cần thêm `member.manage`). Người đặt thành hội viên có tài khoản theo tên và SĐT trên booking, hoặc hồ sơ tạm cùng số được nâng trên cùng dòng và giữ Họ tên của hồ sơ (không so tên), rồi phòng được tạo với người đặt là Host; tất cả trong một transaction. Trả `MonitorRoomDetail`. Phòng đã có (khách vừa đăng ký, job hoặc người khác vừa tạo) → trả phòng đó, không đổi gì. **Host chưa có tài khoản (KV-16):** phòng đã có mà Host là hồ sơ tạm (khách ở quầy, hoặc khách quen đặt online lần sau) thì `MonitorRoomDetail.host_needs_account = true`; gọi cùng lệnh này để nâng Host thành hội viên có tài khoản, phòng hiện ngay với hội viên. Gọi lại không đổi gì; hội viên Ngừng không được mở lại. Các khối khác của cùng khách có phòng ở lượt job kế tiếp (khoảng một phút). Lỗi: 404 `E-NOT-FOUND` (không có booking, hoặc là vé) · 409 `E-ROOM-17` (đã hủy / đã kết thúc) · 409 `E-MEM-10` (hội viên Ngừng). Nhật ký `room.admin.opened`; người đặt nhận thông báo `room.host_assigned`.
 
 - **Vào phòng ngay**, cuối Hàng chờ. Yêu cầu / lời mời đang chờ của người đó thành `accepted`; không có thì ghi một dòng `invite` `accepted` với `invited_by` trống, để người đã rời hoặc bị mời ra vẫn mở lại được phòng (T-054).
 - **Khách mới** theo luật Thêm hội viên (12.3): có tài khoản ngay, mật khẩu ban đầu là SĐT, bắt đổi. SĐT của hội viên → `E-018` kèm `member_code`, `full_name` để gợi ý "Thêm người này". SĐT của hồ sơ tạm: tên khớp (bỏ dấu, hoa thường, khoảng trắng) thì nâng thành hội viên trên cùng dòng, giữ Họ tên của hồ sơ; tên khác → `E-MEM-1`. Màn Hội viên vẫn không nâng hồ sơ tạm. Hồ sơ, tài khoản và chỗ trong phòng cùng một transaction.
-- **Chuyển Host** chỉ cho người có `can_be_host`. Chuyển xong thì phòng của khách đặt ở quầy hiện với hội viên.
-- **Báo tin** (chỉ người có tài khoản): `room.added`, `room.kicked`, `room.host_assigned`, câu chữ nói là sân làm. Sau commit phát tin live như lệnh của Host.
+- **Chuyển Host** chỉ cho người có `can_be_host`; Host tự chuyển trong app cũng vậy (409 `E-ROOM-16`, câu lỗi không nói lý do). Chuyển xong thì phòng của khách đặt ở quầy hiện với hội viên.
+- **Báo tin** `room.added`, `room.kicked`, `room.host_assigned`, câu chữ nói là sân làm. Chỉ gửi khi người nhận có tài khoản và phòng đang hiện với hội viên (KV-17), để link không ra 404. Sau commit phát tin live như lệnh của Host.
 - **Nhật ký** `room.admin.member_added`, `.kicked`, `.host_transferred`, `.format_set`, `.drawn`, `.lineup_set`, `.started`, `.match_saved`: người làm là Admin / nhân viên, hiện ở Lịch sử thao tác, nhóm **Phòng chơi**. Khách mới có thêm dòng `member.create` hoặc `member.promote`; SĐT trong các dòng này đã che.
 - Không migration.
 

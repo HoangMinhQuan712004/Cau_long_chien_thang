@@ -19,6 +19,7 @@ from app.core.db import SessionLocal
 from app.core.permissions import DEFAULT_ROLE_PERMS, Perm
 from app.modules.audit_log import catalog
 from app.modules.auth.models import RolePermission, User
+from app.modules.booking_engine.models import Booking
 from app.modules.member_inbox.models import MemberNotification
 from app.modules.members.models import Customer
 from app.modules.play_rooms import live
@@ -172,7 +173,10 @@ async def test_only_managers_can_write(method, path, body, admin, staff, custome
     async with staff_perms({MONITOR}):
         r = await send(staff, 10**9, path, sent, method)
         assert r.status_code == 403 and code_of(r) == "E-AUTH-2"
-    async with staff_perms({MANAGE}):
+    async with staff_perms({MANAGE}):  # kết quả trả chi tiết phòng nên phải xem được phòng
+        r = await send(staff, 10**9, path, sent, method)
+        assert r.status_code == 403 and code_of(r) == "E-AUTH-2"
+    async with staff_perms({MANAGE, MONITOR}):
         r = await send(staff, 10**9, path, sent, method)
         assert r.status_code == 404 and code_of(r) == "E-NOT-FOUND"
     r = await send(admin, 10**9, path, sent, method)
@@ -181,7 +185,7 @@ async def test_only_managers_can_write(method, path, body, admin, staff, custome
 
 async def test_new_guest_also_needs_member_manage(admin, staff, phones):
     """Thêm khách mới tạo tài khoản nên cần ``member.manage``; hội viên có sẵn thì không."""
-    async with staff_perms({MANAGE}, {Perm.MEMBER_MANAGE}):
+    async with staff_perms({MANAGE, MONITOR}, {Perm.MEMBER_MANAGE}):
         body = {"version": 1, "full_name": "Khách", "phone": phones()}
         assert (await send(staff, 10**9, "/guests", body)).status_code == 403
         body = {"version": 1, "member_code": "HV9998"}
@@ -478,6 +482,33 @@ async def test_the_walk_in_host_is_already_in_the_room(staff, admin, phones):
     assert (await customer_of(phone)).kind == "temp" and await user_of(phone) is None
 
 
+async def test_nobody_joins_after_a_booking_cancelled_past_its_end(staff, admin, people, phones):
+    """Hủy sau giờ kết thúc (T-052): còn ghi được tới hết ân hạn nhưng không nhận thêm người."""
+    room, guest = await counter_room(staff, admin, phones()), await people("Người Thêm")
+    ended = datetime.now(UTC) - timedelta(minutes=2)
+    span = {"start_at": ended - timedelta(hours=1), "end_at": ended}
+    async with SessionLocal() as s:
+        await s.execute(update(PlayRoom).where(PlayRoom.id == room.id).values(**span))
+        await s.execute(
+            update(Booking)
+            .where(Booking.code == room.booking_code)
+            .values(
+                **span, payment_status="cancelled", cancel_reason="Trừ tiền", cancelled_at=ended
+            )
+        )
+        await s.commit()
+    phone = phones()
+    assert (await view(admin, room.id))["writable"] is True
+    for path, body in (
+        ("/members", {"member_code": guest.code}),
+        ("/guests", {"full_name": "Khách Muộn", "phone": phone}),
+    ):
+        r = await act(admin, room.id, path, body)
+        assert r.status_code == 409 and code_of(r) == "E-ROOM-1", path
+    assert await customer_of(phone) is None
+    await done(admin, room.id, "/format", {"format": "1v1"}, "PUT")  # người trong phòng vẫn chơi
+
+
 async def test_guest_input_errors_use_member_codes(staff, admin, phones):
     room = await counter_room(staff, admin, phones())
     r = await act(admin, room.id, "/guests", {"full_name": "  ", "phone": phones()})
@@ -554,6 +585,62 @@ async def test_kicked_member_is_told_by_the_venue(staff, admin, people):
         if i["kind"] == "room.kicked"
     ]
     assert text.startswith("Sân ") and "Host" not in text
+
+
+async def told(client) -> list[str]:
+    return [i["kind"] for i in (await notifications(client))["items"]]
+
+
+async def test_people_added_to_a_hidden_room_get_no_dead_link(staff, admin, people, phones):
+    """KV-17: Host là khách ở quầy thì hội viên chưa mở được phòng, chưa gửi thông báo có link."""
+    room = await counter_room(staff, admin, phones())
+    a, b = await people("An Nhiên"), await people("Bình Minh")
+    await done(admin, room.id, "/members", {"member_code": a.code})
+    d = await done(admin, room.id, "/members", {"member_code": b.code})
+    await done(admin, room.id, f"/members/{row_of(d, 'Bình Minh')['id']}/kick")
+    assert await told(a.client) == [] and await told(b.client) == []
+
+    await done(admin, room.id, f"/members/{row_of(d, 'An Nhiên')['id']}/transfer-host")
+    assert await told(a.client) == ["room.host_assigned"]
+    await done(admin, room.id, "/members", {"member_code": b.code})  # phòng hiện rồi: báo lại
+    assert await told(b.client) == ["room.added"]
+    assert (await b.client.get(f"{base.ROOMS}/{room.id}")).status_code == 200
+
+
+# ------------------------------------------------------------------ Host trong app (KV-6)
+
+
+async def walk_in_room_run_by(member, staff, admin, phones) -> tuple[PlayRoom, dict]:
+    """Phòng khách quầy, Admin thêm hội viên rồi chuyển Host cho người đó."""
+    room = await counter_room(staff, admin, phones())
+    d = await done(admin, room.id, "/members", {"member_code": member.code})
+    [mid] = [m["id"] for m in d["members"] if m["member_code"] == member.code]
+    return room, await done(admin, room.id, f"/members/{mid}/transfer-host")
+
+
+async def test_host_cannot_hand_the_room_to_someone_without_account(staff, admin, people, phones):
+    a = await people("An Nhiên")
+    room, d = await walk_in_room_run_by(a, staff, admin, phones)
+    r = await base.post(
+        a.client,
+        f"/{room.id}/members/{row_of(d, 'Khách Quầy')['id']}/transfer-host",
+        {"version": d["version"]},
+    )
+    assert r.status_code == 409 and code_of(r) == "E-ROOM-16"
+    assert "tài khoản" not in r.json()["detail"]["message"]  # không nói chuyện của người khác
+    assert (await base.detail(a.client, room.id))["my_role"] == "host"
+
+
+async def test_host_leaving_a_walk_in_keeps_the_room_for_the_admin(staff, admin, people, phones):
+    """Chỉ còn khách chưa có tài khoản: không đóng phòng, Admin vẫn điều khiển được."""
+    a = await people("An Nhiên")
+    room, d = await walk_in_room_run_by(a, staff, admin, phones)
+    r = await base.post(a.client, f"/{room.id}/leave", {"version": d["version"]})
+    assert r.status_code == 200, r.text
+    d = await view(admin, room.id)
+    assert d["writable"] is True and d["host_needs_account"] is True
+    assert [m["full_name"] for m in d["members"]] == ["Khách Quầy"]
+    await done(admin, room.id, "/format", {"format": "1v1"}, "PUT")
 
 
 # ------------------------------------------------------------------ đi trọn một buổi
