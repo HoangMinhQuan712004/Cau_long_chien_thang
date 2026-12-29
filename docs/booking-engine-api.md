@@ -1856,6 +1856,22 @@ Lỗi chung: 401 · 403 `E-AUTH-2` · 404 `E-NOT-FOUND` · 409 `E-ROOM-1` (đã 
 
 **Giao diện** (`/admin/theo-doi-san`, `components/play-rooms/monitor/`): người có `play_rooms.manage` thấy thẻ "Chưa có phòng" kèm nút Mở phòng, và trong chi tiết phòng còn ghi được có Thêm người chơi, sân đấu, menu Chuyển Host / Mời ra. Thiếu `member.manage` thì không mở phòng và không nhập khách mới; thiếu `member.search` thì không tìm hội viên. Người chỉ có `play_rooms.monitor` thấy màn như cũ. Sân đấu (`match-board.tsx`, `use-lineup.tsx`) dùng chung với màn Host. `E-ROOM-6`: tự tải lại, giữ chữ đang gõ, bấm lại.
 
+### 13.11 Host tự thêm khách vãng lai (mục 335, nhánh `feat/room-guests`, chưa vào `dev`)
+
+`POST /api/v1/member-area/rooms/{room_id}/guests` `{full_name, phone, gender?, tier?, version}`: chỉ Host, cần `Origin` và `Idempotency-Key`, trả `RoomDetail`. Khách vào phòng ngay, cuối Hàng chờ, cùng transaction với hồ sơ.
+
+- **Không tạo tài khoản** (khác 13.10): mật khẩu ban đầu của sân là SĐT, nên Host mà tạo được tài khoản thì vào được số của người khác. Khách thành hội viên có mã HV, `source = room_host` ("Host thêm").
+- **SĐT đã có hồ sơ:** hồ sơ tạm hoặc hội viên chưa có tài khoản mà tên khớp (bỏ dấu, hoa thường, khoảng trắng) thì dùng đúng hồ sơ đó, không ghi đè gì. Hội viên đã có tài khoản → 409 `E-MEM-11` (dùng Mời hội viên). Mọi lý do khác (tên không khớp, Ngừng, số của Admin / NV, tài khoản khóa hoặc chưa xác minh, trình độ trong hồ sơ ngoài khoảng của phòng) → **cùng một** 409 `E-MEM-12` "Chưa thêm được người này. Nhờ quầy hỗ trợ.", không trường kèm.
+- Phòng có khoảng hạng: bắt buộc `tier` trong khoảng, không thì 409 `E-ROOM-13` (xét trước khi tra SĐT).
+- **15 lần / Host / ngày**, mọi phòng, tính cả lần lỗi → 429 `E-SEC-5`.
+- Lỗi khác: 422 `E-001` / `E-002` · 403 `E-ROOM-7` · 404 · 409 `E-ROOM-1` / `2` / `4` / `6`.
+- `RoomDetail.members[].is_guest`: người chưa có tài khoản. **Chỉ Host thấy**, người khác luôn nhận `false`. Không chuyển Host được cho họ.
+- **Khách đăng ký sau** bằng đúng số: nhận lại hồ sơ, mã HV và lịch sử chơi; Họ tên lấy theo khách tự nhập (chỉ lần đầu), `source` đổi thành `self_register`.
+- **Xếp hạng, kỷ lục, TV** tính cả hội viên Hoạt động chưa có tài khoản nào. Người có tài khoản bị khóa hoặc chưa xác minh vẫn không lên; tắt hiện tên vẫn ẩn danh.
+- `host_needs_account` và lệnh mở phòng (13.10) áp cả cho Host là hội viên chưa có tài khoản.
+- Nhật ký `room.guest_added` (Host, mã HV, SĐT đã che), hiện ở Lịch sử thao tác, nhóm Phòng chơi.
+- **Migration `b6d1f4a82c37`:** nới CHECK `customer.source`; hạ cấp giữ hội viên, đưa nguồn về `counter`.
+
 ## 14. Thông báo đẩy, Web Push (T-076, ADR-015, chưa vào `dev`)
 
 > Đối chiếu code backend `be/T-076-web-push` @ `3910a0c` (cục bộ, từ `dev` `22f26c0`) và handoff BACKEND, FRONTEND. BACKEND chạy 28 + 11 test push cùng các nhóm test liên quan (xanh), **chưa chạy cả bộ** (máy thiếu RAM, nhờ CI). Giao diện và service worker **chưa kiểm trên máy thật** (FE chưa `npm run build`, chưa thử iPhone). Quyết định: `board/decisions/ADR-015-web-push.md`; spec: `board/tasks/T-076-thong-bao-day-web-push.md`.

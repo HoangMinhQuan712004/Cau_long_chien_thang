@@ -31,9 +31,13 @@ def range_text(room: PlayRoom) -> str:
 
 def block_of(room: PlayRoom, person: members.RoomPerson | None) -> JoinBlock | None:
     """Lý do người này không vào được phòng vì hạng; None = vào được (hoặc phòng mở)."""
+    return block_of_tier(room, person.tier if person else None)
+
+
+def block_of_tier(room: PlayRoom, tier: str | None) -> JoinBlock | None:
     if not has_range(room):
         return None
-    rank = members.tier_rank(person.tier if person else None)
+    rank = members.tier_rank(tier)
     if rank is None:
         return "unranked"
     low = members.tier_rank(room.min_tier)

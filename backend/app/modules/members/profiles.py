@@ -120,6 +120,19 @@ def inactive_member(member_code: str | None, full_name: str) -> AppError:
     )
 
 
+def use_invite() -> AppError:
+    """Host thêm khách bằng SĐT của hội viên đã có tài khoản: người đó tự nhận lời mời."""
+    return AppError(
+        "E-MEM-11", "Số này đã có tài khoản hội viên. Dùng “Mời hội viên” để mời người này.", 409
+    )
+
+
+def ask_desk() -> AppError:
+    """**Một câu cho mọi lý do** Host không thêm được theo SĐT (tên không khớp, Ngừng, số của Admin
+    / NV, tài khoản khóa…): không để Host dò ra hồ sơ của người khác."""
+    return AppError("E-MEM-12", "Chưa thêm được người này. Nhờ quầy hỗ trợ.", 409)
+
+
 def stale() -> AppError:
     """SRS E-009 (T-020 AC4): hai máy cùng sửa – máy lưu sau không ghi đè."""
     return AppError(

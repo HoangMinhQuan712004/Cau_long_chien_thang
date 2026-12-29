@@ -24,7 +24,8 @@ from app.core.db import Base, TimestampMixin
 
 KINDS = ("member", "temp")
 # Nguồn hồ sơ hội viên: quầy / Admin thêm, hoặc khách tự xác minh SĐT trên web (T-021 R1)
-SOURCES = ("counter", "self_register")
+# hoặc Host tự thêm khách vãng lai vào phòng chơi (mục 335)
+SOURCES = ("counter", "self_register", "room_host")
 # Hạng = trình độ chơi (thấp -> cao, cũng là thứ tự hiển thị); NULL = chưa xếp hạng
 TIERS = (
     "Yếu",
@@ -53,7 +54,7 @@ class Customer(TimestampMixin, Base):
         ),
         CheckConstraint("gender IS NULL OR gender IN ('male', 'female')", name="gender"),
         CheckConstraint("birth_date IS NULL OR birth_date >= '1900-01-01'", name="birth_date"),
-        CheckConstraint("source IN ('counter', 'self_register')", name="source"),
+        CheckConstraint("source IN ('counter', 'self_register', 'room_host')", name="source"),
         Index("ix_customer_kind_is_active", "kind", "is_active"),
     )
 
@@ -81,6 +82,7 @@ class Customer(TimestampMixin, Base):
     # Khóa lạc quan cho Hồ sơ của tôi (E-HV-12) – tăng khi hội viên tự sửa
     version: Mapped[int] = mapped_column(Integer, server_default=text("1"))
     # Ai tạo / nâng thành hội viên: "counter" (quầy, Admin) | "self_register" ("Tự đăng ký online")
+    # | "room_host" ("Host thêm", chưa có tài khoản; khách tự đăng ký thì thành "self_register")
     source: Mapped[str] = mapped_column(String(20), server_default=text("'counter'"))
 
 

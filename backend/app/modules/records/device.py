@@ -31,8 +31,8 @@ def mark_bounds(period: str, day: date) -> tuple[date, date]:
 async def period_bests(session: AsyncSession, day: date) -> dict[str, int]:
     """Số đo cao nhất (km/h) của ngày / tuần / tháng / năm chứa ``day`` (giờ VN); 0 = chưa có.
 
-    Cùng điều kiện với Bảng xếp hạng: đã duyệt, hội viên Hoạt động có tài khoản liên kết – mốc máy
-    đo phải vượt là hạng 1 mà hội viên nhìn thấy.
+    Cùng điều kiện với Bảng xếp hạng: đã duyệt, hội viên ``eligible`` – mốc máy đo phải vượt là
+    hạng 1 mà hội viên nhìn thấy.
     """
     bests = {}
     for period in MARK_PERIODS:

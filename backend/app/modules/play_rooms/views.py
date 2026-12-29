@@ -24,6 +24,7 @@ from app.modules.play_rooms.common import (
     person_out,
     readable_room,
     rooms_entered,
+    without_account,
 )
 from app.modules.play_rooms.models import PlayMatch, PlayRoom, PlayRoomMember, PlayRoomRequest
 from app.modules.play_rooms.schemas import (
@@ -235,6 +236,10 @@ async def detail_of(session: AsyncSession, me: Me, room: PlayRoom) -> RoomDetail
         ]
 
     mine = {p.kind: p.id for p in pending if p.customer_id == me.customer_id}
+    guests: set[int] = set()
+    if is_host:  # hội viên khác không được biết ai chưa có tài khoản
+        in_seats = [people[m.customer_id] for m in rows if m.customer_id in people]
+        guests = await without_account(session, in_seats)
     closed = is_closed(room, now)
     return RoomDetail(
         id=room.id,
@@ -263,6 +268,7 @@ async def detail_of(session: AsyncSession, me: Me, room: PlayRoom) -> RoomDetail
                 queue_state=m.queue_state,  # type: ignore[arg-type]
                 waiting_since=m.waiting_since,
                 is_me=m.customer_id == me.customer_id,
+                is_guest=m.customer_id in guests,
             )
             for m in rows
         ],

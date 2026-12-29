@@ -101,6 +101,10 @@ class RoomMemberOut(BaseModel):
     queue_state: Literal["waiting", "playing"] = Field(description="Hàng chờ / Đang chơi")
     waiting_since: dt.datetime
     is_me: bool
+    is_guest: bool = Field(
+        description="Khách chưa có tài khoản (nhãn “Khách”, không chuyển Host được). Chỉ Host "
+        "thấy; người khác luôn nhận false"
+    )
 
 
 class PendingPersonOut(BaseModel):
@@ -345,7 +349,7 @@ class MonitorRoomDetail(BaseModel):
     writable: bool = Field(description="false: phòng đã đóng / hết ân hạn / booking hủy, chỉ xem")
     can_start_from: dt.datetime = Field(description="Bắt đầu trận được từ 15 phút trước giờ")
     host_needs_account: bool = Field(
-        description="Host là khách chưa thành hội viên nên phòng đang ẩn với hội viên. Tạo tài "
+        description="Host là khách chưa có tài khoản nên phòng đang ẩn với hội viên. Tạo tài "
         "khoản: POST /play-rooms/admin/bookings/{booking_code}/room. Buổi đã kết thúc / hủy: false"
     )
     members: list[MonitorMember]
@@ -353,7 +357,7 @@ class MonitorRoomDetail(BaseModel):
     ranking: list[MonitorRankingRow]
 
 
-# ------------------------------------------------------------------ Người quản trị điều khiển (335)
+# ------------------------------------------------------------------ Thêm người vào phòng (335)
 
 
 class AddMemberIn(_In):
@@ -362,7 +366,8 @@ class AddMemberIn(_In):
 
 
 class AddGuestIn(_In):
-    """Khách mới: độ dài, định dạng kiểm như Thêm hội viên (E-001, E-002)."""
+    """Khách mới (người quản trị hoặc Host thêm): độ dài, định dạng kiểm như Thêm hội viên (E-001,
+    E-002)."""
 
     full_name: str = Field(max_length=200)
     phone: str = Field(max_length=20)

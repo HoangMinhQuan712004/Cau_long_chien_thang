@@ -37,12 +37,14 @@ from app.modules.play_rooms.common import (
     room_link,
     touch,
     visible_room,
+    without_account,
     writable_room,
 )
 from app.modules.play_rooms.lifecycle import close_room, ensure_rooms
 from app.modules.play_rooms.models import PlayRoom, PlayRoomMember, PlayRoomRequest
 
 JOIN_PER_DAY = 10  # yêu cầu xin vào / người / ngày (AC8)
+GUESTS_PER_DAY = 15  # khách vãng lai / Host / ngày, mọi phòng (mục 335, KV-5)
 INVITES_PER_HOUR = 20  # lời mời / Host / giờ – chống dò SĐT (AC9)
 
 
@@ -399,11 +401,11 @@ async def transfer_host(
     return room
 
 
-# ------------------------------------------------------------------ người quản trị thêm người (335)
+# ------------------------------------------------------------------ thêm thẳng vào phòng (335)
 
 
 async def _room_for_newcomer(
-    session: AsyncSession, by: Manager, room_id: int, version: int, now: datetime
+    session: AsyncSession, by: Operator, room_id: int, version: int, now: datetime
 ) -> PlayRoom:
     room = await operated_room(session, by, room_id, version, now)
     if await is_ended(session, room, now):  # như Host duyệt / mời (T-054)
@@ -413,7 +415,7 @@ async def _room_for_newcomer(
 
 async def _seat(
     session: AsyncSession,
-    by: Manager,
+    by: Operator,
     room: PlayRoom,
     customer_id: int,
     now: datetime,
@@ -460,15 +462,19 @@ async def _seat(
     changes = [audit_change("Thành viên", None, name_of(people, customer_id))]
     if phone is not None:
         changes.append(audit_change("SĐT", None, mask_phone(phone)))
-    await audit_room(
-        session,
-        by,
-        "room.member_added",
-        room,
-        changes,
-        customer_id=customer_id,
-        member_code=people[customer_id].member_code,
-    )
+    who = {"customer_id": customer_id, "member_code": people[customer_id].member_code}
+    if isinstance(by, Manager):
+        await audit_room(session, by, "room.member_added", room, changes, **who)
+    else:  # việc của Host nhưng tạo hồ sơ: hiện ở Lịch sử thao tác để Admin tra
+        changes.append(audit_change("Mã HV", None, who["member_code"]))
+        audit(
+            session,
+            actor(by, await members.room_people(session, {by.customer_id})),
+            "room.guest_added",
+            "play_room",
+            str(room.id),
+            audit_detail(room.booking_code, room_label(room), changes, room_id=room.id, **who),
+        )
     await session.flush()
     return room
 
@@ -501,6 +507,30 @@ async def add_guest(
     return await _seat(session, by, room, customer_id, now, phone=phone)
 
 
+async def add_guest_by_host(
+    session: AsyncSession, me: Me, room_id: int, guest: members.MemberCreateIn, version: int
+) -> PlayRoom:
+    """Host thêm khách vãng lai vào phòng ngay: hội viên chưa có tài khoản, cùng transaction."""
+    retry_after = await ratelimit.check(
+        "room.guest", str(me.customer_id), GUESTS_PER_DAY, 86400
+    )  # đếm cả lần lỗi – chống dò SĐT, chống tạo rác (KV-5)
+    if retry_after is not None:
+        raise ratelimit.too_many(retry_after)
+    now = datetime.now(UTC)
+    room = await _room_for_newcomer(session, me, room_id, version, now)
+    await _ensure_space(session, room)
+    # Xét trình độ Host chọn trước khi tra SĐT: câu lỗi này không nói gì về hồ sơ (KV-7)
+    if tiers.block_of_tier(room, guest.tier) is not None:
+        raise errors.guest_tier(tiers.range_text(room))
+    by = actor(me, await members.room_people(session, {me.customer_id}))
+    customer_id = await members.add_guest_by_host(session, by, guest)
+    person = (await members.room_people(session, {customer_id}))[customer_id]
+    if tiers.block_of(room, person) is not None:  # trình độ trong hồ sơ có sẵn: không nói ra
+        raise members.ask_desk()
+    phone = members.normalize_phone(guest.phone)
+    return await _seat(session, me, room, customer_id, now, phone=phone)
+
+
 async def _room_of_booking(session: AsyncSession, code: str) -> PlayRoom | None:
     return await session.scalar(select(PlayRoom).where(PlayRoom.booking_code == code))
 
@@ -511,13 +541,13 @@ def _tell_opened(session: AsyncSession, room: PlayRoom) -> None:
 
 
 async def _give_host_account(session: AsyncSession, by: Manager, room_id: int) -> PlayRoom:
-    """Host đang là hồ sơ tạm (khách ở quầy, khách quen đặt online) thành hội viên có tài khoản trên
-    cùng dòng, để phòng hiện với hội viên (KV-16). Host đã là hội viên, kể cả đang Ngừng -> không
-    đổi gì. Khóa phòng trước: bấm hai lần thì lần sau thấy Host đã là hội viên."""
+    """Host chưa có tài khoản (hồ sơ tạm ở quầy / đặt online – KV-16, hội viên do Host khác thêm –
+    KV-20) thì tạo, để phòng hiện với hội viên. Host đã có tài khoản hoặc đang Ngừng -> không đổi
+    gì. Khóa phòng trước: bấm hai lần thì lần sau thấy Host đã có tài khoản."""
     room = await lock_room(session, room_id)
     host = room.host_customer_id
     person = (await members.room_people(session, {host})).get(host)
-    if person is None or person.member_code is not None:
+    if person is None or not await without_account(session, [person]):
         return room
     await members.ensure_booker(session, by.audit_actor, person.full_name, person.phone)
     if await eligible(session, {host}):
@@ -564,6 +594,7 @@ async def open_room(session: AsyncSession, by: Manager, code: str) -> PlayRoom:
 
 __all__ = [
     "add_guest",
+    "add_guest_by_host",
     "add_member",
     "answer_invite",
     "cancel_join",

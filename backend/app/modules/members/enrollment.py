@@ -6,7 +6,8 @@
   nguồn "Tự đăng ký online");
 - có **hồ sơ tạm** -> nâng lên hội viên trên **cùng dòng** (giữ lịch sử đặt sân), giữ Họ tên của
   hồ sơ, ngày tạo hội viên = hôm nay;
-- đã là hội viên -> chỉ liên kết, không đổi gì (kể cả đang Ngừng – lớp gọi khóa tài khoản).
+- đã là hội viên -> chỉ liên kết, không đổi gì (kể cả đang Ngừng – lớp gọi khóa tài khoản). Trừ
+  người do Host thêm: lần đầu tự đăng ký thì Họ tên lấy theo khách tự nhập (KV-19).
 
 Chỉ gọi **sau khi** chính chủ SĐT nhập đúng OTP (SEC4). Màn quản trị không gọi hàm này: Thêm hội
 viên trùng hồ sơ tạm vẫn báo E-MEM-1 (R2); thêm khách vào phòng chơi có luật riêng
@@ -26,8 +27,12 @@ from app.modules.members.models import Customer
 from app.modules.members.profiles import next_code
 from app.modules.members.service import NAME_MAX, PHONE_RE, collapse_spaces
 
-COUNTER, SELF_REGISTER = "counter", "self_register"
-SOURCE_LABELS = {COUNTER: "Quầy", SELF_REGISTER: "Tự đăng ký online"}
+COUNTER, SELF_REGISTER, ROOM_HOST = "counter", "self_register", "room_host"
+SOURCE_LABELS = {
+    COUNTER: "Quầy",
+    SELF_REGISTER: "Tự đăng ký online",
+    ROOM_HOST: "Host thêm",
+}
 DEFAULT_NAME = "Hội viên"
 
 Outcome = Literal["created", "upgraded", "linked"]
@@ -76,6 +81,23 @@ def promote_temp(c: Customer, code: str, source: str) -> None:
     c.version += 1
 
 
+async def _claim_from_host(
+    session: AsyncSession, c: Customer, full_name: str, actor: AuditActor
+) -> None:
+    """Chính chủ nhận hồ sơ Host đã thêm (KV-19): Host có thể gõ sai tên. Nguồn đổi sang tự đăng ký
+    nên chỉ xảy ra một lần."""
+    before = c.full_name
+    c.full_name = collapse_spaces(full_name)[:NAME_MAX] or before
+    c.source = SELF_REGISTER
+    c.version += 1
+    await session.flush()
+    changes = [audit_change("Nguồn", SOURCE_LABELS[ROOM_HOST], SOURCE_LABELS[SELF_REGISTER])]
+    if c.full_name != before:
+        changes.append(audit_change("Họ tên", before, c.full_name))
+    detail = audit_detail(c.member_code, c.full_name, changes, source=SELF_REGISTER)
+    audit(session, actor, "member.self_register", "customer", c.member_code, detail)
+
+
 def _ensured(c: Customer, outcome: Outcome) -> MemberEnsured:
     if c.member_code is None:  # không xảy ra: kind=member luôn có mã (CHECK)
         raise RuntimeError("member without code")
@@ -91,6 +113,8 @@ async def ensure_member_for_phone(
     await lock_codes(session)
     existing = await lock_by_phone(session, phone)
     if existing is not None and existing.kind == "member":
+        if existing.source == ROOM_HOST and existing.is_active:
+            await _claim_from_host(session, existing, full_name, actor)
         return _ensured(existing, "linked")
 
     code = await next_code(session)

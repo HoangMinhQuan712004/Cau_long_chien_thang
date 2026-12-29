@@ -2142,6 +2142,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/member-area/rooms/{room_id}/guests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Guest
+         * @description Host thêm khách vãng lai, vào phòng ngay (mục 335). Khách thành hội viên **không có tài
+         *     khoản**; tự đăng ký bằng số này thì nhận lại lịch sử chơi.
+         *
+         *     422 E-001/E-002 · 403 E-ROOM-7 · 409 E-MEM-11 (đã có tài khoản: dùng lời mời) / E-MEM-12 (nhờ
+         *     quầy, một câu cho mọi lý do) / E-ROOM-13 (chọn trình độ trong khoảng) / E-ROOM-1/2/4/6 · 429
+         *     E-SEC-5 (> 15 lần / ngày, tính cả lần lỗi).
+         */
+        post: operations["add_guest_api_v1_member_area_rooms__room_id__guests_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/member-area/invites/{invite_id}/accept": {
         parameters: {
             query?: never;
@@ -3879,7 +3904,8 @@ export interface components {
     schemas: {
         /**
          * AddGuestIn
-         * @description Khách mới: độ dài, định dạng kiểm như Thêm hội viên (E-001, E-002).
+         * @description Khách mới (người quản trị hoặc Host thêm): độ dài, định dạng kiểm như Thêm hội viên (E-001,
+         *     E-002).
          */
         AddGuestIn: {
             /** Full Name */
@@ -5726,10 +5752,10 @@ export interface components {
             version: number;
             /**
              * Source
-             * @description Người tạo: ``counter`` = quầy / Admin, ``self_register`` = Tự đăng ký online (T-021; hồ sơ tạm luôn ``counter``)
+             * @description Người tạo: ``counter`` = quầy / Admin, ``self_register`` = Tự đăng ký online (T-021; hồ sơ tạm luôn ``counter``), ``room_host`` = Host thêm vào phòng chơi, chưa có tài khoản (mục 335)
              * @enum {string}
              */
-            source: "counter" | "self_register";
+            source: "counter" | "self_register" | "room_host";
             /**
              * Avatar Url
              * @description Đã gồm ?v={etag}; null -> hiện chữ cái
@@ -5786,10 +5812,10 @@ export interface components {
             version: number;
             /**
              * Source
-             * @description Người tạo: ``counter`` = quầy / Admin, ``self_register`` = Tự đăng ký online (T-021; hồ sơ tạm luôn ``counter``)
+             * @description Người tạo: ``counter`` = quầy / Admin, ``self_register`` = Tự đăng ký online (T-021; hồ sơ tạm luôn ``counter``), ``room_host`` = Host thêm vào phòng chơi, chưa có tài khoản (mục 335)
              * @enum {string}
              */
-            source: "counter" | "self_register";
+            source: "counter" | "self_register" | "room_host";
             /**
              * Avatar Url
              * @description Đã gồm ?v={etag}; null -> hiện chữ cái
@@ -6078,10 +6104,10 @@ export interface components {
             version: number;
             /**
              * Source
-             * @description Người tạo: ``counter`` = quầy / Admin, ``self_register`` = Tự đăng ký online (T-021; hồ sơ tạm luôn ``counter``)
+             * @description Người tạo: ``counter`` = quầy / Admin, ``self_register`` = Tự đăng ký online (T-021; hồ sơ tạm luôn ``counter``), ``room_host`` = Host thêm vào phòng chơi, chưa có tài khoản (mục 335)
              * @enum {string}
              */
-            source: "counter" | "self_register";
+            source: "counter" | "self_register" | "room_host";
             /**
              * Avatar Url
              * @description Đã gồm ?v={etag}; null -> hiện chữ cái
@@ -6461,7 +6487,7 @@ export interface components {
             can_start_from: string;
             /**
              * Host Needs Account
-             * @description Host là khách chưa thành hội viên nên phòng đang ẩn với hội viên. Tạo tài khoản: POST /play-rooms/admin/bookings/{booking_code}/room. Buổi đã kết thúc / hủy: false
+             * @description Host là khách chưa có tài khoản nên phòng đang ẩn với hội viên. Tạo tài khoản: POST /play-rooms/admin/bookings/{booking_code}/room. Buổi đã kết thúc / hủy: false
              */
             host_needs_account: boolean;
             /** Members */
@@ -8996,6 +9022,11 @@ export interface components {
             waiting_since: string;
             /** Is Me */
             is_me: boolean;
+            /**
+             * Is Guest
+             * @description Khách chưa có tài khoản (nhãn “Khách”, không chuyển Host được). Chỉ Host thấy; người khác luôn nhận false
+             */
+            is_guest: boolean;
         };
         /** RoomRef */
         RoomRef: {
@@ -14092,6 +14123,44 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["InviteIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_guest_api_v1_member_area_rooms__room_id__guests_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUID v4 sinh khi người dùng bấm nút; giữ nguyên khi tự thử lại. */
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                room_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddGuestIn"];
             };
         };
         responses: {

@@ -1,5 +1,6 @@
 """Phần dùng chung của phòng chơi: hằng số, người thao tác, điều kiện Host, khóa phòng."""
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -87,6 +88,16 @@ async def eligible(session: AsyncSession, customer_ids: set[int]) -> set[int]:
     active = {cid: p for cid, p in people.items() if p.is_active_member}
     linked = await auth.linked_phones(session, {p.phone for p in active.values()})
     return {cid for cid, p in active.items() if p.phone in linked}
+
+
+async def without_account(session: AsyncSession, people: Iterable[members.RoomPerson]) -> set[int]:
+    """Id những người chưa có tài khoản: khách ở quầy (hồ sơ tạm), hội viên Hoạt động mà SĐT chưa
+    gắn tài khoản nào. Tài khoản khóa / chưa xác minh, hội viên Ngừng thì không tính."""
+    people = list(people)
+    guests = {p.customer_id for p in people if p.member_code is None}
+    active = [p for p in people if p.is_active_member]
+    used = await auth.phones_with_account(session, {p.phone for p in active})
+    return guests | {p.customer_id for p in active if p.phone not in used}
 
 
 def actor(me: Me, people: dict[int, members.RoomPerson]) -> AuditActor:

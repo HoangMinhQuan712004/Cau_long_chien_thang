@@ -139,7 +139,9 @@ GROUPS: tuple[ActionGroup, ...] = (
     ActionGroup(
         "Phòng chơi",
         (
-            # Mục 335: người quản trị làm thay Host. Host tự làm ghi ``room.…``, không hiện
+            # Mục 335: người quản trị làm thay Host. Host tự làm ghi ``room.…``, không hiện, trừ
+            # thêm khách vãng lai (tạo hồ sơ hội viên)
+            _t("room.guest_added", "Host thêm khách"),
             _t("room.admin.opened", "Mở phòng cho khách đặt online"),
             _t("room.admin.member_added", "Thêm người vào phòng"),
             _t("room.admin.kicked", "Mời người ra khỏi phòng"),

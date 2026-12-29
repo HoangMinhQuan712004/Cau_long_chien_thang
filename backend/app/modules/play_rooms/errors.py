@@ -54,6 +54,13 @@ def tier_blocked(range_text: str, unranked: bool) -> AppError:
     return AppError("E-ROOM-13", message, 409)
 
 
+def guest_tier(range_text: str) -> AppError:
+    """Host thêm khách vào phòng có khoảng hạng: thiếu trình độ hoặc ngoài khoảng (KV-7)."""
+    return AppError(
+        "E-ROOM-13", f"Phòng chỉ dành cho hạng {range_text}. Chọn trình độ của khách.", 409
+    )
+
+
 def bad_tier_range(message: str = "Khoảng hạng không hợp lệ.") -> AppError:
     return AppError("E-ROOM-14", message, 422)
 
