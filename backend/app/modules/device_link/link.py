@@ -90,6 +90,7 @@ class Link:
             [
                 (messages.topic_filter(prefix, "record"), QOS),
                 (messages.topic_filter(prefix, "status"), QOS),
+                (messages.topic_filter(prefix, "video"), QOS),
             ]
         )
         self._connected = True

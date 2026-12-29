@@ -170,6 +170,12 @@ class Settings(BaseSettings):
     # ``CLIPS_ORIGIN`` trống -> tắt (404). Bucket phải đọc công khai.
     CLIPS_ORIGIN: str = ""  # http://<máy chủ MinIO>:9000
     CLIPS_BUCKET: str = "badminton-clips"
+    # Xem lại video của sân (module court_videos): bucket riêng của máy đo, đọc bằng tài khoản MinIO
+    # chỉ đọc. ``COURT_VIDEOS_ORIGIN`` trống -> danh sách vẫn có, file trả 404.
+    COURT_VIDEOS_ORIGIN: str = ""  # http://<máy chủ MinIO>:9000
+    COURT_VIDEOS_BUCKET: str = "badminton-videos"
+    COURT_VIDEOS_ACCESS_KEY: str = ""
+    COURT_VIDEOS_SECRET_KEY: str = ""
 
     # Admin đầu tiên: migration gán SĐT này cho Admin chưa có SĐT; seed tạo Admin khi chưa có.
     # Production phải đặt rõ SĐT thật (mặc định / SĐT mẫu -> migration + seed dừng)

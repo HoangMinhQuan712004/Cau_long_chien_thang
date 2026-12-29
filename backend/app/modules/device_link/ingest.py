@@ -14,6 +14,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.modules.court_videos import api as court_videos
 from app.modules.device_link import messages
 from app.modules.device_link.models import DeviceCourt
 from app.modules.records import api as records
@@ -26,6 +27,8 @@ REF_PREFIX = "st:"
 RECORDED = "recorded"
 ATTACHED = "attached"
 RESET = "reset"
+ADDED = "added"
+REMOVED = "removed"
 RESET_REASON = "Đặt lại kỷ lục từ máy đo (demo)"
 
 # Gọi sau commit với id số đo vừa ghi / vừa gắn video (worker phát tin trực tiếp)
@@ -130,6 +133,22 @@ async def reset(session: AsyncSession, court: str, raw: bytes, now: datetime) ->
     await session.commit()
     logger.info("Device link: court %s reset %d speed records of today", court, len(ids))
     return RESET
+
+
+async def video(session: AsyncSession, court: str, raw: bytes) -> str:
+    """Xử lý một tin trên topic ``video``: thêm clip vừa tải lên hoặc bỏ các clip máy đo đã xóa.
+    Tin đến hai lần không đổi gì. Trả ``added`` / ``removed`` / ``bad_message``. Commit."""
+    try:
+        got = messages.parse_video(court, raw)
+    except messages.BadMessage as exc:
+        logger.warning("Device link: unusable video message from court %s (%s)", court, exc)
+        return "bad_message"
+    if isinstance(got, messages.VideosRemoved):
+        gone = await court_videos.remove(session, court, got.refs)
+        logger.info("Device link: %d old videos of court %s removed", gone, court)
+        return REMOVED
+    await court_videos.add(session, got)
+    return ADDED
 
 
 async def status(session: AsyncSession, court: str, raw: bytes, now: datetime) -> bool:

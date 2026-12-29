@@ -7,6 +7,7 @@ from app.core.settings_store import AppSetting, SiteLogo
 from app.modules.auth.models import AdminSession, OtpCode, RolePermission, User, UserAvatar
 from app.modules.booking_engine import models as booking_engine_models
 from app.modules.content.models import Post
+from app.modules.court_videos.models import CourtVideo
 from app.modules.device_link.models import DeviceCourt
 from app.modules.member_inbox.models import MemberNotification
 from app.modules.members.models import Customer, CustomerAvatar, Racket
@@ -23,6 +24,7 @@ __all__ = [
     "AuditLog",
     "BankTransaction",
     "Base",
+    "CourtVideo",
     "Customer",
     "CustomerAvatar",
     "DeviceCourt",

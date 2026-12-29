@@ -31,6 +31,7 @@ MenuKey = Literal[
     "hoiVien",
     "lichSu",
     "kyLuc",
+    "xemLaiVideo",
     "thanhToan",
     "nhanVien",
 ]
@@ -44,6 +45,7 @@ MENU_LABELS = {
     "hoiVien": "Hội viên",
     "lichSu": "Lịch sử giao dịch",
     "kyLuc": "Kỷ lục",
+    "xemLaiVideo": "Xem lại video",
     "thanhToan": "Thanh toán",
     "nhanVien": "Nhân viên",
 }

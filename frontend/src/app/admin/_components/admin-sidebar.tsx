@@ -15,6 +15,7 @@ import {
   SettingsIcon,
   ShuttlecockIcon,
   UsersIcon,
+  VideoIcon,
 } from "@/components/ui/icons";
 import { IconButton } from "@/components/ui/icon-button";
 import type { Dictionary } from "@/i18n/dictionaries";
@@ -28,6 +29,7 @@ export const NAV_ICONS = {
   donDatSan: CalendarIcon,
   theoDoiSan: ShuttlecockIcon,
   kyLuc: RacketIcon,
+  xemLaiVideo: VideoIcon,
   lichSu: ReceiptIcon,
   hoiVien: UsersIcon,
   san: SettingsIcon,

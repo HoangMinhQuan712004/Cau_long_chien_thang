@@ -31,7 +31,8 @@ export type AdminPerm =
   | "settings.menu"
   | "settings.site";
 
-export const can = (perms: readonly string[], perm: AdminPerm) => perms.includes(perm);
+/** `perm` null: ai vào được khu quản trị cũng có quyền. */
+export const can = (perms: readonly string[], perm: AdminPerm | null) => perm === null || perms.includes(perm);
 
 /** Khóa mục menu trái (cùng enum MenuKey ở backend; thứ tự chung do Admin sắp ở Tùy chỉnh menu). */
 export type MenuKey = components["schemas"]["MenuOrderIn"]["order"][number];
@@ -46,9 +47,10 @@ export const ADMIN_NAV = [
   { href: "/admin/hoi-vien", key: "hoiVien", perm: "member.manage" },
   { href: "/admin/lich-su-giao-dich", key: "lichSu", perm: "booking.transactions.view" },
   { href: "/admin/ky-luc", key: "kyLuc", perm: "records.video.manage" },
+  { href: "/admin/xem-lai-video", key: "xemLaiVideo", perm: null },
   { href: "/admin/cai-dat/thanh-toan", key: "thanhToan", perm: "payments.settings" },
   { href: "/admin/nhan-vien", key: "nhanVien", perm: "staff.manage" },
-] as const satisfies readonly { href: string; key: MenuKey; perm: AdminPerm }[];
+] as const satisfies readonly { href: string; key: MenuKey; perm: AdminPerm | null }[];
 
 // Backend thêm MenuKey mới mà ADMIN_NAV chưa có ⇒ lỗi kiểu ở đây
 type MissingNavKey = Exclude<MenuKey, (typeof ADMIN_NAV)[number]["key"]>;

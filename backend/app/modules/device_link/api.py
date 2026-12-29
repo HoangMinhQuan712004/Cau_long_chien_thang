@@ -3,7 +3,8 @@
 Tắt khi ``MQTT_HOST`` trống. Chiều đi: lệnh trận theo phòng chơi (``sync_courts``) và mốc kỷ lục
 từng kỳ trong Redis (``refresh_marks``). Chiều về: cú đập phá mốc thành số đo nguồn "Máy đo"
 (``shot.record``), video cắt xong gắn vào số đo đó (``shot.clip``), lệnh đặt lại kỷ lục khi demo
-(``records.reset``, chỉ khi bật ``DEVICE_RECORD_RESET``) và trạng thái sân phía máy đo.
+(``records.reset``, chỉ khi bật ``DEVICE_RECORD_RESET``), trạng thái sân phía máy đo và danh sách
+video của sân (``video.added`` / ``video.removed`` -> module court_videos).
 Số đo mới / video mới -> tin trực tiếp trên kênh Redis của module Kỷ lục (popup chúc mừng).
 """
 
@@ -57,6 +58,11 @@ def start(redis: Any) -> Link | None:
         if court is not None and payload:
             async with SessionLocal() as session:
                 await ingest.status(session, court, payload, datetime.now(UTC))
+            return
+        court = messages.court_of(prefix, name, "video")
+        if court is not None:
+            async with SessionLocal() as session:
+                await ingest.video(session, court, payload)
 
     link = Link(handle)
     link.start()
