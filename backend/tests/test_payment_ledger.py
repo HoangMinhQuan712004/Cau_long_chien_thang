@@ -129,9 +129,11 @@ async def test_refund_lands_on_cancel_day_and_past_day_is_unchanged(admin, staff
     day, later = FAR + timedelta(days=20), FAR + timedelta(days=23)
     clock(day, 0, 30)
     court = await new_court(admin)
-    r = await book(staff, court["code"], 10, customer=temp("Khách Hoàn", random_phone()), day=day)
-    assert r.status_code == 201, r.text
-    code, amount = r.json()["code"], r.json()["payment"]["amount"]
+    # Thu trước ba ngày, hủy trong ngày chơi trước giờ (buổi đã kết thúc thì không hủy được). Đặt
+    # quầy chỉ cho hôm nay nên dùng đơn định kỳ
+    order = await create(admin, court, "Khách Hoàn", random_phone(), later, (later.isoweekday(),))
+    item = order["bookings"][0]
+    code, amount = item["code"], item["payment"]["amount"]
     clock(day, 8)
     assert (await collect(admin, code)).status_code == 200
     day_money, _ = await revenue(day)

@@ -427,25 +427,34 @@ async def search(session: AsyncSession, tenant_id: int, raw: str) -> SearchResul
 # ------------------------------------------------------------------ thông tin booking / vé
 
 
-def cancel_phase(item: Booking | Ticket, start_at, end_at, ctx: Ctx) -> str | None:
-    """``before`` / ``playing`` / ``past`` nếu hủy được lúc này, không thì None (T-052): đã thu hủy
-    được mọi lúc; chưa thu chỉ trước giờ bắt đầu."""
+def _closed_reason(item: Booking | Ticket, end_at, ctx: Ctx) -> str | None:
+    """Mốc chung của Hủy và Đổi sân: hết hiệu lực, hoặc đúng giờ kết thúc trở đi."""
     if item.payment_status not in ("unpaid", "paid"):
+        return "inactive"
+    if ctx.now >= end_at:
+        return "ended"
+    return None
+
+
+def uncancellable_reason(item: Booking | Ticket, start_at, end_at, ctx: Ctx) -> str | None:
+    """Vì sao không hủy được lúc này; None = hủy được. Đã kết thúc: không, dù đã thu hay chưa. Đang
+    chơi: chỉ khoản đã thu (chưa thu dùng Không thu được)."""
+    reason = _closed_reason(item, end_at, ctx)
+    if reason is None and item.payment_status == "unpaid" and ctx.now >= start_at:
+        return "started"
+    return reason
+
+
+def cancel_phase(item: Booking | Ticket, start_at, end_at, ctx: Ctx) -> str | None:
+    """``before`` / ``playing`` nếu hủy được lúc này, không thì None."""
+    if uncancellable_reason(item, start_at, end_at, ctx) is not None:
         return None
-    if ctx.now < start_at:
-        return "before"
-    if item.payment_status != "paid":
-        return None
-    return "playing" if ctx.now < end_at else "past"
+    return "before" if ctx.now < start_at else "playing"
 
 
 def movable_reason(b: Booking, ctx: Ctx) -> str | None:
     """Đổi sân được khi còn hiệu lực và chưa kết thúc (đang diễn ra vẫn đổi được)."""
-    if b.payment_status not in ("unpaid", "paid"):
-        return "inactive"
-    if ctx.now >= b.end_at:
-        return "ended"
-    return None
+    return _closed_reason(b, b.end_at, ctx)
 
 
 def payment_actions(item: Booking | Ticket, start_at, end_at, ctx: Ctx) -> list[str]:

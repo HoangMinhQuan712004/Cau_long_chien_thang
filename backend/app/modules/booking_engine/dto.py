@@ -446,7 +446,7 @@ class ItemOut(BaseModel):
     moves: list[ItemMove] = Field(
         default_factory=list, description="Lịch sử đổi sân, cũ trước mới sau; rỗng khi chưa đổi"
     )
-    cancel_phase: Literal["before", "playing", "past"] | None = Field(
+    cancel_phase: Literal["before", "playing"] | None = Field(
         default=None,
         description="Lúc này so với giờ chơi, để popup chọn câu cảnh báo (T-052); null: không hủy "
         "được",

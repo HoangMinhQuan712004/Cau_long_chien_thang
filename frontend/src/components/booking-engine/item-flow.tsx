@@ -6,7 +6,7 @@ import { Modal } from "@/components/ui/modal";
 import { errorText, write } from "@/lib/api/write";
 import { toast } from "@/lib/feedback";
 import { cn } from "@/lib/cn";
-import { formatDateTime, formatDayMonth, formatDayMonthYear, formatLongDate, formatVnd, hhmm } from "@/lib/format";
+import { formatDateTime, formatDayMonthYear, formatLongDate, formatVnd, hhmm } from "@/lib/format";
 import { formatPhone } from "@/lib/phone";
 import { authFailure } from "./booking-dialogs";
 import { CollectQrDialog } from "./collect-qr";
@@ -222,7 +222,7 @@ function InfoDialog({
   const canCollect = item.actions.includes("collect");
   const canBad = item.actions.includes("uncollectible");
   const canMove = item.actions.includes("move"); // booking một sân, chưa kết thúc; BE quyết
-  const canCancel = item.actions.includes("cancel"); // chỉ Admin, buổi chưa bắt đầu, chưa hủy (T-051 AC1)
+  const canCancel = item.actions.includes("cancel"); // chỉ Admin; chưa thu: trước giờ bắt đầu, đã thu: trước giờ kết thúc; BE quyết
   const mono = (code: string) => <span className="font-mono text-ui">{code}</span>;
 
   const booking: KvRow[] = [];
@@ -594,7 +594,6 @@ function CancelDialog({ item, onBack, onClose, onDone, onStale }: StepProps) {
   const amount = item.payment.amount;
   const collected = item.payment.payment_status === "paid";
   const phase = item.cancel_phase ?? "before"; // T-052: câu cảnh báo theo giai đoạn của buổi
-  const playDay = formatDayMonth(item.schedule.play_date);
   const errs = {
     reason: !reason.trim() ? "Vui lòng nhập Lý do." : reason.trim().length > 200 ? "Lý do tối đa 200 ký tự." : "",
     refund: collected && !refunded ? "Vui lòng xác nhận việc hoàn tiền cho khách." : "",
@@ -610,12 +609,12 @@ function CancelDialog({ item, onBack, onClose, onDone, onStale }: StepProps) {
       if (!res.ok) {
         const e = res.error;
         if (authFailure(e)) return;
-        // Dữ liệu đổi ở nơi khác (E-012), đã bắt đầu mà chưa thu (E-PAY-5) hoặc đã hủy / Không thu được (E-PAY-6): tải lại bản mới
-        if (e.code === "E-012" || e.code === "E-PAY-5" || e.code === "E-PAY-6") return void (await onStale(errorText(e)));
+        // Dữ liệu đổi ở nơi khác (E-012), đã bắt đầu mà chưa thu (E-PAY-5), đã hủy / Không thu được (E-PAY-6) hoặc vừa kết thúc (E-PAY-10): tải lại bản mới
+        if (e.code === "E-012" || e.code === "E-PAY-5" || e.code === "E-PAY-6" || e.code === "E-PAY-10") return void (await onStale(errorText(e)));
         setBanner(errorText(e));
         return;
       }
-      toast(`Đã hủy ${noun} · ${item.code}`, collected ? `Đã trừ ${formatVnd(amount)} khỏi doanh thu${phase === "past" ? ` ngày ${playDay}` : ""}` : "Khung đã trống lại");
+      toast(`Đã hủy ${noun} · ${item.code}`, collected ? `Đã trừ ${formatVnd(amount)} khỏi doanh thu` : "Khung đã trống lại");
       onDone();
       onClose();
     } finally {
@@ -677,16 +676,7 @@ function CancelDialog({ item, onBack, onClose, onDone, onStale }: StepProps) {
             </ErrorBanner>
           ) : null}
           <ErrorBanner>
-            {phase === "past" ? (
-              <>
-                Buổi đã chơi ngày {playDay}. Chỉ trừ <b>{formatVnd(amount)}</b> khỏi doanh thu ngày đó.
-              </>
-            ) : (
-              <>
-                Sẽ trừ <b>{formatVnd(amount)}</b> khỏi doanh thu.
-              </>
-            )}{" "}
-            Hệ thống không tự hoàn tiền, bạn tự trả cho khách.
+            Sẽ trừ <b>{formatVnd(amount)}</b> khỏi doanh thu. Hệ thống không tự hoàn tiền, bạn tự trả cho khách.
           </ErrorBanner>
           <label htmlFor={refundId} className="flex min-h-11 cursor-pointer items-start gap-2 text-sm">
             <input id={refundId} type="checkbox" checked={refunded} onChange={(e) => setRefunded(e.target.checked)} aria-invalid={Boolean(submitted && errs.refund) || undefined} className="mt-0.5 size-5 shrink-0 accent-primary" />

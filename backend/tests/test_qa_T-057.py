@@ -322,6 +322,13 @@ async def test_search_by_order_child_name_phone_and_wildcards_are_literal(admin,
 async def test_ac7_report_money_follows_receipt_day_but_bookings_follow_play_day(
     admin, staff, clock
 ):
+    async def cancel(item: dict):
+        return await admin.post(
+            f"{FD}/items/{item['code']}/cancel",
+            json={"reason": "QA hoàn báo cáo", "version": 2, "refund_confirmed": True},
+            headers=idem(),
+        )
+
     play = FAR + timedelta(days=70)
     receipt, cancel_day = play + timedelta(days=3), play + timedelta(days=5)
     clock(play, 7)
@@ -343,23 +350,39 @@ async def test_ac7_report_money_follows_receipt_day_but_bookings_follow_play_day
         "doanh thu theo sân theo ngày tiền về"
     )
 
+    # Buổi đã chơi: không hoàn được nữa, sổ và báo cáo giữ nguyên
     clock(cancel_day, 9)
-    r = await admin.post(
-        f"{FD}/items/{b['code']}/cancel",
-        json={"reason": "QA hoàn báo cáo", "version": 2, "refund_confirmed": True},
-        headers=idem(),
+    r = await cancel(b)
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "E-PAY-10", r.text
+    assert (await revenue_of(cancel_day))[0] == 0
+    assert await court_revenue(play, cancel_day, court["code"]) == amount
+
+    # Hoàn: buổi chưa chơi, thu ở ngày thu, hủy trước ngày chơi
+    clock(receipt, 11)
+    court = await new_court(admin)
+    ahead = cancel_day + timedelta(days=1)
+    order = await create(
+        admin, court, "Khách Đặt Trước", random_phone(), ahead, (ahead.isoweekday(),)
     )
+    c = order["bookings"][0]
+    assert (await collect(admin, c["code"])).status_code == 200
+    amount_c = c["payment"]["amount"]
+    clock(cancel_day, 9)
+    r = await cancel(c)
     assert r.status_code == 200, r.text
-    assert (await revenue_of(receipt))[0] == receipt_before[0] + amount, "ngày thu giữ nguyên"
-    assert (await revenue_of(cancel_day))[0] == -amount, "ngày hủy giảm đúng n đ (âm)"
-    assert await court_revenue(cancel_day, cancel_day, court["code"]) == -amount
+    assert (await revenue_of(receipt))[0] == receipt_before[0] + amount + amount_c, (
+        "ngày thu giữ nguyên"
+    )
+    assert (await revenue_of(cancel_day))[0] == -amount_c, "ngày hủy giảm đúng n đ (âm)"
+    assert await court_revenue(cancel_day, cancel_day, court["code"]) == -amount_c
     assert await court_revenue(play, cancel_day, court["code"]) == 0, "thu rồi hoàn = 0 trên cả kỳ"
     async with SessionLocal() as s:
         days = await report_revenue.daily(s, current_tenant_id(), play, cancel_day)
         whole = await report_revenue.totals(s, current_tenant_id(), play, cancel_day)
-    assert [x.revenue for x in days] == [0, 0, 0, amount, 0, -amount]
-    assert sum(x.revenue for x in days) == whole.revenue == 0
-    assert whole.bookings == play_before[1], "booking đã hủy không còn là lượt đặt (T-051)"
+    assert [x.revenue for x in days] == [0, 0, 0, amount + amount_c, 0, -amount_c]
+    assert sum(x.revenue for x in days) == whole.revenue == amount
+    assert whole.bookings == play_before[1] + 1
+    assert (await revenue_of(ahead))[1] == 0, "booking đã hủy không còn là lượt đặt (T-051)"
 
 
 # ---------------------------------------------------------------- vé sự kiện

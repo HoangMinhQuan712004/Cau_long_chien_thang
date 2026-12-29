@@ -133,7 +133,7 @@ export type Item = {
   actions: ItemAction[];
   /** Các lần đổi sân, cũ trước mới sau; rỗng khi chưa đổi. */
   moves?: Api["schemas"]["ItemMove"][];
-  /** T-052: giai đoạn của buổi khi hủy (server tính): trước giờ / đang chơi / đã qua; null = không hủy được. */
+  /** T-052: giai đoạn của buổi khi hủy (server tính): trước giờ / đang chơi; null = không hủy được. */
   cancel_phase?: Api["schemas"]["ItemOut"]["cancel_phase"];
 };
 

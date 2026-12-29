@@ -1,5 +1,6 @@
 # ruff: noqa: E501
-"""QA T-052 (API, AC1–AC11): Admin hủy buổi đang chơi / đã qua (đổi T-051). Góc nhìn độc lập với ``test_booking_cancel.py``.
+"""QA T-052 (API, AC1–AC11): Admin hủy buổi đang chơi (đổi T-051); từ giờ kết thúc thì không hủy được nữa (E-PAY-10, chủ
+dự án 29/12). Góc nhìn độc lập với ``test_booking_cancel.py``.
 
 Đóng băng đồng hồ engine trong ngày mai, đặt giờ đến sát hai phía của mốc bắt đầu và mốc ``end_at`` (giây).
 Dùng lại helper của ``test_qa_T-051.py`` (tên có dấu gạch nên nạp bằng importlib).
@@ -116,25 +117,30 @@ async def test_ac1_ac6_phase_and_actions_at_both_sides_of_start_and_end(admin, s
         i = await item(client, code)
         return i["cancel_phase"], "cancel" in i["actions"]
 
-    # (giờ, pha khoản đã thu, khoản chưa thu có hủy được không)
+    # (giờ, pha khoản đã thu – None: không hủy được, khoản chưa thu có hủy được không)
     steps = [
         ((9, 59, 59), "before", True),
         ((10, 0, 0), "playing", False),  # đúng giờ bắt đầu: đã bắt đầu
         ((10, 59, 59), "playing", False),
-        ((11, 0, 0), "past", False),  # đúng end_at: đã qua
-        ((11, 0, 1), "past", False),
-        ((23, 59, 59), "past", False),  # không giới hạn thời gian
+        ((11, 0, 0), None, False),  # đúng end_at: đã kết thúc
+        ((11, 0, 1), None, False),
+        ((23, 59, 59), None, False),
     ]
     for t, phase, unpaid_ok in steps:
         clock(*t)
-        assert await view(paid["code"]) == (phase, True), t
+        assert await view(paid["code"]) == (phase, phase is not None), t
         assert await view(unpaid["code"]) == (("before", True) if unpaid_ok else (None, False)), t
         assert await view(paid["code"], staff) == (None, False), "Nhân viên không thấy"
         assert (
             await cancel(staff, paid["code"], version=2, refund_confirmed=True)
         ).status_code == 403
 
-    # Chưa thu mà đã tới giờ -> E-PAY-5 (thông điệp mới); đã hủy / không thu được -> E-PAY-6
+    # Đã kết thúc: đã thu hay chưa đều E-PAY-10
+    for code, v in ((paid["code"], 2), (unpaid["code"], 1)):
+        r = await cancel(admin, code, version=v, refund_confirmed=True)
+        assert r.status_code == 422 and code_of(r) == "E-PAY-10", r.text
+    # Đang chơi mà chưa thu -> E-PAY-5; đã hủy / không thu được -> E-PAY-6
+    clock(10, 59, 59)
     r = await cancel(admin, unpaid["code"])
     assert r.status_code == 422 and code_of(r) == "E-PAY-5", r.text
     assert "Không thu được" in r.json()["detail"]["message"]
@@ -148,7 +154,7 @@ async def test_ac1_ac6_phase_and_actions_at_both_sides_of_start_and_end(admin, s
     r = await cancel(admin, unpaid["code"], version=2)
     assert r.status_code == 409 and code_of(r) == "E-PAY-6"
 
-    # Khoản đã thu ở mọi pha hủy được (đã qua cuối ngày)
+    # Khoản đã thu còn đang chơi thì hủy được tới giây cuối
     r = await cancel(admin, paid["code"], version=2)
     assert r.status_code == 422 and code_of(r) == "E-PAY-7", "vẫn bắt buộc xác nhận hoàn"
     r = await cancel(admin, paid["code"], version=2, refund_confirmed=True)
@@ -160,7 +166,9 @@ async def test_ac1_ac6_phase_and_actions_at_both_sides_of_start_and_end(admin, s
 # ---------------------------------------------------------------- AC3: doanh thu đúng ngày chơi
 
 
-async def test_ac3_past_cancel_deducts_only_the_play_day_and_capacity(admin, staff, anon, clock):
+async def test_ac3_playing_cancel_deducts_only_the_cancel_day_and_capacity(
+    admin, staff, anon, clock
+):
     court = await new_court(admin)
     other_court = await new_court(admin)
     past = await new_booking(staff, admin, hour=8, day=DAY, court=court)
@@ -178,8 +186,8 @@ async def test_ac3_past_cancel_deducts_only_the_play_day_and_capacity(admin, sta
     params = {"from": DAY.isoformat(), "to": DAY.isoformat()}
     cards_b = (await admin.get(f"{BK}/transactions", params=params)).json()["cards"]
 
-    clock(13)  # buổi 8–9h đã qua từ lâu
-    assert (await item(admin, past["code"]))["cancel_phase"] == "past"
+    clock(8, 30)
+    assert (await item(admin, past["code"]))["cancel_phase"] == "playing"
     r = await cancel(admin, past["code"], version=2, refund_confirmed=True)
     assert r.status_code == 200, r.text
     assert r.json()["payment"]["refund_amount"] == amount
@@ -202,7 +210,7 @@ async def test_ac3_past_cancel_deducts_only_the_play_day_and_capacity(admin, sta
     assert refund["amount"] == amount and refund["actor_label"]
     assert [i["code"] for i in refund["items"]] == [past["code"]]
     assert await audits(past["code"]) == 1
-    # Khung đã qua không hiện trên lịch và không ảnh hưởng ai đặt được
+    # Khung đã hủy không hiện trên lịch
     cal = (await admin.get(f"{BK}/calendar", params={"date": DAY.isoformat()})).json()
     assert past["code"] not in [b["code"] for b in cal["blocks"]]
 
@@ -290,14 +298,18 @@ async def test_ac4_ac5_ac7_history_numbers_unchanged_in_every_phase_and_rooms_re
     before = await snapshot()
     assert before[0]["summary"]["matches"] == 3 and before[0]["summary"]["sessions"] == 3
 
-    times = {"before": (0, 30), "playing": (10, 30), "past": (13, 0)}
-    for phase in ("before", "playing", "past"):
+    # Buổi đã qua: không hủy được, phòng và số liệu của nó giữ nguyên
+    clock(13)
+    r = await cancel(admin, rooms["past"][0]["code"], version=2, refund_confirmed=True)
+    assert r.status_code == 422 and code_of(r) == "E-PAY-10", r.text
+    times = {"before": (0, 30), "playing": (10, 30)}
+    for phase in ("before", "playing"):
         b, room = rooms[phase]
         clock(*times[phase])
         r = await cancel(admin, b["code"], version=2, refund_confirmed=True)
         assert r.status_code == 200, (phase, r.text)
         payload = await _outbox(b["code"])
-        assert payload["past"] == (phase == "past")
+        assert payload["past"] is False
         for _ in range(2):  # sự kiện giao lại: không báo trùng
             await events.publish(events.BOOKING_CANCELLED, {"tenant_id": 1, **payload})
 
@@ -322,7 +334,7 @@ async def test_ac4_ac5_ac7_history_numbers_unchanged_in_every_phase_and_rooms_re
     assert statuses["playing"] == {1: "finished", 2: "abandoned"}
     assert statuses["past"] == {1: "finished"}
     assert room_status["before"] == "closed" and room_status["playing"] == "closed"
-    assert room_status["past"] != "closed", "buổi đã qua: phòng không bị đóng vì hủy"
+    assert room_status["past"] != "closed", "không hủy được thì phòng không đổi"
 
     # Popup chi tiết (T-050) mở được: cả người trong phòng lẫn đồng đội; phòng không còn ở Danh sách sân
     listed = [
@@ -330,7 +342,7 @@ async def test_ac4_ac5_ac7_history_numbers_unchanged_in_every_phase_and_rooms_re
         for x in (await host.client.get(f"{MA}/rooms", params={"scope": "all"})).json()["items"]
     ]
     for phase, (_, room) in rooms.items():
-        assert room.id not in listed, phase
+        assert phase == "past" or room.id not in listed, phase
         for who in (host, mate):
             m = await who.client.get(f"{MA}/rooms/{room.id}/matches")
             r = await who.client.get(f"{MA}/rooms/{room.id}/ranking")
@@ -398,9 +410,13 @@ async def test_ac8_order_cancel_preview_keeps_started_and_played_blocks(
     assert run.json()["cancelled"] == [], run.text
     assert {s_["code"]: s_["reason"] for s_ in run.json()["skipped"]} == {started: "started"}
     assert (await row_of(started)).payment_status == "paid"
-    # Từng buổi đã bắt đầu thì hủy trong popup
-    one = await cancel(admin, started, version=2, refund_confirmed=True)
-    assert one.status_code == 200, one.text
+    # Buổi đã kết thúc: popup cũng không hủy được
+    r = await cancel(admin, started, version=2, refund_confirmed=True)
+    assert r.status_code == 422 and code_of(r) == "E-PAY-10", r.text
+    # Đang chơi (đã thu) thì hủy từng buổi trong popup được
+    clock(12, 30)
+    r = await cancel(admin, played, version=2, refund_confirmed=True)
+    assert r.status_code == 200, r.text
 
 
 # ---------------------------------------------------------------- AC9: hội viên
@@ -436,7 +452,7 @@ async def test_ac9_member_payment_history_and_single_notification_for_a_playing_
 # ---------------------------------------------------------------- AC10: vé
 
 
-async def test_ac10_paid_online_ticket_cancels_when_playing_and_past_event_keeps_court(
+async def test_ac10_paid_online_ticket_cancels_while_playing_but_not_once_ended(
     admin, staff, anon, clock
 ):
     ev = await mk_event(admin, day=DAY, hours=(9, 11), capacity=2)
@@ -450,25 +466,30 @@ async def test_ac10_paid_online_ticket_cancels_when_playing_and_past_event_keeps
     clock(10)  # sự kiện đang diễn ra
     assert (await item(admin, first))["cancel_phase"] == "playing"
     assert (await cancel(admin, first, refund_confirmed=True)).status_code == 200
-    clock(11)  # đúng end_at: đã qua
-    assert (await item(admin, second))["cancel_phase"] == "past"
+    clock(11)  # đúng end_at: đã kết thúc
+    assert (await item(admin, second))["cancel_phase"] is None
     assert (await cancel(staff, second, refund_confirmed=True)).status_code == 403
-    assert (await cancel(admin, second, refund_confirmed=True)).status_code == 200
+    r = await cancel(admin, second, refund_confirmed=True)
+    assert r.status_code == 422 and code_of(r) == "E-PAY-10", r.text
     rev_a, _ = await totals(DAY)
-    assert rev_a == rev_b - 2 * price, "trừ đúng ngày chơi của sự kiện"
+    assert rev_a == rev_b - price, "chỉ trừ vé hủy lúc đang chơi"
     view = (await admin.get(f"{BK}/sessions/{ev['code']}")).json()
-    assert view["taken"] == 0 and {t["payment_status"] for t in view["tickets"]} == {"cancelled"}
-    assert await audits(first) == 1 and await audits(second) == 1
+    assert view["taken"] == 1
+    assert {t["code"]: t["payment_status"] for t in view["tickets"]} == {
+        first: "cancelled",
+        second: "paid",
+    }
+    assert await audits(first) == 1 and await audits(second) == 0
 
 
 # ---------------------------------------------------------------- AC11: đồng thời
 
 
-async def test_ac11_parallel_cancels_of_a_past_paid_booking_deduct_once(admin, staff, clock):
+async def test_ac11_parallel_cancels_of_a_playing_paid_booking_deduct_once(admin, staff, clock):
     court = await new_court(admin)
     b = await new_booking(staff, admin, hour=8, day=DAY, court=court)
     assert (await collect(admin, b["code"])).status_code == 200
-    clock(13)
+    clock(8, 30)
     rev_b, _ = await totals(DAY)
     res = await asyncio.gather(
         *[cancel(admin, b["code"], version=2, refund_confirmed=True) for _ in range(5)]
@@ -540,23 +561,26 @@ async def test_ac11_cancel_vs_save_result_on_a_playing_room_stays_consistent(
 
 
 @pytest.mark.parametrize(
-    ("when", "writable"),
+    ("when", "ended"),
     [((10, 59, 59), False), ((11, 0, 0), True), ((11, 0, 1), True), ((10, 0, 0), False)],
 )
-async def test_room_writes_after_cancel_depend_on_which_side_of_end_at(
-    admin, staff, people, clock, when, writable
+async def test_room_after_cancel_attempt_on_each_side_of_end_at(
+    admin, staff, people, clock, when, ended
 ):
-    """Hủy trước end_at: phòng đóng, ghi -> 409 E-ROOM-1. Hủy từ end_at: phòng còn mở và ghi được
-    (tới khi hết hạn); không có trận đã xong thì 404 khi đóng. Buổi 10–11h."""
+    """Hủy trước end_at: phòng đóng, ghi -> 409 E-ROOM-1. Từ end_at: lệnh hủy bị chặn, phòng còn mở
+    và ghi được, không ai nhận thông báo. Buổi 10–11h."""
     host, guest = await people("QA Chủ Mốc"), await people("QA Khách Mốc")
     b, room = await _room(admin, staff, host, 10, DAY)
     assert (await collect(admin, b["code"])).status_code == 200
     clock(*when)
     r = await cancel(admin, b["code"], version=2, refund_confirmed=True)
-    assert r.status_code == 200, r.text
-    payload = await _outbox(b["code"])
-    assert payload["past"] == writable
-    await events.publish(events.BOOKING_CANCELLED, {"tenant_id": 1, **payload})
+    if ended:
+        assert r.status_code == 422 and code_of(r) == "E-PAY-10", r.text
+    else:
+        assert r.status_code == 200, r.text
+        payload = await _outbox(b["code"])
+        assert payload["past"] is False
+        await events.publish(events.BOOKING_CANCELLED, {"tenant_id": 1, **payload})
     async with SessionLocal() as s:
         from app.modules.play_rooms import lifecycle
 
@@ -564,13 +588,12 @@ async def test_room_writes_after_cancel_depend_on_which_side_of_end_at(
         await s.commit()
         status = (await s.get(PlayRoom, room.id)).status
     ask = await post(guest.client, f"/{room.id}/join-requests", {"version": room.version})
-    if writable:
-        assert status == "open", "hủy từ end_at: sự kiện và job đều không đóng phòng"
-        # Người trong phòng còn ghi được, nhưng không nhận thêm người (T-054: booking đã hủy = kết thúc)
-        assert ask.status_code == 409 and code_of(ask) == "E-ROOM-1", ask.text
+    if ended:
+        assert status == "open", "không hủy được thì phòng không đổi"
+        assert ask.status_code == 200, ask.text
         fmt = await host.client.put(
             f"{MA}/rooms/{room.id}/format",
-            json={"format": "1v1", "version": room.version},
+            json={"format": "1v1", "version": ask.json()["version"]},
             headers=idem(),
         )
         assert fmt.status_code == 200, fmt.text
@@ -587,4 +610,4 @@ async def test_room_writes_after_cancel_depend_on_which_side_of_end_at(
         for n in (await notifications(host.client))["items"]
         if "đã bị sân hủy" in n["text"]
     ]
-    assert len(mine) == 1
+    assert len(mine) == (0 if ended else 1)
