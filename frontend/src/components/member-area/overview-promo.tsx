@@ -28,6 +28,10 @@ export function PromoBanners({ banners }: { banners: Banner[] }) {
   const [isFocused, setIsFocused] = useState(false);
   const [isTouching, setIsTouching] = useState(false);
   const isPaused = isHovered || isFocused || isTouching;
+  // Vừa nhấn phím Tab trong trang này (chưa nhả)
+  const isTabbing = useRef(false);
+  // Tăng mỗi lần quay lại tab ⇒ đếm lại đủ 5 giây
+  const [wake, setWake] = useState(0);
   // Ảnh đầu xong mới tải trước ảnh kế tiếp (không giành mạng lúc mở trang)
   const [isFirstReady, setIsFirstReady] = useState(false);
   const count = banners.length;
@@ -44,14 +48,46 @@ export function PromoBanners({ banners }: { banners: Banner[] }) {
       if (document.visibilityState === "visible" && !isCalm()) goTo((index + 1) % count);
     }, INTERVAL_MS);
     return () => clearInterval(id);
-  }, [count, index, isPaused]);
+  }, [count, index, isPaused, wake]);
+
+  function resume() {
+    setIsHovered(false);
+    setIsFocused(false);
+    setIsTouching(false);
+  }
+
+  // Tab ẩn: trình duyệt không báo chuột rời / nhấc tay ⇒ xóa hết lý do dừng, quay lại thì chuột di trên ảnh mới dừng tiếp
+  useEffect(() => {
+    const onVisibility = () => {
+      resume();
+      if (document.visibilityState === "visible") setWake((n) => n + 1);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Tab") isTabbing.current = !e.ctrlKey && !e.altKey && !e.metaKey;
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === "Tab") isTabbing.current = false;
+    };
+    const onWindowBlur = () => {
+      isTabbing.current = false;
+      setIsFocused(false);
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onWindowBlur);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onWindowBlur);
+    };
+  }, []);
 
   // Next giữ trang ẩn rồi hiện lại: bắt đầu từ ảnh đầu; chuột đang ở trên ảnh lúc bấm link thì không kẹt "dừng"
   useResetOnHide(() => {
     setScrolled(0);
-    setIsHovered(false);
-    setIsFocused(false);
-    setIsTouching(false);
+    resume();
   });
   useEffect(() => {
     if (scroller.current) scroller.current.scrollLeft = 0;
@@ -65,13 +101,22 @@ export function PromoBanners({ banners }: { banners: Banner[] }) {
       aria-label="Ảnh quảng cáo"
       // Chạm cũng bắn pointerenter nhưng không có lúc "rời" ⇒ chỉ tính chuột
       onPointerEnter={(e) => e.pointerType === "mouse" && setIsHovered(true)}
+      onPointerMove={(e) => e.pointerType === "mouse" && setIsHovered(true)}
       onPointerLeave={(e) => e.pointerType === "mouse" && setIsHovered(false)}
       onTouchStart={() => setIsTouching(true)}
       onTouchEnd={(e) => e.touches.length === 0 && setIsTouching(false)}
       onTouchCancel={() => setIsTouching(false)}
-      // Chỉ focus bằng bàn phím: bấm chuột vào chấm cũng để lại focus, dừng theo nó thì không bao giờ chạy lại
-      onFocus={(e) => setIsFocused(e.target.matches(":focus-visible"))}
+      // Dừng theo bàn phím chỉ khi vừa Tab vào khung. Không dựa vào sự kiện focus: bấm ảnh mở tab mới rồi quay lại,
+      // trình duyệt trả focus cho link (có cả :focus-visible) và khung sẽ đứng mãi
+      onKeyUp={(e) => e.key === "Tab" && isTabbing.current && setIsFocused(true)}
       onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setIsFocused(false)}
+      // Bấm chuột / chạm không để focus lại trên link và chấm ⇒ quay lại tab không còn viền focus bám trên ảnh
+      onPointerDown={(e) => {
+        setIsFocused(false);
+        const focused = document.activeElement;
+        if (focused && e.currentTarget.contains(focused)) (focused as HTMLElement).blur();
+      }}
+      onMouseDown={(e) => e.preventDefault()}
     >
       <ul
         ref={scroller}
