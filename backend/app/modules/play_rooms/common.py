@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.audit import AuditActor
+from app.core.audit import AuditActor, audit, audit_detail
 from app.core.config import settings
 from app.modules.auth import api as auth
 from app.modules.booking_engine import api as engine
@@ -30,6 +30,17 @@ class Me:
     @property
     def idem_key(self) -> str:
         return f"customer:{self.user_id}"
+
+
+@dataclass(frozen=True)
+class Manager:
+    """Người quản trị có ``play_rooms.manage``, điều khiển phòng thay Host (mục 335)."""
+
+    audit_actor: AuditActor
+
+
+# Ai đang điều khiển phòng. Luật nghiệp vụ như nhau; khác ở ``operated_room``, nhật ký, câu báo tin
+Operator = Me | Manager
 
 
 def closes_at(room: PlayRoom) -> datetime:
@@ -82,6 +93,19 @@ def actor(me: Me, people: dict[int, members.RoomPerson]) -> AuditActor:
     p = people.get(me.customer_id)
     code = p.member_code if p and p.member_code else str(me.customer_id)
     return AuditActor(type="customer", id=me.user_id, label=f"Hội viên · {code}")
+
+
+async def audit_room(
+    session: AsyncSession, by: Operator, action: str, room: PlayRoom, changes: list, **extra
+) -> None:
+    """Nhật ký điều khiển phòng. Người quản trị ghi mã riêng ``room.admin.…`` để hiện ở Lịch sử thao
+    tác; việc Host tự làm giữ mã ``room.…``, không hiện ở đó."""
+    if isinstance(by, Manager):
+        who, action = by.audit_actor, action.replace("room.", "room.admin.", 1)
+    else:
+        who = actor(by, await members.room_people(session, {by.customer_id}))
+    detail = audit_detail(room.booking_code, room_label(room), changes, room_id=room.id, **extra)
+    audit(session, who, action, "play_room", str(room.id), detail)
 
 
 async def lock_room(session: AsyncSession, room_id: int) -> PlayRoom:
@@ -149,7 +173,8 @@ async def rooms_entered(session: AsyncSession, customer_id: int, rooms: list[Pla
     viên, kể cả đã rời / bị mời ra; người chỉ xin vào / được mời thì không tính.
 
     Rời / mời ra xóa dòng thành viên, nên "từng" suy từ dấu vết còn lại: chủ đơn (Host đầu tiên),
-    yêu cầu / lời mời đã ``accepted`` (hai đường duy nhất vào phòng), và đội trong các trận.
+    yêu cầu / lời mời đã ``accepted`` (người quản trị thêm thẳng cũng ghi một dòng như vậy), và đội
+    trong các trận.
     """
     if not rooms:
         return set()
@@ -203,10 +228,35 @@ async def writable_room(
 ) -> PlayRoom:
     """Khóa + kiểm: 404 (không có / ẩn) -> E-ROOM-1 (đã đóng) -> E-ROOM-6 (``version`` cũ)."""
     room = await visible_room(session, room_id, lock=True)
-    if is_closed(room, now) or await stopped_by_cancel(session, room):
+    await _check_writable(session, room, version, now)
+    return room
+
+
+async def is_writable(session: AsyncSession, room: PlayRoom, now: datetime) -> bool:
+    return not is_closed(room, now) and not await stopped_by_cancel(session, room)
+
+
+async def _check_writable(
+    session: AsyncSession, room: PlayRoom, version: int | None, now: datetime
+) -> None:
+    if not await is_writable(session, room, now):
         raise errors.closed()
     if version is not None and version != room.version:
         raise errors.stale()
+
+
+async def operated_room(
+    session: AsyncSession, by: Operator, room_id: int, version: int, now: datetime
+) -> PlayRoom:
+    """Khóa phòng cho người điều khiển. Hội viên phải đúng là Host (E-ROOM-7). Người quản trị vào
+    được cả phòng đang ẩn vì Host không đủ điều kiện; phòng đã đóng / hủy vẫn E-ROOM-1."""
+    if isinstance(by, Manager):
+        room = await lock_room(session, room_id)
+        await _check_writable(session, room, version, now)
+        return room
+    room = await writable_room(session, room_id, version, now)
+    if room.host_customer_id != by.customer_id:
+        raise errors.host_only()
     return room
 
 

@@ -131,6 +131,7 @@ Quyền khai báo tập trung ở `backend/app/core/permissions.py`. Router dùn
 | `booking.cancel` (T-051) | ✔ | | Hủy booking, vé, đơn (khoản đã thu: trước giờ kết thúc; chưa thu: trước giờ bắt đầu; hủy cả đơn: chỉ buổi chưa bắt đầu) (`/front-desk/items/{code}/cancel`, `/front-desk/orders/{order_code}/cancel-preview` và `/cancel`). Chỉ Admin, không gán được; ẩn ở tab Phân quyền |
 | `booking.transactions.view` | ✔ | ✔ (mặc định) | Lịch sử giao dịch (T-057). Admin tắt được cho Nhân viên ở tab Phân quyền. **Ngoại lệ ADR-004 S12 (T-061):** người có quyền này thấy SĐT khách **đầy đủ** ở màn này, mọi chỗ khác vẫn che |
 | `play_rooms.monitor` (T-069) | ✔ | | Theo dõi sân: xem mọi phòng chơi theo ngày (mục 13.9). Nhân viên **mặc định không có**, Admin bật được ở tab Phân quyền (nhóm "Theo dõi sân"); không thuộc nhóm chỉ Admin |
+| `play_rooms.manage` (mục 335) | ✔ | | Thêm người chơi và điều khiển phòng thay Host (mục 13.10). Nhân viên **mặc định không có**, Admin bật được ở tab Phân quyền (nhóm "Theo dõi sân"). Thêm khách mới cần thêm `member.manage` vì tạo tài khoản |
 | `member.search` | ✔ | ✔ | `GET /members/search` |
 | `member.manage` (PR #21) | ✔ | ✔ | Màn Hội viên: danh sách, chi tiết, thêm, sửa, hồ sơ tạm; đọc danh mục vợt (mục 12) |
 | `member.status` (PR #21) | ✔ | | Đổi Trạng thái Hoạt động / Ngừng của hội viên |
@@ -1303,6 +1304,7 @@ Lỗi chung: 401 `E-AUTH-1` · 403 `E-AUTH-25` (chưa đổi mật khẩu ban đ
 | `E-MEM-5` | 409 | Tên vợt trùng trong danh mục |
 | `E-MEM-6` | 422 | Hồ sơ tạm chỉ sửa họ tên, giới tính |
 | `E-MEM-9` | 409 | (T-020) `version` lệch: hồ sơ vừa được cập nhật ở máy khác |
+| `E-MEM-10` | 409 | (mục 335) Thêm vào phòng chơi một hội viên đang Ngừng |
 | `E-SEC-2` | 400 | (T-020) Thiếu `Idempotency-Key` ở `POST /members`, `/members/temp` |
 | `E-012` | 409 | Dữ liệu vừa được cập nhật ở máy khác (đụng ràng buộc duy nhất) |
 | `E-NOT-FOUND` | 404 | Không có hồ sơ hoặc vợt |
@@ -1537,7 +1539,7 @@ Audit `room.lineup_set` (người làm: khách là Host): `detail` có `match_no
 | GET | `/notifications?unread=` | `{items, unread_count}`: 30 ngày gần nhất, tối đa 50, mới nhất trước, `no-store`. Mỗi item: `{id, kind, text, link, created_at, read}` |
 | POST | `/notifications/read-all` · `/notifications/{id}/read` | 204. Cần `Origin`, **không** cần `Idempotency-Key`. Thông báo của người khác → 404 |
 
-- `kind`: `room.invited`, `room.join_requested`, `room.join_approved`, `room.join_rejected`, `room.kicked`, `room.host_assigned`, `room.cancelled`, `booking.cancelled`, và **(T-076, chưa vào `dev`)** `booking.reminder`, `booking.moved`, `booking.paid`. `link` = `/hoi-vien/phong/{id}` cho các `kind` phòng (riêng `room.cancelled` không có `link`); `/hoi-vien/lich-su-choi` cho `booking.reminder`, `booking.moved`, `booking.paid` và (từ T-076) `booking.cancelled`. Các `kind` này cũng được **gửi thành thông báo đẩy** (mục 14).
+- `kind`: `room.invited`, `room.join_requested`, `room.join_approved`, `room.join_rejected`, `room.kicked`, `room.host_assigned`, `room.added` (mục 335: sân thêm vào phòng), `room.cancelled`, `booking.cancelled`, và **(T-076, chưa vào `dev`)** `booking.reminder`, `booking.moved`, `booking.paid`. `link` = `/hoi-vien/phong/{id}` cho các `kind` phòng (riêng `room.cancelled` không có `link`); `/hoi-vien/lich-su-choi` cho `booking.reminder`, `booking.moved`, `booking.paid` và (từ T-076) `booking.cancelled`. Các `kind` này cũng được **gửi thành thông báo đẩy** (mục 14).
 - Thông báo tạo cùng transaction với hành động. Sau commit phát `member.notification_created` `{id, customer_id, kind}` (không có SĐT); từ T-076 handler này **xếp job gửi Web Push** cho các `kind` được phép (mục 14); vẫn là chỗ nối Zalo sau này. Rollback thì không phát.
 - Job `purge_member_notifications` xóa thông báo quá 90 ngày (mục 7).
 
@@ -1777,7 +1779,7 @@ Người xem luôn là khách lạ: ẩn danh như bảng trên, `is_me` luôn `
 
 > Đối chiếu với code backend `be/T-069-court-monitor` @ `cf0da86` (cục bộ, tạo từ `dev` `951d0e6`). Không migration, không cấu hình mới. BACKEND chạy 5 test mới (`tests/test_play_room_monitor.py`) cùng các test phòng chơi, phân quyền, menu liên quan (416 + 226 passed, không test QA nào đỏ); chưa chạy cả bộ test. Giao diện (`fe/T-069-theo-doi-san`) chưa kiểm. Spec: `board/tasks/T-069-theo-doi-san.md`.
 
-**Khác phần còn lại của mục 13:** đây là API **khu quản trị**, tiền tố `/api/v1/play-rooms/admin` (không phải `/member-area`), cho người có quyền `play_rooms.monitor` (mục 3) chứ không cần là hội viên. Chỉ đọc: không có lệnh ghi nào. Không có quyền → 403 `E-AUTH-2`; chưa đăng nhập → 401. Trang: `/admin/theo-doi-san` (mục menu "Theo dõi sân", khóa `theoDoiSan`, `noindex`).
+**Khác phần còn lại của mục 13:** đây là API **khu quản trị**, tiền tố `/api/v1/play-rooms/admin` (không phải `/member-area`), cho người có quyền `play_rooms.monitor` (mục 3) chứ không cần là hội viên. Mục này chỉ đọc; lệnh ghi ở mục 13.10. Không có quyền → 403 `E-AUTH-2`; chưa đăng nhập → 401. Trang: `/admin/theo-doi-san` (mục menu "Theo dõi sân", khóa `theoDoiSan`, `noindex`).
 
 **Quyền riêng tư (khác các API hội viên).** Người xem thấy **tên thật + biệt danh + mã HV** của mọi người trong phòng, **kể cả hội viên đã tắt "Hiện trên video & kỷ lục"** (ẩn danh T-030 không áp cho màn này). **Không có SĐT.** Ẩn danh giữa các hội viên với nhau và quy tắc T-054 ở màn hội viên **không đổi**. Người không còn hồ sơ: dùng tên chụp lúc bốc trận.
 
@@ -1808,7 +1810,8 @@ Người xem luôn là khách lạ: ẩn danh như bảng trên, `is_me` luôn `
 Chi tiết chỉ đọc, `MonitorRoomDetail`:
 
 - `room`: `MonitorRoom` như trên.
-- `members`: Host đầu tiên; mỗi người là `MonitorPerson` cộng `role` (`host` | `member`) và `queue_state` (`waiting` | `playing`).
+- `version`, `writable` (`false`: đã đóng, hết ân hạn hoặc booking hủy, chỉ xem), `can_start_from` (bắt đầu trận được từ giờ này): cho các thao tác ở mục 13.10.
+- `members`: Host đầu tiên; mỗi người là `MonitorPerson` cộng `id` (id dòng thành viên, dùng khi thao tác), `role` (`host` | `member`), `queue_state` (`waiting` | `playing`) và `can_be_host` (hội viên Hoạt động có tài khoản). Host có `can_be_host = false` là khách đặt ở quầy: phòng đang ẩn với hội viên.
 - `matches`: mọi trận, mới nhất trên cùng.
 - `ranking`: `MonitorPerson` cộng `rank`, `wins`, `losses`, `played`, `win_rate` (0 đến 1, làm tròn 4 chữ số). Cùng cách tính với bảng xếp hạng phòng (`matches.standings` dùng chung); đồng hạng khi bằng cả số thắng và tỉ lệ thắng.
 - **404 `E-NOT-FOUND` chỉ khi phòng không tồn tại.** Xem được phòng đã kết thúc, phòng của booking đã hủy, phòng có Host không còn đủ điều kiện (quy tắc T-054 không áp).
@@ -1822,6 +1825,31 @@ Cả hai endpoint có `ETag` (yếu, theo nội dung) và `Cache-Control: no-cac
 - Quyền `play_rooms.monitor`: Admin có (Admin có mọi quyền). Nhân viên **mặc định không có**; tab Phân quyền có nhóm mới **"Theo dõi sân"** ("Theo dõi phòng chơi, người chơi, tỉ số"; ghi chú "Thấy tên thật, biệt danh, mã HV (không có SĐT); xem cả phòng đã kết thúc"). Không thuộc nhóm chỉ Admin.
 - **Không cần migration dữ liệu:** quyền của Nhân viên đọc từ `role_permission`, không có dòng nghĩa là không có quyền; Admin bật thì thêm dòng như các quyền khác.
 - Menu quản trị thêm khóa **`theoDoiSan`** ("Theo dõi sân"), mặc định ngay sau `donDatSan`. Admin đã lưu thứ tự menu thì mục mới được nối vào **cuối**, như các mục mới trước đây.
+
+### 13.10 Người quản trị thêm người chơi và điều khiển phòng (mục 335, nhánh `feat/room-guests`, chưa vào `dev`)
+
+Tiền tố `/api/v1/play-rooms/admin/rooms/{room_id}`, quyền `play_rooms.manage`. Mọi lệnh cần `Origin`, `Idempotency-Key` và `version` (lấy từ `MonitorRoomDetail.version`), trả **`MonitorRoomDetail` mới nhất** (không SĐT). Dùng chung hàm nghiệp vụ với Host nên cùng luật, cùng mã lỗi; khác ở chỗ làm được cả khi Host chưa có tài khoản (khách đặt ở quầy).
+
+| Lệnh | Nội dung (thêm `version`) | Lỗi riêng |
+|---|---|---|
+| `POST /members` | `{member_code}` | 422 `E-014` (không có mã) · 409 `E-MEM-10` (Ngừng) · `E-ROOM-2` (đủ 8) · `E-ROOM-4` (đã ở trong phòng) · `E-ROOM-13` (khoảng hạng) |
+| `POST /guests` (cần thêm `member.manage`) | `{full_name, phone, gender?, tier?}` | Như trên, và 422 `E-001` / `E-002` · 409 `E-018` · 409 `E-MEM-1` |
+| `POST /members/{member_id}/kick` | | 404 · 409 `E-ROOM-15` (đang là Host) · `E-ROOM-5` (đang chơi) |
+| `POST /members/{member_id}/transfer-host` | | 404 · 409 `E-ROOM-16` (chưa có tài khoản đang hoạt động) · `E-ROOM-15` (đang là Host) |
+| `PUT /format` | `{format}` | 409 `E-ROOM-11` |
+| `POST /draw` | | 409 `E-ROOM-8` · `E-ROOM-11` |
+| `PUT /lineup` | `{team_a[], team_b[]}` (id dòng thành viên) | 422 `E-ROOM-12` · 409 `E-ROOM-11` |
+| `POST /start` | | 409 `E-ROOM-8` · `E-ROOM-10` · `E-ROOM-11` |
+| `POST /matches/{no}/result` | `{score_a, score_b}` | 422 `E-ROOM-9` |
+
+Lỗi chung: 401 · 403 `E-AUTH-2` · 404 `E-NOT-FOUND` · 409 `E-ROOM-1` (đã đóng, hết ân hạn hoặc booking hủy) · 409 `E-ROOM-6` (`version` cũ).
+
+- **Vào phòng ngay**, cuối Hàng chờ. Yêu cầu / lời mời đang chờ của người đó thành `accepted`; không có thì ghi một dòng `invite` `accepted` với `invited_by` trống, để người đã rời hoặc bị mời ra vẫn mở lại được phòng (T-054).
+- **Khách mới** theo luật Thêm hội viên (12.3): có tài khoản ngay, mật khẩu ban đầu là SĐT, bắt đổi. SĐT của hội viên → `E-018` kèm `member_code`, `full_name` để gợi ý "Thêm người này". SĐT của hồ sơ tạm: tên khớp (bỏ dấu, hoa thường, khoảng trắng) thì nâng thành hội viên trên cùng dòng, giữ Họ tên của hồ sơ; tên khác → `E-MEM-1`. Màn Hội viên vẫn không nâng hồ sơ tạm. Hồ sơ, tài khoản và chỗ trong phòng cùng một transaction.
+- **Chuyển Host** chỉ cho người có `can_be_host`. Chuyển xong thì phòng của khách đặt ở quầy hiện với hội viên.
+- **Báo tin** (chỉ người có tài khoản): `room.added`, `room.kicked`, `room.host_assigned`, câu chữ nói là sân làm. Sau commit phát tin live như lệnh của Host.
+- **Nhật ký** `room.admin.member_added`, `.kicked`, `.host_transferred`, `.format_set`, `.drawn`, `.lineup_set`, `.started`, `.match_saved`: người làm là Admin / nhân viên, hiện ở Lịch sử thao tác, nhóm **Phòng chơi**. Khách mới có thêm dòng `member.create` hoặc `member.promote`; SĐT trong các dòng này đã che.
+- Không migration.
 
 ## 14. Thông báo đẩy, Web Push (T-076, ADR-015, chưa vào `dev`)
 

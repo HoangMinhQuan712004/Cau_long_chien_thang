@@ -12,19 +12,24 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import ratelimit
 from app.core.audit import audit, audit_change, audit_detail
+from app.core.privacy import mask_phone
 from app.modules.member_inbox import api as inbox
 from app.modules.members import api as members
 from app.modules.play_rooms import errors, tiers
 from app.modules.play_rooms.common import (
     CAPACITY,
+    Manager,
     Me,
+    Operator,
     actor,
+    audit_room,
     eligible,
     is_ended,
     member_count,
     member_row,
     member_rows,
     name_of,
+    operated_room,
     release_player,
     room_label,
     room_link,
@@ -37,11 +42,6 @@ from app.modules.play_rooms.models import PlayRoom, PlayRoomMember, PlayRoomRequ
 
 JOIN_PER_DAY = 10  # yêu cầu xin vào / người / ngày (AC8)
 INVITES_PER_HOUR = 20  # lời mời / Host / giờ – chống dò SĐT (AC9)
-
-
-def _require_host(room: PlayRoom, me: Me) -> None:
-    if room.host_customer_id != me.customer_id:
-        raise errors.host_only()
 
 
 async def _ensure_space(session: AsyncSession, room: PlayRoom) -> None:
@@ -147,8 +147,7 @@ async def decide_join(
 ) -> PlayRoom:
     """Host duyệt / từ chối. Duyệt khi đã 8 người -> E-ROOM-2."""
     now = datetime.now(UTC)
-    room = await writable_room(session, room_id, version, now)
-    _require_host(room, me)
+    room = await operated_room(session, me, room_id, version, now)
     # Như xin vào: buổi đã kết thúc / hủy thì không nhận thêm người; từ chối vẫn được (T-054)
     if approve and await is_ended(session, room, now):
         raise errors.closed()
@@ -216,8 +215,7 @@ async def invite(session: AsyncSession, me: Me, room_id: int, phone: str, versio
     if retry_after is not None:
         raise ratelimit.too_many(retry_after)
     now = datetime.now(UTC)
-    room = await writable_room(session, room_id, version, now)
-    _require_host(room, me)
+    room = await operated_room(session, me, room_id, version, now)
     # Như xin vào / nhận lời mời: buổi đã kết thúc / hủy thì không mời thêm người (T-054)
     if await is_ended(session, room, now):
         raise errors.closed()
@@ -286,31 +284,28 @@ async def answer_invite(session: AsyncSession, me: Me, invite_id: int, accept: b
 
 
 async def _hand_over(
-    session: AsyncSession, room: PlayRoom, new_host: int, me: Me, reason: str
+    session: AsyncSession, room: PlayRoom, new_host: int, by: Operator, reason: str
 ) -> None:
     old = room.host_customer_id
     room.host_customer_id = new_host
-    people = await members.room_people(session, {old, new_host, me.customer_id})
+    people = await members.room_people(session, {old, new_host})
+    label = room_label(room)
     _notify(
         session,
         room,
         new_host,
         "room.host_assigned",
-        f"Bạn đã trở thành Host phòng {room_label(room)}.",
+        f"Sân đã chuyển bạn làm Host phòng {label}."
+        if isinstance(by, Manager)
+        else f"Bạn đã trở thành Host phòng {label}.",
     )
-    audit(
+    await audit_room(
         session,
-        actor(me, people),
+        by,
         "room.host_transferred",
-        "play_room",
-        str(room.id),
-        audit_detail(
-            room.booking_code,
-            room_label(room),
-            [audit_change("Host", name_of(people, old), name_of(people, new_host))],
-            room_id=room.id,
-            reason=reason,
-        ),
+        room,
+        [audit_change("Host", name_of(people, old), name_of(people, new_host))],
+        reason=reason,
     )
 
 
@@ -340,65 +335,166 @@ async def leave(session: AsyncSession, me: Me, room_id: int, version: int) -> Pl
     return room
 
 
-async def _target(session: AsyncSession, room: PlayRoom, me: Me, member_id: int) -> PlayRoomMember:
+async def _target(
+    session: AsyncSession, room: PlayRoom, by: Operator, member_id: int
+) -> PlayRoomMember:
     row = await session.get(PlayRoomMember, member_id)
-    if row is None or row.room_id != room.id or row.customer_id == me.customer_id:
+    if row is None or row.room_id != room.id:
         raise errors.not_found()
+    if row.customer_id == room.host_customer_id:  # Host chọn chính mình -> 404
+        raise errors.is_host() if isinstance(by, Manager) else errors.not_found()
     return row
 
 
 async def kick(
-    session: AsyncSession, me: Me, room_id: int, member_id: int, version: int
+    session: AsyncSession, by: Operator, room_id: int, member_id: int, version: int
 ) -> PlayRoom:
     """Host mời ra (AC12). Người đang chơi -> E-ROOM-5. Người bị mời ra có thể xin vào lại."""
     now = datetime.now(UTC)
-    room = await writable_room(session, room_id, version, now)
-    _require_host(room, me)
-    row = await _target(session, room, me, member_id)
+    room = await operated_room(session, by, room_id, version, now)
+    row = await _target(session, room, by, member_id)
     await release_player(session, room.id, row.customer_id, me=False)
     kicked = row.customer_id
-    people = await members.room_people(session, {me.customer_id, kicked})
+    people = await members.room_people(session, {kicked})
     await session.delete(row)
     touch(room)
-    _notify(
+    if not isinstance(by, Manager):
+        text = f"Bạn đã được mời ra khỏi phòng {room_label(room)}."
+        _notify(session, room, kicked, "room.kicked", text)
+    elif await eligible(session, {kicked}):
+        text = f"Sân đã mời bạn ra khỏi phòng {room_label(room)}."
+        _notify(session, room, kicked, "room.kicked", text)
+    await audit_room(
         session,
+        by,
+        "room.kicked",
         room,
-        kicked,
-        "room.kicked",
-        f"Bạn đã được mời ra khỏi phòng {room_label(room)}.",
-    )
-    audit(
-        session,
-        actor(me, people),
-        "room.kicked",
-        "play_room",
-        str(room.id),
-        audit_detail(
-            room.booking_code,
-            room_label(room),
-            [audit_change("Thành viên", name_of(people, kicked), None)],
-            room_id=room.id,
-            customer_id=kicked,
-        ),
+        [audit_change("Thành viên", name_of(people, kicked), None)],
+        customer_id=kicked,
     )
     await session.flush()
     return room
 
 
 async def transfer_host(
-    session: AsyncSession, me: Me, room_id: int, member_id: int, version: int
+    session: AsyncSession, by: Operator, room_id: int, member_id: int, version: int
 ) -> PlayRoom:
     now = datetime.now(UTC)
-    room = await writable_room(session, room_id, version, now)
-    _require_host(room, me)
-    row = await _target(session, room, me, member_id)
+    room = await operated_room(session, by, room_id, version, now)
+    row = await _target(session, room, by, member_id)
+    if isinstance(by, Manager) and not await eligible(session, {row.customer_id}):
+        raise errors.cannot_be_host()
     touch(room)
-    await _hand_over(session, room, row.customer_id, me, reason="transfer")
+    await _hand_over(session, room, row.customer_id, by, reason="transfer")
     await session.flush()
     return room
 
 
+# ------------------------------------------------------------------ người quản trị thêm người (335)
+
+
+async def _room_for_newcomer(
+    session: AsyncSession, by: Manager, room_id: int, version: int, now: datetime
+) -> PlayRoom:
+    room = await operated_room(session, by, room_id, version, now)
+    if await is_ended(session, room, now):  # như Host duyệt / mời (T-054)
+        raise errors.closed()
+    return room
+
+
+async def _seat(
+    session: AsyncSession,
+    by: Manager,
+    room: PlayRoom,
+    customer_id: int,
+    now: datetime,
+    phone: str | None = None,
+) -> PlayRoom:
+    """Đưa thẳng vào phòng, cuối Hàng chờ; cùng luật khoảng hạng và 8 người với Host."""
+    if await member_row(session, room.id, customer_id) is not None:
+        raise errors.already_in_room()
+    await tiers.require(session, room, customer_id)
+    await _ensure_space(session, room)
+    _add_member(session, room, customer_id, now)
+    # Dấu "từng ở phòng" (``rooms_entered``): yêu cầu / lời mời đang chờ coi như được nhận; không có
+    # thì ghi một lời mời đã nhận (``invited_by`` trống: không phải Host mời)
+    settled = await session.scalars(
+        update(PlayRoomRequest)
+        .where(
+            PlayRoomRequest.room_id == room.id,
+            PlayRoomRequest.customer_id == customer_id,
+            PlayRoomRequest.status == "pending",
+        )
+        .values(status="accepted", decided_at=now)
+        .returning(PlayRoomRequest.id)
+    )
+    if not settled.all():
+        session.add(
+            PlayRoomRequest(
+                room_id=room.id,
+                customer_id=customer_id,
+                kind="invite",
+                status="accepted",
+                decided_at=now,
+            )
+        )
+    touch(room)
+    if await eligible(session, {customer_id}):
+        _notify(
+            session,
+            room,
+            customer_id,
+            "room.added",
+            f"Sân đã thêm bạn vào phòng {room_label(room)}.",
+        )
+    people = await members.room_people(session, {customer_id})
+    changes = [audit_change("Thành viên", None, name_of(people, customer_id))]
+    if phone is not None:
+        changes.append(audit_change("SĐT", None, mask_phone(phone)))
+    await audit_room(
+        session,
+        by,
+        "room.member_added",
+        room,
+        changes,
+        customer_id=customer_id,
+        member_code=people[customer_id].member_code,
+    )
+    await session.flush()
+    return room
+
+
+async def add_member(
+    session: AsyncSession, by: Manager, room_id: int, member_code: str, version: int
+) -> PlayRoom:
+    """Thêm hội viên có sẵn theo mã HV (có thể chưa có tài khoản). Hội viên Ngừng -> E-MEM-10."""
+    now = datetime.now(UTC)
+    room = await _room_for_newcomer(session, by, room_id, version, now)
+    customer_id = await members.member_id_by_code(session, member_code)
+    if customer_id is None:
+        raise errors.member_not_found()
+    person = (await members.room_people(session, {customer_id}))[customer_id]
+    if not person.is_active_member:
+        raise members.inactive_member(person.member_code, person.full_name)
+    return await _seat(session, by, room, customer_id, now)
+
+
+async def add_guest(
+    session: AsyncSession, by: Manager, room_id: int, guest: members.MemberCreateIn, version: int
+) -> PlayRoom:
+    """Thêm khách mới: tạo hội viên có tài khoản (hoặc nâng hồ sơ tạm) rồi vào phòng, cùng một
+    transaction: không vào được phòng thì không còn hồ sơ hay tài khoản nào."""
+    now = datetime.now(UTC)
+    room = await _room_for_newcomer(session, by, room_id, version, now)
+    await _ensure_space(session, room)  # phòng đầy thì khỏi tạo hồ sơ
+    customer_id = await members.add_guest(session, by.audit_actor, guest)
+    phone = members.normalize_phone(guest.phone)
+    return await _seat(session, by, room, customer_id, now, phone=phone)
+
+
 __all__ = [
+    "add_guest",
+    "add_member",
     "answer_invite",
     "cancel_join",
     "decide_join",

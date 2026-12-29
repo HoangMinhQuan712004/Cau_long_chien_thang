@@ -4,6 +4,7 @@ Hàm ở đây **không commit** – lớp gọi sở hữu transaction (hồ s�
 """
 
 import re
+import unicodedata
 from datetime import date, datetime
 
 from sqlalchemy import or_, select
@@ -121,6 +122,12 @@ def clean_name(raw: str) -> str:
     return clean_text(raw, "Họ tên")
 
 
+def name_key(name: str) -> str:
+    """Họ tên để so khớp: bỏ dấu, hoa thường, khoảng trắng thừa ("Đặng  Hoa" = "dang hoa")."""
+    folded = unicodedata.normalize("NFD", collapse_spaces(name).casefold()).replace("đ", "d")
+    return "".join(ch for ch in folded if unicodedata.category(ch) != "Mn")
+
+
 def clean_phone(raw: str) -> str:
     """Chuẩn hóa SĐT; rỗng -> E-001, sai định dạng -> E-002."""
     if not raw.strip():
@@ -136,6 +143,8 @@ def member_phone_taken(member: Customer, hint: str = " Vui lòng chọn Hồ sơ
         "E-018",
         f"Số điện thoại này đã là của hội viên {member.member_code} – {member.full_name}.{hint}",
         409,
+        member_code=member.member_code,
+        full_name=member.full_name,
     )
 
 

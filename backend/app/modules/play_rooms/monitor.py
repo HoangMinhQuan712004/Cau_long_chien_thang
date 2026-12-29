@@ -1,6 +1,6 @@
 """Theo dõi sân (T-069): Admin / người có ``play_rooms.monitor`` xem mọi phòng chơi của một ngày.
 
-**Chỉ đọc.** Khác màn hội viên:
+**Chỉ đọc** (thao tác thay Host: ``manage_router``). Khác màn hội viên:
 - tên thật + biệt danh + mã HV, kể cả hội viên chọn ẩn danh (T-030 không áp cho quyền này);
   không SĐT;
 - xem được mọi phòng – kể cả phòng đã kết thúc mà mình không ở trong (T-054 không áp), phòng của
@@ -19,7 +19,13 @@ from app.core.errors import AppError
 from app.modules.booking_engine import api as engine
 from app.modules.members import api as members
 from app.modules.play_rooms import errors
-from app.modules.play_rooms.common import avatar_url, is_closed
+from app.modules.play_rooms.common import (
+    START_EARLY,
+    avatar_url,
+    eligible,
+    is_closed,
+    is_writable,
+)
 from app.modules.play_rooms.matches import finished_matches, standings
 from app.modules.play_rooms.models import PlayMatch, PlayRoom, PlayRoomMember
 from app.modules.play_rooms.schemas import (
@@ -211,7 +217,7 @@ async def day_view(session: AsyncSession, raw_day: str | None) -> MonitorDay:
 
 
 async def room_view(session: AsyncSession, room_id: int) -> MonitorRoomDetail:
-    """Chi tiết chỉ đọc: thành viên, mọi trận, bảng xếp hạng. Không có phòng -> 404."""
+    """Chi tiết: thành viên, mọi trận, bảng xếp hạng. Không có phòng -> 404."""
     room = await session.get(PlayRoom, room_id)
     if room is None:
         raise errors.not_found()
@@ -229,6 +235,7 @@ async def room_view(session: AsyncSession, room_id: int) -> MonitorRoomDetail:
     ids = _ids([room], {room.id: room_matches}) | {m.customer_id for m in rows}
     ids |= {s.customer_id for s in table}
     people = await members.room_people(session, ids)
+    hosts = await eligible(session, {m.customer_id for m in rows})
     cancelled = await engine.cancelled_booking_codes(session, [room.booking_code])
     return MonitorRoomDetail(
         room=_room(
@@ -238,9 +245,14 @@ async def room_view(session: AsyncSession, room_id: int) -> MonitorRoomDetail:
             room_matches=room_matches,
             people=people,
         ),
+        version=room.version,
+        writable=await is_writable(session, room, now),
+        can_start_from=room.start_at - START_EARLY,
         members=[
             MonitorMember(
                 **_person(people, m.customer_id).model_dump(),
+                id=m.id,
+                can_be_host=m.customer_id in hosts,
                 role="host" if m.customer_id == room.host_customer_id else "member",
                 queue_state=m.queue_state,  # type: ignore[arg-type]
             )

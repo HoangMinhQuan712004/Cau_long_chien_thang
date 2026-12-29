@@ -4,6 +4,7 @@ from datetime import date
 from typing import Any
 
 from app.core.audit import Value, audit_changes, audit_detail
+from app.core.privacy import mask_phone
 from app.modules.members.models import Customer
 
 GENDERS = {"male": "Nam", "female": "Nữ"}
@@ -43,11 +44,15 @@ def snapshot(c: Customer) -> dict[str, Value]:
 
 
 def member_detail(
-    c: Customer, before: dict[str, Value] | None = None, **extra: Any
+    c: Customer, before: dict[str, Value] | None = None, *, hide_phone: bool = False, **extra: Any
 ) -> dict[str, Any]:
-    """Thêm / sửa / nâng hội viên: đối tượng Mã HV + họ tên; ``before`` None = tạo mới."""
+    """Thêm / sửa / nâng hội viên: đối tượng Mã HV + họ tên; ``before`` None = tạo mới.
+    ``hide_phone``: ghi SĐT đã che (thêm khách từ phòng chơi)."""
     labels = MEMBER_LABELS if before else {k: v for k, v in MEMBER_LABELS.items() if k != "kind"}
-    changes = audit_changes(labels, before or {}, snapshot(c))
+    after = snapshot(c)
+    if hide_phone:
+        after["phone"] = mask_phone(c.phone)
+    changes = audit_changes(labels, before or {}, after)
     return audit_detail(c.member_code, c.full_name, changes, **extra)
 
 

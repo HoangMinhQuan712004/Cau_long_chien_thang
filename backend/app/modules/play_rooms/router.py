@@ -81,15 +81,29 @@ async def _run(
     me: Me,
     action: Callable[[], Awaitable[PlayRoom]],
 ) -> Response:
+    return await run_write(
+        session, idem, me.idem_key, action, lambda room: views.detail_of(session, me, room)
+    )
+
+
+async def run_write(
+    session: AsyncSession,
+    idem: IdempotencyDep,
+    actor_key: str,
+    action: Callable[[], Awaitable[PlayRoom]],
+    view: Callable[[PlayRoom], Awaitable[BaseModel]],
+) -> Response:
+    """Lệnh ghi trên phòng (Host và người quản trị): một transaction, xong mới phát live + báo tin.
+    ``view``: phòng sau khi đổi, theo người xem."""
     changed: set[int] = set()
 
-    async def fn() -> RoomDetail:
+    async def fn() -> BaseModel:
         room = await action()
         changed.add(room.id)
-        return await views.detail_of(session, me, room)
+        return await view(room)
 
     try:
-        response = await idem.run(session, me.idem_key, fn)
+        response = await idem.run(session, actor_key, fn)
     except BaseException:
         inbox.discard_pending(session)
         raise

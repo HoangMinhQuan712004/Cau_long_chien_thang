@@ -7,6 +7,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 from pydantic_core import PydanticCustomError
 
 from app.modules.auth import api as auth
+from app.modules.members import api as members
 
 Format = Literal["2v2", "1v1"]
 Phase = Literal["upcoming", "ongoing", "closed"]
@@ -306,6 +307,13 @@ class MonitorDay(BaseModel):
 
 
 class MonitorMember(MonitorPerson):
+    id: int = Field(
+        description="Id dòng thành viên phòng – dùng cho mời ra / chuyển Host / xếp đội"
+    )
+    can_be_host: bool = Field(
+        description="Hội viên Hoạt động có tài khoản: chuyển Host được. Host mà false (khách đặt ở "
+        "quầy) thì phòng đang ẩn với hội viên"
+    )
     role: Literal["host", "member"]
     queue_state: Literal["waiting", "playing"] = Field(description="Hàng chờ / Đang chơi")
 
@@ -320,6 +328,27 @@ class MonitorRankingRow(MonitorPerson):
 
 class MonitorRoomDetail(BaseModel):
     room: MonitorRoom
+    version: int = Field(description="Gửi lại khi thao tác; cũ -> 409 E-ROOM-6")
+    writable: bool = Field(description="false: phòng đã đóng / hết ân hạn / booking hủy, chỉ xem")
+    can_start_from: dt.datetime = Field(description="Bắt đầu trận được từ 15 phút trước giờ")
     members: list[MonitorMember]
     matches: list[MonitorMatch] = Field(description="Mọi trận, mới nhất trên cùng")
     ranking: list[MonitorRankingRow]
+
+
+# ------------------------------------------------------------------ Người quản trị điều khiển (335)
+
+
+class AddMemberIn(_In):
+    member_code: str = Field(max_length=10, description="Mã HV, không phân biệt hoa thường")
+    version: int
+
+
+class AddGuestIn(_In):
+    """Khách mới: độ dài, định dạng kiểm như Thêm hội viên (E-001, E-002)."""
+
+    full_name: str = Field(max_length=200)
+    phone: str = Field(max_length=20)
+    gender: members.Gender | None = None
+    tier: members.Tier | None = Field(default=None, description="Trình độ; null = chưa xếp hạng")
+    version: int

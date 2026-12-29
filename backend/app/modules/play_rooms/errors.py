@@ -63,6 +63,29 @@ def tier_range_members_only() -> AppError:
     return bad_tier_range("Khoảng hạng chỉ dùng khi đặt trong khu hội viên.")
 
 
+def member_not_found() -> AppError:
+    """Người quản trị thêm hội viên theo mã HV không có."""
+    return AppError("E-014", "Không tìm thấy hội viên. Kiểm tra lại mã hội viên.", 422)
+
+
+def is_host() -> AppError:
+    """Người quản trị mời Host ra: phòng luôn phải có Host."""
+    return AppError(
+        "E-ROOM-15",
+        "Người này đang là Host. Chuyển Host cho người khác trước khi mời ra.",
+        409,
+    )
+
+
+def cannot_be_host() -> AppError:
+    """Chuyển cho người không đủ điều kiện làm Host thì phòng bị ẩn với mọi hội viên."""
+    return AppError(
+        "E-ROOM-16",
+        "Người này chưa có tài khoản hội viên đang hoạt động, không làm Host được.",
+        409,
+    )
+
+
 def not_enough_players() -> AppError:
     return AppError("E-ROOM-8", "Chưa đủ người để bốc.", 409)
 
