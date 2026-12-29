@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
@@ -24,7 +24,8 @@ export function PriceButton({ date, dateLabel }: { date: string; dateLabel: stri
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={() => setOpen(true)} className="min-h-11 shrink-0 whitespace-nowrap text-primary max-sm:px-3.5 max-sm:text-ui lg:min-h-0">
+      {/* 44px thật (không phải rem): màn này chữ gốc trên điện thoại chỉ khoảng 15px */}
+      <Button type="button" variant="secondary" aria-haspopup="dialog" onClick={() => setOpen(true)} className="shrink-0 self-center whitespace-nowrap text-primary max-lg:min-h-[44px] max-sm:px-3.5 max-sm:text-ui">
         Bảng giá
       </Button>
       <Modal open={open} onClose={() => setOpen(false)} title="Bảng giá thuê sân" subtitle={dateLabel} size="wide" sheet>
@@ -36,6 +37,7 @@ export function PriceButton({ date, dateLabel }: { date: string; dateLabel: stri
 
 /** Tải giá mỗi lần hộp mở (Modal chỉ dựng phần thân khi mở). Kết quả luôn gắn với ngày đã hỏi, lượt về trễ của ngày khác thì bỏ. */
 export function PriceBoard({ date }: { date: string }) {
+  const frameRef = useRef<HTMLDivElement>(null);
   const [attempt, setAttempt] = useState(0);
   const [loaded, setLoaded] = useState<{ date: string; result: Read<PublicPrices> } | null>(null);
   useEffect(() => {
@@ -48,41 +50,40 @@ export function PriceBoard({ date }: { date: string }) {
     };
   }, [date, attempt]);
 
+  function retry() {
+    // Nút sắp bị gỡ ⇒ đưa tiêu điểm sang khung bao (còn nguyên qua mọi trạng thái), bàn phím không phải Tab lại từ đầu
+    frameRef.current?.focus();
+    setLoaded(null);
+    setAttempt((n) => n + 1);
+  }
+
   const result = loaded?.date === date ? loaded.result : null;
-  if (!result) {
-    return (
-      <p role="status" className="py-16 text-center text-sm text-muted">
-        Đang tải bảng giá…
-      </p>
-    );
-  }
-  if (!result.ok) {
-    return (
-      <div className="space-y-3 py-6 text-center">
-        <Alert className="text-left">{errorText(result.error)}</Alert>
-        <Button
-          type="button"
-          variant="secondary"
-          className="min-h-11"
-          onClick={() => {
-            setLoaded(null);
-            setAttempt((n) => n + 1);
-          }}
-        >
-          Thử lại
-        </Button>
-      </div>
-    );
-  }
-  return <PriceTables data={result.data} />;
+  return (
+    <div ref={frameRef} tabIndex={-1} className="outline-none">
+      {!result ? (
+        <p role="status" className="py-16 text-center text-sm text-muted">
+          Đang tải bảng giá…
+        </p>
+      ) : !result.ok ? (
+        <div className="space-y-3 py-6 text-center">
+          <Alert className="text-left">{errorText(result.error)}</Alert>
+          <Button type="button" variant="secondary" className="max-lg:min-h-[44px]" onClick={retry}>
+            Thử lại
+          </Button>
+        </div>
+      ) : (
+        <PriceTables data={result.data} />
+      )}
+    </div>
+  );
 }
 
 export function PriceTables({ data }: { data: PublicPrices }) {
   const tables = data.prices.length ? priceTables(data) : [];
   if (!tables.length) return <p className="py-10 text-center text-sm text-muted">Bảng giá đang được cập nhật.</p>;
   return (
-    // Tràn sát mép hộp như mẫu: bỏ phần đệm trên và hai bên của thân hộp
-    <div className="-mx-5 -mt-5 divide-y divide-border-strong">
+    // Tràn sát mép hộp như mẫu: bỏ phần đệm của thân hộp, chỉ chừa thanh home của iPhone
+    <div className="-mx-5 -mt-5 -mb-6 divide-y divide-border-strong pb-[env(safe-area-inset-bottom)]">
       {tables.map((table) => (
         <PriceTable key={table.types[0].code} data={data} table={table} split={tables.length > 1} />
       ))}
@@ -117,7 +118,8 @@ function PriceTable({ data, table, split }: { data: PublicPrices; table: PriceTa
               </th>
               {types.map((t) => (
                 <th key={t.code} scope="col" className="px-2 py-2.5 text-right font-bold last:pr-4 sm:px-4 sm:last:pr-5">
-                  {t.name}
+                  {/* Đủ chỗ cho "Sân thường" trên một dòng; tên dài hơn thì tự xuống dòng */}
+                  <span className="block min-w-20">{t.name}</span>
                   <span className="block text-2xs font-normal text-surface/80">{t.resource_count} sân</span>
                 </th>
               ))}
@@ -160,7 +162,7 @@ function PriceTable({ data, table, split }: { data: PublicPrices; table: PriceTa
       </div>
       <p className="border-t px-4 py-3 text-ui text-muted sm:px-5">
         Giá tính theo giờ.{opening ? ` Mở cửa ${opening}.` : ""}
-        {varies ? " Giờ có thể khác nhau giữa các sân." : ""}
+        {varies ? " Giờ có thể khác nhau giữa các sân, xem giá từng ô trên lịch." : ""}
       </p>
     </section>
   );

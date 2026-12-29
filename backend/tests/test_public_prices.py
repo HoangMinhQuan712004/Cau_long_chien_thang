@@ -132,6 +132,16 @@ async def test_day_type_follows_date(venue):
         assert (await prices_on(venue, day))["day_type"] == expected, day
 
 
+async def test_special_days_do_not_follow_date(venue):
+    """``special_days`` luôn là Lễ từ hôm nay tới hết năm nay, kể cả khi xem ngày của năm sau."""
+    await add_court(venue, "A1")
+    venue.s.add(SpecialDay(tenant_id=venue.tid, date_from=today(), date_to=today(), name="Lễ"))
+    await venue.s.flush()
+    expected = [{"date_from": today().isoformat(), "date_to": today().isoformat(), "name": "Lễ"}]
+    for day in (None, today() + timedelta(days=1), date(today().year + 1, 1, 1)):
+        assert (await prices_on(venue, day))["special_days"] == expected, day
+
+
 async def test_holiday_wins_over_weekend(venue):
     await add_court(venue, "A1")
     saturday = today() + timedelta(days=(5 - today().weekday()) % 7 + 7)
