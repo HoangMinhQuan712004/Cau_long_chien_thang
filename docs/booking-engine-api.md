@@ -99,11 +99,12 @@ vẫn là 422 mặc định của FastAPI, khi đó `detail` là **mảng**.
 | E-BOOK-4 | 409 | **(T-019)** "Đơn không còn khối nào chưa thanh toán." (thu cả đơn; T-064: Không thu được cả đơn khi không còn khối chưa thu; QR cả đơn không còn trả mã này, xem mục 5.3) |
 | E-PAY-0 | 422 | Thu chuyển khoản tại quầy – chưa hỗ trợ (chờ T-007); cả với thu cả đơn |
 | E-PAY-1 | 422 | Đánh dấu Không thu được với booking online, hoặc chưa tới giờ chơi |
-| E-PAY-5 | 422 | **(T-051, đổi ở T-052)** Hủy khoản **chưa thu** của buổi đã bắt đầu (dùng Không thu được) |
+| E-PAY-5 | 422 | **(T-051, đổi ở T-052)** Hủy khoản **chưa thu** của buổi đang chơi (dùng Không thu được); buổi đã kết thúc → `E-PAY-10` |
 | E-PAY-6 | 409 | **(T-051)** Mục đã Đã hủy / Không thu được: không hủy được; `collect` hoặc `uncollectible` lên mục đã hủy |
 | E-PAY-7 | 422 | **(T-051)** Hủy khoản đã thu mà chưa xác nhận hoàn tiền (`refund_confirmed`) |
 | E-PAY-8 | 422 | **(T-051; đã bỏ ở T-052)** Không còn trả ở hủy từng mục. Mã giữ chỗ, không dùng lại |
 | E-PAY-9 | 409 | **(T-058)** Chưa cài đặt nhận tiền chuyển khoản (`GET /front-desk/orders/{code}/collect-qr`, `GET /front-desk/items/{code}/collect-qr`) |
+| E-PAY-10 | 422 | Hủy booking hoặc vé của buổi **đã kết thúc** (đúng giờ kết thúc trở đi), dù đã thu hay chưa |
 
 Thông báo thành công (E-005, E-006, E-008, E-011, E-022, E-026) không có trong API: giao diện tự dựng từ response.
 
@@ -127,7 +128,7 @@ Quyền khai báo tập trung ở `backend/app/core/permissions.py`. Router dùn
 | `booking.session.manage` | ✔ | | Tạo và xóa sự kiện |
 | `booking.collect` | ✔ | ✔ | Thu tiền, kèm QR cả đơn, từng buổi, từng vé (`GET /front-desk/orders/{code}/collect-qr`, `/items/{code}/collect-qr`; T-065) |
 | `booking.uncollectible` | ✔ | ✔ | Đánh dấu Không thu được |
-| `booking.cancel` (T-051) | ✔ | | Hủy booking, vé, đơn (khoản đã thu: mọi lúc; chưa thu: trước giờ bắt đầu; hủy cả đơn: chỉ buổi chưa bắt đầu) (`/front-desk/items/{code}/cancel`, `/front-desk/orders/{order_code}/cancel-preview` và `/cancel`). Chỉ Admin, không gán được; ẩn ở tab Phân quyền |
+| `booking.cancel` (T-051) | ✔ | | Hủy booking, vé, đơn (khoản đã thu: trước giờ kết thúc; chưa thu: trước giờ bắt đầu; hủy cả đơn: chỉ buổi chưa bắt đầu) (`/front-desk/items/{code}/cancel`, `/front-desk/orders/{order_code}/cancel-preview` và `/cancel`). Chỉ Admin, không gán được; ẩn ở tab Phân quyền |
 | `booking.transactions.view` | ✔ | ✔ (mặc định) | Lịch sử giao dịch (T-057). Admin tắt được cho Nhân viên ở tab Phân quyền. **Ngoại lệ ADR-004 S12 (T-061):** người có quyền này thấy SĐT khách **đầy đủ** ở màn này, mọi chỗ khác vẫn che |
 | `play_rooms.monitor` (T-069) | ✔ | | Theo dõi sân: xem mọi phòng chơi theo ngày (mục 13.9). Nhân viên **mặc định không có**, Admin bật được ở tab Phân quyền (nhóm "Theo dõi sân"); không thuộc nhóm chỉ Admin |
 | `member.search` | ✔ | ✔ | `GET /members/search` |
@@ -313,17 +314,17 @@ Một lượt đặt (một checkout online, hoặc một lần bấm Đặt sâ
 
 | Từ | Sang | Điều kiện |
 |---|---|---|
-| `unpaid` | `cancelled` | **Chỉ trước giờ bắt đầu.** Sau đó dùng Không thu được (hủy → `E-PAY-5`) |
-| `paid` | `cancelled` | **Mọi lúc**: trước giờ chơi, đang chơi, đã qua (T-052) |
+| `unpaid` | `cancelled` | **Chỉ trước giờ bắt đầu.** Sau đó dùng Không thu được (hủy lúc đang chơi → `E-PAY-5`, từ giờ kết thúc → `E-PAY-10`) |
+| `paid` | `cancelled` | **Trước giờ kết thúc**: trước giờ chơi hoặc đang chơi. Từ giờ kết thúc → `E-PAY-10` |
 | `uncollectible` | | **Không hủy được** (`E-PAY-6`) |
 | `cancelled` | | Trạng thái cuối, **không khôi phục** |
 
-- **Hủy từng booking hoặc vé (`/items/{code}/cancel`):** khoản **đã thu** hủy được mọi lúc, kể cả buổi đang chơi hoặc đã qua; khoản **chưa thu** chỉ hủy trước giờ bắt đầu. **Không còn chặn theo trận** trong phòng chơi (T-052 bỏ `E-PAY-8`). Đúng giờ kết thúc tính là đã qua.
+- **Hủy từng booking hoặc vé (`/items/{code}/cancel`):** khoản **đã thu** hủy được tới trước giờ kết thúc, kể cả buổi đang chơi; khoản **chưa thu** chỉ hủy trước giờ bắt đầu. **Đúng giờ kết thúc trở đi không hủy được nữa**, dù đã thu hay chưa (chủ dự án chốt 29/12/2026, bỏ phần "đã qua" của T-052); mốc này trùng với Đổi sân, áp cho booking, từng buổi của đơn định kỳ và vé. Thu tiền và Không thu được của buổi đã qua vẫn làm được. **Không còn chặn theo trận** trong phòng chơi (T-052 bỏ `E-PAY-8`).
 - **Hủy cả đơn (`/orders/{order_code}/cancel`) không đổi:** vẫn chỉ gồm khối **chưa bắt đầu và chưa có trận**; khối khác vào `skipped` (`started`, `played`).
-- `ItemOut.cancel_phase` (T-052): `before` (trước giờ bắt đầu) · `playing` (đang chơi) · `past` (đã qua) · `null`. Chỉ khác `null` khi người xem có quyền hủy và `actions[]` có `cancel`. Giao diện chọn câu cảnh báo của hộp thoại theo trường này.
+- `ItemOut.cancel_phase` (T-052): `before` (trước giờ bắt đầu) · `playing` (đang chơi) · `null`. Chỉ khác `null` khi người xem có quyền hủy và `actions[]` có `cancel`. Giao diện chọn câu cảnh báo của hộp thoại theo trường này.
 - **Chỉ Admin.** Quyền mới `booking.cancel` thuộc nhóm chỉ Admin: không gán được cho Nhân viên hay Tài khoản tại máy, và ẩn khỏi tab Phân quyền. Nhân viên không thấy `cancel` trong `actions[]`.
 - **Nhả chỗ ngay:** `allocation.active = false` cùng transaction. Exclusion constraint `ex_allocation_no_overlap` **không đổi** (có test so định nghĩa trước và sau); khung trống lại nhờ điều kiện `WHERE active` sẵn có. Mã booking và vé **không dùng lại**.
-- **Tiền: chỉ trừ số liệu, không tự hoàn.** Với khoản đã thu, `refund_amount` = toàn bộ `amount`; `paid_at` và `payment_method` giữ nguyên. Hệ thống **không hoàn qua SePay**: Admin tự trả tiền cho khách ngoài hệ thống, và `refund_amount` chỉ là ghi nhận theo xác nhận của Admin, không phải bằng chứng đã chuyển tiền. Không hoàn một phần. Mọi lần hủy đều nhả chỗ nên công suất của ngày đã qua cũng giảm. **Doanh thu:** T-052 trừ vào ngày chơi; **ADR-014 (T-057, đã vào `dev`) thay quy tắc đó**: hoàn tiền là một dòng sổ `refund` và trừ vào **ngày hủy**, số liệu các ngày cũ không đổi (mục 5.3).
+- **Tiền: chỉ trừ số liệu, không tự hoàn.** Với khoản đã thu, `refund_amount` = toàn bộ `amount`; `paid_at` và `payment_method` giữ nguyên. Hệ thống **không hoàn qua SePay**: Admin tự trả tiền cho khách ngoài hệ thống, và `refund_amount` chỉ là ghi nhận theo xác nhận của Admin, không phải bằng chứng đã chuyển tiền. Không hoàn một phần. Mọi lần hủy đều nhả chỗ nên công suất của ngày chơi giảm theo. **Doanh thu:** T-052 trừ vào ngày chơi; **ADR-014 (T-057, đã vào `dev`) thay quy tắc đó**: hoàn tiền là một dòng sổ `refund` và trừ vào **ngày hủy**, số liệu các ngày cũ không đổi (mục 5.3).
 
 #### Endpoint (tiền tố `/api/v1/front-desk`, quyền `booking.cancel`, lệnh ghi cần `Idempotency-Key` và `Origin`)
 
@@ -343,9 +344,10 @@ Một lượt đặt (một checkout online, hoặc một lần bấm Đặt sâ
 
 | Mã lỗi | HTTP | Khi nào |
 |---|---|---|
-| `E-PAY-5` | 422 | "Buổi đã bắt đầu và chưa thu tiền, hãy dùng Không thu được." (T-052; T-051 cũ chặn mọi buổi đã bắt đầu) |
+| `E-PAY-5` | 422 | "Buổi đã bắt đầu và chưa thu tiền, hãy dùng Không thu được." (buổi đang chơi) |
 | `E-PAY-6` | 409 | "Đã ở trạng thái Đã hủy hoặc Không thu được, không thể hủy." (cũng khi `collect` / `uncollectible` mục đã hủy) |
 | `E-PAY-7` | 422 | "Vui lòng xác nhận việc hoàn tiền cho khách." (khoản đã thu mà `refund_confirmed = false`; hủy cả đơn thì chặn cả lệnh) |
+| `E-PAY-10` | 422 | "Buổi đã kết thúc, không hủy được nữa." (đã thu hay chưa; kiểm lúc bấm xác nhận, nên hộp hủy mở trước giờ kết thúc cũng bị chặn) |
 | `E-001` | 422 | Lý do trống hoặc quá 200 ký tự; `codes` rỗng hoặc có mã ngoài đơn |
 | `E-012` | 409 | `version` lệch |
 | `E-BOOK-3` | 404 | Không có đơn |
@@ -371,10 +373,10 @@ Một lượt đặt (một checkout online, hoặc một lần bấm Đặt sâ
 #### Sự kiện và thông báo
 
 - Outbox **`booking.cancelled`**, payload `{code, order_code, kind, play_date, start_at, end_at, resource_name, was_paid, refund_amount}`; **không có** `customer_ref`.
-- Payload `booking.cancelled` có thêm `past: bool` (T-052): buổi đã qua lúc hủy.
+- Payload `booking.cancelled` có thêm `past: bool` (T-052): buổi đã qua lúc hủy. Nay luôn `false` vì buổi đã kết thúc không hủy được; giữ trường cho sự kiện cũ.
 - **Phòng chơi** (`play_rooms`), buổi **chưa qua** lúc hủy: đóng phòng; yêu cầu xin vào và lời mời → `cancelled`; trận `drawn` hoặc `playing` → `abandoned`, trận `finished` giữ nguyên; thông báo `room.cancelled` cho thành viên, người xin vào và người được mời, **trừ chủ đơn**. Phát lại không báo hai lần. Có thêm job mỗi phút đóng phòng còn mở mà booking đã hủy, phòng khi lỡ sự kiện.
 - **Buổi đã qua lúc hủy (`past = true`):** phòng **không** đóng và **không** báo thành viên; phòng tự đóng theo `close_expired` như thường. Chủ đơn vẫn nhận một thông báo. Job mỗi phút không đụng tới. Giới hạn nhỏ: với buổi đang chơi mà sự kiện hủy bị lỡ tới sau giờ kết thúc thì job không đóng hộ, phòng tự đóng theo `close_expired` và không gửi thông báo đóng phòng.
-- **Phòng của booking đã hủy:** mọi thao tác **ghi** trên phòng trả 409 `E-ROOM-1` ngay sau commit hủy, kể cả buổi đã qua còn trong 10 phút ân hạn; nên không lưu được kết quả trận sau khi đã hủy. Hủy cùng lúc lưu kết quả: hoặc trận đã lưu được giữ nguyên, hoặc bị từ chối và thành `abandoned`.
+- **Phòng của booking đã hủy:** mọi thao tác **ghi** trên phòng trả 409 `E-ROOM-1` ngay sau commit hủy, nên không lưu được kết quả trận sau khi đã hủy. Riêng dữ liệu cũ hủy từ giờ kết thúc trở đi (nay không hủy được nữa): người trong phòng vẫn ghi được tới hết ân hạn. Hủy cùng lúc lưu kết quả: hoặc trận đã lưu được giữ nguyên, hoặc bị từ chối và thành `abandoned`.
 - **Chủ đơn** (`member_area/handlers.py`, mới; đã đăng ký ở `main.py` và `worker.py`): nếu là hội viên có tài khoản liên kết thì nhận thông báo `booking.cancelled` (dùng mã đơn, có số tiền hoàn khi đã thu, không có lý do). Hai kind mới `booking.cancelled`, `room.cancelled` đều không có `link`.
 - **Nhật ký:** `payment.cancelled`, mỗi khối một dòng (người làm: Admin).
 
@@ -439,7 +441,7 @@ Hình dạng phản hồi **không đổi**; thay cách tính:
 - Doanh thu tổng, theo ngày, theo sân = **Σ `in` − Σ `refund` theo ngày `occurred_at`** (giờ VN). "So cùng mốc" dùng `occurred_at < until`. **Ngày có thể âm** (hoàn nhiều hơn thu).
 - Theo sân: mục booking tính vào sân của khối; mục vé chia theo giờ dùng từng sân; hoàn trừ vào sân của mục gốc. Sân đã ngừng hoạt động vẫn hiện khi tiền ≠ 0.
 - **Lượt đặt, công suất, giờ cao điểm vẫn theo ngày chơi** (đo dùng sân, không phải tiền).
-- Hủy buổi đã qua nay trừ vào **ngày hủy**; số liệu các ngày cũ **không đổi** (thay quy tắc "trừ vào ngày chơi" của T-052).
+- Hủy có hoàn tiền trừ vào **ngày hủy**; số liệu các ngày cũ **không đổi** (thay quy tắc "trừ vào ngày chơi" của T-052).
 
 #### `GET /api/v1/front-desk/orders/{code}/collect-qr` – Thu cả đơn bằng QR (T-058, sửa ở T-065)
 

@@ -1,5 +1,6 @@
-"""Hủy booking / vé (T-051, T-052, ADR-013): khoản đã thu hủy được mọi lúc; chưa thu chỉ trước
-giờ bắt đầu (sau đó dùng Không thu được). Hủy cả đơn vẫn chỉ gồm buổi chưa bắt đầu, chưa có trận.
+"""Hủy booking / vé (T-051, T-052, ADR-013): khoản đã thu hủy được tới trước giờ kết thúc; chưa thu
+chỉ trước giờ bắt đầu (sau đó dùng Không thu được); buổi đã kết thúc thì không hủy được nữa. Hủy cả
+đơn vẫn chỉ gồm buổi chưa bắt đầu, chưa có trận.
 
 Khoản đã thu ghi ``refund_amount`` = toàn bộ ``amount`` theo xác nhận của Admin (hệ thống không tự
 hoàn); ``paid_at`` / ``payment_method`` giữ nguyên. Booking nhả chỗ bằng
@@ -20,7 +21,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.audit import audit, audit_change, audit_detail
 from app.core.errors import AppError
 from app.modules.booking_engine import ledger, outbox
-from app.modules.booking_engine.booking_service import normalize_code, session_resources
+from app.modules.booking_engine.booking_service import (
+    normalize_code,
+    session_resources,
+    uncancellable_reason,
+)
 from app.modules.booking_engine.common import STALE_ITEM, Ctx, audit_actor, context
 from app.modules.booking_engine.dto import (
     Actor,
@@ -55,6 +60,10 @@ STATUS_LABELS = {"unpaid": "Chưa thanh toán", "paid": "Đã thanh toán"}
 
 def _started_unpaid() -> AppError:
     return AppError("E-PAY-5", "Buổi đã bắt đầu và chưa thu tiền, hãy dùng Không thu được.", 422)
+
+
+def _ended() -> AppError:
+    return AppError("E-PAY-10", "Buổi đã kết thúc, không hủy được nữa.", 422)
 
 
 def _refund_unconfirmed() -> AppError:
@@ -151,7 +160,8 @@ async def _apply(
             "resource_name": slot.resource_name,
             "was_paid": was_paid,
             "refund_amount": item.refund_amount,
-            # Buổi đã qua: phòng chơi không đóng, không báo thành viên (T-052)
+            # Nay luôn False (buổi đã kết thúc không hủy được). Giữ trường: sự kiện cũ có True còn
+            # trong hàng đợi thì phòng chơi không đóng, không báo thành viên (T-052)
             "past": slot.end_at <= ctx.now,
         },
     )
@@ -167,12 +177,15 @@ async def cancel_item(
     """Hủy một booking hoặc vé. Khóa dòng nên hủy và thu tiền cùng lúc chỉ một bên thắng."""
     reason = clean_reason(data.reason)
     ctx = await context(session, tenant_id)
-    item, start_at = await lock_item(session, tenant_id, code)
-    if item.payment_status in ("cancelled", "uncollectible"):
+    item, start_at, end_at = await lock_item(session, tenant_id, code)
+    refusal = uncancellable_reason(item, start_at, end_at, ctx)
+    if refusal == "inactive":
         raise not_cancellable()
     if item.version != data.version:
         raise AppError("E-012", STALE_ITEM, 409)
-    if item.payment_status == "unpaid" and ctx.now >= start_at:
+    if refusal == "ended":
+        raise _ended()
+    if refusal == "started":
         raise _started_unpaid()
     if item.payment_status == "paid" and not data.refund_confirmed:
         raise _refund_unconfirmed()

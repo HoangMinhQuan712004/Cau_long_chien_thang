@@ -9,7 +9,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 
 from app.core import events
 from app.core.audit import AuditLog
@@ -19,7 +19,13 @@ from app.core.permissions import ADMIN_ONLY, Perm
 from app.modules.auth.roles import HIDDEN
 from app.modules.booking_engine import api as engine
 from app.modules.booking_engine import common, report_occupancy, report_revenue
-from app.modules.booking_engine.models import Allocation, Booking, OutboxEvent
+from app.modules.booking_engine.models import (
+    Allocation,
+    Booking,
+    OutboxEvent,
+    PaymentEntryItem,
+    Ticket,
+)
 from app.modules.booking_engine.tenant import current_tenant_id
 from app.modules.member_inbox.models import MemberNotification
 from app.modules.play_rooms import api as rooms_api
@@ -41,13 +47,13 @@ DAY = (datetime.now(settings.tz) + timedelta(days=1)).date()
 REASON = "Khách báo bận"
 
 
-def at(hour: int, minute: int = 0) -> datetime:
-    return datetime(DAY.year, DAY.month, DAY.day, hour, minute, tzinfo=settings.tz)
+def at(hour: int, minute: int = 0, second: int = 0) -> datetime:
+    return datetime(DAY.year, DAY.month, DAY.day, hour, minute, second, tzinfo=settings.tz)
 
 
 @pytest.fixture(autouse=True)
 def clock(monkeypatch):
-    """``clock(h, m)`` đặt giờ engine trong ngày ``DAY``."""
+    """``clock(h, m, s)`` đặt giờ engine trong ngày ``DAY``."""
     state = {"now": at(0, 30)}
 
     class Frozen(datetime):
@@ -57,8 +63,8 @@ def clock(monkeypatch):
 
     monkeypatch.setattr(common, "datetime", Frozen)
 
-    def set_time(hour: int, minute: int = 0) -> None:
-        state["now"] = at(hour, minute)
+    def set_time(hour: int, minute: int = 0, second: int = 0) -> None:
+        state["now"] = at(hour, minute, second)
 
     return set_time
 
@@ -410,15 +416,15 @@ async def test_recurring_totals_only_count_live_sessions(admin):
 # ------------------------------------------------------------------ vé (AC8)
 
 
-async def _today_session(admin, capacity=1) -> tuple[dict, dict]:
+async def _today_session(admin, capacity=1, hours=(14, 16)) -> tuple[dict, dict]:
     court = await new_court(admin)
     r = await admin.post(
         f"{BK}/sessions",
         json={
             "resource_codes": [court["code"]],
             "date": DAY.isoformat(),
-            "start_hour": 14,
-            "end_hour": 16,
+            "start_hour": hours[0],
+            "end_hour": hours[1],
             "name": f"Sự kiện {uuid.uuid4().hex[:5]}",
             "capacity": capacity,
             "ticket_price": 50_000,
@@ -851,7 +857,7 @@ async def test_owner_is_notified_once_when_the_event_is_delivered_again(admin, s
         assert sum(f"({b['order_code']}) đã bị sân hủy." in t for t in got) == 1, got
 
 
-# ------------------------------------------------------------------ T-052: đang chơi, đã qua
+# ------------------------------------------------------------------ đang chơi, đã kết thúc
 
 
 async def test_cancel_phase_follows_time_status_and_permission(admin, staff, clock):
@@ -873,8 +879,10 @@ async def test_cancel_phase_follows_time_status_and_permission(admin, staff, clo
     clock(10)
     assert await phase_of(admin) == ("playing", True)
     assert await phase_of(staff) == (None, False)
-    clock(11)  # đúng giờ kết thúc là đã qua
-    assert await phase_of(admin) == ("past", True)
+    clock(10, 59, 59)
+    assert await phase_of(admin) == ("playing", True)
+    clock(11)  # đúng giờ kết thúc: hết hủy được, như Đổi sân
+    assert await phase_of(admin) == (None, False)
     r = await cancel(staff, code, version=2, refund_confirmed=True)
     assert r.status_code == 403
 
@@ -889,37 +897,145 @@ async def test_cancel_phase_follows_time_status_and_permission(admin, staff, clo
     assert r.status_code == 200 and r.json()["cancel_phase"] is None, r.text
 
 
-async def test_past_paid_booking_cancels_without_touching_the_room(admin, staff, people, clock):
-    """AC1, AC3: trừ doanh thu (ngày hủy – T-057), công suất giảm; phòng không đổi, không báo."""
+async def _state_of(code: str) -> dict:
+    """Mọi thứ một lần hủy có thể đổi: dòng booking / vé, chỗ, sổ tiền, nhật ký, outbox, báo cáo."""
+
+    async def count(stmt) -> int:
+        return await s.scalar(select(func.count()).select_from(stmt.subquery()))
+
+    async with SessionLocal() as s:
+        model = Booking
+        row = await s.scalar(select(Booking).where(Booking.code == code))
+        if row is None:
+            model = Ticket
+            row = await s.scalar(select(Ticket).where(Ticket.code == code))
+        owner = "booking_id" if model is Booking else "ticket_id"
+        place = (
+            Allocation.booking_id == row.id
+            if model is Booking
+            else Allocation.session_id == row.session_id
+        )
+        seats = select(Ticket.id).where(Ticket.code.like(f"{code.rsplit('-', 1)[0]}-%"))
+        payloads = await s.scalars(select(OutboxEvent.payload))
+        return {
+            "row": {c.name: getattr(row, c.name) for c in model.__table__.columns},
+            "active": await count(select(Allocation.id).where(place, Allocation.active)),
+            "seats": await count(seats.where(Ticket.payment_status != "cancelled")),
+            "ledger": await count(
+                select(PaymentEntryItem.id).where(getattr(PaymentEntryItem, owner) == row.id)
+            ),
+            "audit": await count(select(AuditLog.id).where(AuditLog.entity_code == code)),
+            "outbox": sum(p.get("code") == code for p in payloads),
+            "revenue": (await report_revenue.totals(s, current_tenant_id(), DAY, DAY)).revenue,
+        }
+
+
+async def _two_items(kind: str, admin, staff, clock) -> tuple[list[str], int]:
+    """Hai mục cùng loại, chưa thu, trong ngày ``DAY``; kèm giờ kết thúc."""
+    if kind == "booking":
+        return [(await new_booking(admin, staff))["code"] for _ in range(2)], 11
+    if kind == "recurring":
+        name = f"Định kỳ {uuid.uuid4().hex[:6]}"
+        orders = [
+            await create(
+                admin, await new_court(admin), name, random_phone(), DAY, (DAY.isoweekday(),)
+            )
+            for _ in range(2)
+        ]
+        return [o["bookings"][0]["code"] for o in orders], 20
+    clock(8)
+    ev, _ = await _today_session(admin, capacity=2, hours=(9, 11))
+    return [(await _register(staff, ev["code"])).json()["code"] for _ in range(2)], 11
+
+
+@pytest.mark.parametrize("paid", [True, False], ids=["paid", "unpaid"])
+@pytest.mark.parametrize("kind", ["booking", "ticket", "recurring"])
+async def test_cancel_stops_exactly_at_the_end_time(admin, staff, clock, kind, paid):
+    """Một giây trước giờ kết thúc còn hủy được (đã thu); đúng giờ thì không, dù đã thu hay chưa, và
+    lượt bị chặn không đổi tiền, chỗ, sổ, nhật ký, sự kiện."""
+    (first, second), end_hour = await _two_items(kind, admin, staff, clock)
+    version = 1
+    if paid:
+        for code in (first, second):
+            assert (await collect(admin, code)).status_code == 200
+        version = 2
+
+    clock(end_hour - 1, 59, 59)
+    seen = (await admin.get(f"{BK}/items/{second}")).json()  # hộp hủy mở lúc này
+    assert ("cancel" in seen["actions"]) is paid
+    r = await cancel(admin, first, version=version, refund_confirmed=paid)
+    if paid:
+        assert r.status_code == 200, r.text
+    else:
+        assert r.status_code == 422 and code_of(r) == "E-PAY-5", r.text
+
+    clock(end_hour)  # bấm xác nhận sau khi buổi kết thúc
+    before = await _state_of(second)
+    for confirmed in (False, True):
+        r = await cancel(admin, second, version=version, refund_confirmed=confirmed)
+        assert r.status_code == 422 and code_of(r) == "E-PAY-10", r.text
+        assert r.json()["detail"]["message"] == "Buổi đã kết thúc, không hủy được nữa."
+    assert await _state_of(second) == before
+    item = (await admin.get(f"{BK}/items/{second}")).json()
+    assert "cancel" not in item["actions"] and item["cancel_phase"] is None
+
+
+async def test_ended_unpaid_booking_can_still_be_settled(admin, staff, clock):
+    """Buổi đã qua: Thu tiền và Không thu được vẫn làm được để dứt nợ."""
+    owed, lost = await new_booking(admin, staff), await new_booking(admin, staff)
+    clock(13)
+    item = (await admin.get(f"{BK}/items/{owed['code']}")).json()
+    assert item["actions"] == ["collect", "uncollectible"]
+    assert (await collect(admin, owed["code"])).status_code == 200
+    r = await admin.post(
+        f"{BK}/items/{lost['code']}/uncollectible",
+        json={"reason": "Khách bỏ về", "version": 1},
+        headers=idem(),
+    )
+    assert r.status_code == 200, r.text
+
+
+async def test_ended_recurring_block_leaves_the_later_blocks_cancellable(admin, clock):
+    """Hủy cả đơn định kỳ: buổi đã qua vào ``skipped``, các buổi sau hủy như cũ."""
+    court = await new_court(admin)
+    name = f"Định kỳ {uuid.uuid4().hex[:6]}"
+    order = await create(admin, court, name, random_phone(), DAY, (DAY.isoweekday(),))
+    codes = [b["code"] for b in order["bookings"]]
+    assert len(codes) > 1
+    clock(20)  # buổi đầu 18–20h vừa kết thúc
+    url = f"{FD}/orders/{order['order_code']}"
+    preview = (await admin.get(f"{url}/cancel-preview")).json()
+    assert preview["skipped"] == [{"code": codes[0], "reason": "started"}]
+    r = await admin.post(f"{url}/cancel", json={"reason": REASON, "codes": codes}, headers=idem())
+    assert r.status_code == 200, r.text
+    assert r.json()["cancelled"] == codes[1:]
+    assert r.json()["skipped"] == [{"code": codes[0], "reason": "started"}]
+
+
+async def _cancelled_after_end(admin, code: str) -> dict:
+    """Dữ liệu cũ (T-052 từng cho hủy buổi đã qua): hủy lúc đang chơi rồi dời giờ hủy tới giờ kết
+    thúc. Trả payload ``booking.cancelled`` như bản cũ đã ghi (``past`` = true)."""
+    r = await cancel(admin, code, version=2, refund_confirmed=True)
+    assert r.status_code == 200, r.text
+    async with SessionLocal() as s:
+        await s.execute(
+            update(Booking).where(Booking.code == code).values(cancelled_at=Booking.end_at)
+        )
+        await s.commit()
+    return {**await outbox_payload(code), "past": True}
+
+
+async def test_old_past_cancel_event_does_not_touch_the_room(admin, staff, people, clock):
+    """Sự kiện cũ ``past`` còn trong hàng đợi: phòng không đổi, không báo; chủ đơn được báo hủy."""
     owner, asker = await people("Chủ Đơn"), await people("Xin Vào")
     b, room = await _room_of(admin, staff, owner)
     code = b["code"]
     got = await post(asker.client, f"/{room.id}/join-requests", {"version": room.version})
     assert got.status_code == 200, got.text
     assert (await collect(admin, code)).status_code == 200
-    async with SessionLocal() as s:
-        court_id = await s.scalar(select(Booking.resource_id).where(Booking.code == code))
-    totals_before, slots_before = await _report(court_id)
-    params = {"from": DAY.isoformat(), "to": DAY.isoformat()}
-    cards_before = (await admin.get(f"{BK}/transactions", params=params)).json()["cards"]
+    clock(10, 30)
+    payload = await _cancelled_after_end(admin, code)
 
-    clock(12)
-    r = await cancel(admin, code, version=2)
-    assert r.status_code == 422 and code_of(r) == "E-PAY-7"
-    r = await cancel(admin, code, version=2, refund_confirmed=True)
-    assert r.status_code == 200, r.text
-    amount = b["payment"]["amount"]
-    assert r.json()["payment"]["refund_amount"] == amount
-
-    totals_after, slots_after = await _report(court_id)
-    assert totals_after.revenue == totals_before.revenue - amount
-    assert slots_after == slots_before - 1
-    cards = (await admin.get(f"{BK}/transactions", params=params)).json()["cards"]
-    assert cards["cash"] == cards_before["cash"]
-    assert cards["refund"] == cards_before["refund"] + amount
-
-    payload = await outbox_payload(code)
-    assert payload["past"] is True
     await events.publish(events.BOOKING_CANCELLED, {"tenant_id": 1, **payload})
     async with SessionLocal() as s:
         await lifecycle._close_any_cancelled(s, at(12))  # job cũng không đóng
@@ -944,7 +1060,8 @@ async def test_past_paid_booking_cancels_without_touching_the_room(admin, staff,
 async def test_playing_paid_booking_frees_the_court_and_closes_the_room(
     admin, staff, people, clock
 ):
-    """AC4, AC7: sân trống luôn; trận dở -> abandoned, trận đã xong giữ nguyên và vẫn tính."""
+    """AC4, AC7: trừ doanh thu (ngày hủy – T-057), công suất giảm, sân trống luôn; trận dở ->
+    abandoned, trận đã xong giữ nguyên và vẫn tính."""
     owner, asker = await people("Chủ Đơn"), await people("Xin Vào")
     b, room = await _room_of(admin, staff, owner)
     code = b["code"]
@@ -953,10 +1070,25 @@ async def test_playing_paid_booking_frees_the_court_and_closes_the_room(
     await add_match(room.id, 1, [owner.customer_id], [-1], status="finished", win="a")
     await add_match(room.id, 2, [owner.customer_id], [-1], status="playing", win="a")
     assert (await collect(admin, code)).status_code == 200
+    async with SessionLocal() as s:
+        court_id = await s.scalar(select(Booking.resource_id).where(Booking.code == code))
+    totals_before, slots_before = await _report(court_id)
+    params = {"from": DAY.isoformat(), "to": DAY.isoformat()}
+    cards_before = (await admin.get(f"{BK}/transactions", params=params)).json()["cards"]
 
     clock(10, 30)
+    r = await cancel(admin, code, version=2)
+    assert r.status_code == 422 and code_of(r) == "E-PAY-7"
     r = await cancel(admin, code, version=2, refund_confirmed=True)
     assert r.status_code == 200, r.text
+    amount = b["payment"]["amount"]
+    assert r.json()["payment"]["refund_amount"] == amount
+    totals_after, slots_after = await _report(court_id)
+    assert totals_after.revenue == totals_before.revenue - amount
+    assert slots_after == slots_before - 1
+    cards = (await admin.get(f"{BK}/transactions", params=params)).json()["cards"]
+    assert cards["cash"] == cards_before["cash"]
+    assert cards["refund"] == cards_before["refund"] + amount
     assert code not in await calendar_codes(admin)
     r = await book(
         staff, b["court"]["code"], 11, customer=temp("Khách Sau", random_phone()), day=DAY
@@ -987,8 +1119,8 @@ async def test_playing_paid_booking_frees_the_court_and_closes_the_room(
     assert (stats.matches, stats.wins, stats.sessions) == (1, 1, 1)
 
 
-async def test_past_paid_ticket_cancels_and_event_keeps_the_court(admin, staff, clock):
-    """AC10: vé đã thu của sự kiện đã diễn ra hủy được; chưa thu thì không; sự kiện vẫn còn."""
+async def test_playing_paid_ticket_cancels_and_event_keeps_the_court(admin, staff, clock):
+    """AC10: vé đã thu của sự kiện đang diễn ra hủy được; chưa thu thì không; sự kiện vẫn còn."""
     clock(13)
     ev, _ = await _today_session(admin, capacity=2)
     paid = (await _register(staff, ev["code"])).json()
@@ -1001,15 +1133,15 @@ async def test_past_paid_ticket_cancels_and_event_keeps_the_court(admin, staff, 
             return (await report_revenue.totals(s, tid, DAY, DAY)).revenue
 
     before = await revenue()
-    clock(17)
+    clock(15)
     item = (await admin.get(f"{BK}/items/{paid['code']}")).json()
-    assert item["cancel_phase"] == "past" and "cancel" in item["actions"]
+    assert item["cancel_phase"] == "playing" and "cancel" in item["actions"]
     r = await cancel(admin, unpaid["code"])
     assert r.status_code == 422 and code_of(r) == "E-PAY-5"
     r = await cancel(admin, paid["code"], version=2, refund_confirmed=True)
     assert r.status_code == 200, r.text
     assert await revenue() == before - paid["payment"]["amount"]
-    assert (await outbox_payload(paid["code"]))["past"] is True
+    assert (await outbox_payload(paid["code"]))["past"] is False
 
     view = (await admin.get(f"{BK}/sessions/{ev['code']}")).json()
     assert view["status"] == "active" and view["taken"] == 1
@@ -1046,39 +1178,36 @@ async def test_cancel_and_save_result_race_stays_consistent(admin, staff, people
     assert match.status == ("finished" if saved.status_code == 200 else "abandoned")
 
 
-@pytest.mark.parametrize(
-    ("minute_at", "writable"),
-    [((10, 59), False), ((11, 0), True)],
-    ids=["one_minute_before_end", "exactly_at_end"],
-)
-async def test_room_write_after_cancel_depends_on_end_time(
-    admin, staff, people, clock, minute_at, writable
-):
-    """Hủy trước giờ kết thúc: phòng dừng ngay (E-ROOM-1). Từ giờ kết thúc trở đi chỉ là trừ tiền:
-    trận vừa đánh vẫn lưu được tới khi hết ân hạn; sự kiện và job đều không đóng phòng này."""
+@pytest.mark.parametrize("old_past", [False, True], ids=["before_end", "old_cancel_at_end"])
+async def test_room_write_after_cancel_depends_on_end_time(admin, staff, people, clock, old_past):
+    """Hủy trước giờ kết thúc: phòng dừng ngay (E-ROOM-1). Dữ liệu cũ hủy từ giờ kết thúc trở đi
+    chỉ là trừ tiền: trận vừa đánh vẫn lưu được tới khi hết ân hạn; sự kiện và job đều không đóng
+    phòng này."""
     host = await people("Chủ Phòng")
     b, room = await _room_of(admin, staff, host)
     await add_match(room.id, 1, [host.customer_id], [-1], status="finished", win="a")
     await add_match(room.id, 2, [host.customer_id], [-1], status="playing", win="a")
     assert (await collect(admin, b["code"])).status_code == 200
 
-    clock(*minute_at)
-    r = await cancel(admin, b["code"], version=2, refund_confirmed=True)
-    assert r.status_code == 200, r.text
+    clock(10, 59)
+    if old_past:
+        payload = await _cancelled_after_end(admin, b["code"])
+    else:
+        r = await cancel(admin, b["code"], version=2, refund_confirmed=True)
+        assert r.status_code == 200, r.text
+        payload = await outbox_payload(b["code"])
     version = (await host.client.get(f"{MA}/rooms/{room.id}")).json()["version"]
     saved = await post(
         host.client,
         f"/{room.id}/matches/2/result",
         {"score_a": 21, "score_b": 15, "version": version},
     )
-    if writable:
+    if old_past:
         assert saved.status_code == 200, saved.text
     else:
         assert saved.status_code == 409 and code_of(saved) == "E-ROOM-1", saved.text
 
-    await events.publish(
-        events.BOOKING_CANCELLED, {"tenant_id": 1, **await outbox_payload(b["code"])}
-    )
+    await events.publish(events.BOOKING_CANCELLED, {"tenant_id": 1, **payload})
     async with SessionLocal() as s:
         await lifecycle._close_any_cancelled(s, datetime.now(UTC))
         await s.commit()
@@ -1087,13 +1216,14 @@ async def test_room_write_after_cancel_depends_on_end_time(
         match = await s.scalar(
             select(PlayMatch).where(PlayMatch.room_id == room.id, PlayMatch.no == 2)
         )
-    assert status == ("open" if writable else "closed")
-    assert match.status == ("finished" if writable else "abandoned")
+    assert status == ("open" if old_past else "closed")
+    assert match.status == ("finished" if old_past else "abandoned")
 
 
 async def test_cancelled_after_end_takes_no_new_people(admin, staff, people, clock):
-    """T-054: buổi hủy sau giờ kết thúc còn trong ân hạn: người trong phòng ghi được (T-052), nhưng
-    không ai xin vào hay nhận lời mời được nữa, và người ngoài không đọc được phòng."""
+    """T-054, dữ liệu cũ: buổi hủy sau giờ kết thúc còn trong ân hạn: người trong phòng ghi được
+    (T-052), nhưng không ai xin vào hay nhận lời mời được nữa, và người ngoài không đọc được
+    phòng."""
     host, asker, invited = await people("Host"), await people("Xin Vào"), await people("Được Mời")
     b, room = await _room_of(admin, staff, host)
     r = await post(
@@ -1101,8 +1231,8 @@ async def test_cancelled_after_end_takes_no_new_people(admin, staff, people, clo
     )
     assert r.status_code == 200, r.text
     assert (await collect(admin, b["code"])).status_code == 200
-    clock(11)
-    assert (await cancel(admin, b["code"], version=2, refund_confirmed=True)).status_code == 200
+    clock(10, 30)
+    await _cancelled_after_end(admin, b["code"])
 
     assert (await host.client.get(f"{MA}/rooms/{room.id}")).status_code == 200
     assert (await asker.client.get(f"{MA}/rooms/{room.id}")).status_code == 404
@@ -1120,15 +1250,15 @@ async def test_cancelled_after_end_takes_no_new_people(admin, staff, people, clo
 
 
 async def test_cancelled_after_end_host_cannot_invite_or_approve(admin, staff, people, clock):
-    """T-054 (như xin vào / nhận lời mời): buổi hủy sau giờ kết thúc -> Host không mời thêm, không
-    duyệt yêu cầu xin vào còn treo (E-ROOM-1); từ chối thì vẫn được."""
+    """T-054, dữ liệu cũ (như xin vào / nhận lời mời): buổi hủy sau giờ kết thúc -> Host không mời
+    thêm, không duyệt yêu cầu xin vào còn treo (E-ROOM-1); từ chối thì vẫn được."""
     host, asker, late = await people("Host"), await people("Xin Trước"), await people("Mời Sau")
     b, room = await _room_of(admin, staff, host)
     r = await post(asker.client, f"/{room.id}/join-requests", {"version": room.version})
     assert r.status_code == 200, r.text
     assert (await collect(admin, b["code"])).status_code == 200
-    clock(11)
-    assert (await cancel(admin, b["code"], version=2, refund_confirmed=True)).status_code == 200
+    clock(10, 30)
+    await _cancelled_after_end(admin, b["code"])
 
     version = (await host.client.get(f"{MA}/rooms/{room.id}")).json()["version"]
     r = await post(host.client, f"/{room.id}/invites", {"phone": late.phone, "version": version})

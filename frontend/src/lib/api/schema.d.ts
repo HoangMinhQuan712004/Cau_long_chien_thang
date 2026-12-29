@@ -3126,11 +3126,12 @@ export interface paths {
         put?: never;
         /**
          * Cancel Item
-         * @description Hủy một booking hoặc vé (chỉ Admin, T-052): đã thu hủy được mọi lúc, kể cả đang chơi và đã
-         *     qua; chưa thu chỉ trước giờ bắt đầu. Nhả khung / chỗ ngay, không tự hoàn tiền.
+         * @description Hủy một booking hoặc vé (chỉ Admin, T-052): đã thu hủy được tới trước giờ kết thúc, kể cả
+         *     đang chơi; chưa thu chỉ trước giờ bắt đầu. Nhả khung / chỗ ngay, không tự hoàn tiền.
          *
-         *     422 E-001 (lý do) · E-PAY-5 (đã bắt đầu mà chưa thu) · E-PAY-7 (đã thu mà chưa xác nhận hoàn) ·
-         *     409 E-PAY-6 (đã hủy / Không thu được) · E-012 (``version`` cũ) · 404.
+         *     422 E-001 (lý do) · E-PAY-5 (đang chơi mà chưa thu) · E-PAY-7 (đã thu mà chưa xác nhận hoàn) ·
+         *     E-PAY-10 (buổi đã kết thúc) · 409 E-PAY-6 (đã hủy / Không thu được) · E-012 (``version`` cũ) ·
+         *     404.
          */
         post: operations["cancel_item_api_v1_front_desk_items__code__cancel_post"];
         delete?: never;
@@ -5043,7 +5044,7 @@ export interface components {
              * Cancel Phase
              * @description Lúc này so với giờ chơi, để popup chọn câu cảnh báo (T-052); null: không hủy được
              */
-            cancel_phase?: ("before" | "playing" | "past") | null;
+            cancel_phase?: ("before" | "playing") | null;
         };
         /** ItemPayment */
         ItemPayment: {
