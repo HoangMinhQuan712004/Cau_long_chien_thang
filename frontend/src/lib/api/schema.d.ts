@@ -3112,6 +3112,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/court-videos/days/{day}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Day
+         * @description Các sân có video trong ngày và số clip từng khung 30 phút, cho cả hai loại.
+         */
+        get: operations["get_day_api_v1_court_videos_days__day__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/court-videos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Videos
+         * @description Video một sân trong ngày; ``slot`` lọc một khung 30 phút (giờ VN).
+         */
+        get: operations["list_videos_api_v1_court_videos_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/rackets": {
         parameters: {
             query?: never;
@@ -4947,6 +4987,70 @@ export interface components {
             /** Is Active */
             is_active: boolean;
         };
+        /** CourtVideoCourt */
+        CourtVideoCourt: {
+            /** Court Code */
+            court_code: string;
+            /** Court Name */
+            court_name: string;
+            /** Play */
+            play: components["schemas"]["CourtVideoSlot"][];
+            /** Speed */
+            speed: components["schemas"]["CourtVideoSlot"][];
+        };
+        /** CourtVideoDay */
+        CourtVideoDay: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /**
+             * First Day
+             * @description Ngày cũ nhất còn video (mọi sân)
+             */
+            first_day: string | null;
+            /** Last Day */
+            last_day: string | null;
+            /** Courts */
+            courts: components["schemas"]["CourtVideoCourt"][];
+        };
+        /** CourtVideoList */
+        CourtVideoList: {
+            /** Items */
+            items: components["schemas"]["CourtVideoOut"][];
+        };
+        /** CourtVideoOut */
+        CourtVideoOut: {
+            /** Id */
+            id: number;
+            /**
+             * Start At
+             * Format: date-time
+             */
+            start_at: string;
+            /** Duration S */
+            duration_s: number;
+            /** Speed Kmh */
+            speed_kmh?: number | null;
+            /**
+             * Impact Offset S
+             * @description Cú đập ở giây thứ mấy của clip
+             */
+            impact_offset_s?: number | null;
+            /** Url */
+            url: string;
+        };
+        /** CourtVideoSlot */
+        CourtVideoSlot: {
+            /**
+             * Slot
+             * @description Đầu khung 30 phút, giờ VN: HH:00 hoặc HH:30
+             */
+            slot: string;
+            /** Count */
+            count: number;
+        };
         /**
          * CurrentMatchOut
          * @description Trận vừa bốc (``drawn``) hoặc đang chơi (``playing``) – mốc 2.
@@ -6226,12 +6330,12 @@ export interface components {
         /** MenuOrderIn */
         MenuOrderIn: {
             /** Order */
-            order: ("baoCao" | "san" | "datSan" | "donDatSan" | "theoDoiSan" | "hoiVien" | "lichSu" | "kyLuc" | "thanhToan" | "nhanVien")[];
+            order: ("baoCao" | "san" | "datSan" | "donDatSan" | "theoDoiSan" | "hoiVien" | "lichSu" | "kyLuc" | "xemLaiVideo" | "thanhToan" | "nhanVien")[];
         };
         /** MenuOrderOut */
         MenuOrderOut: {
             /** Order */
-            order: ("baoCao" | "san" | "datSan" | "donDatSan" | "theoDoiSan" | "hoiVien" | "lichSu" | "kyLuc" | "thanhToan" | "nhanVien")[];
+            order: ("baoCao" | "san" | "datSan" | "donDatSan" | "theoDoiSan" | "hoiVien" | "lichSu" | "kyLuc" | "xemLaiVideo" | "thanhToan" | "nhanVien")[];
         };
         /** MetricOut */
         MetricOut: {
@@ -15898,6 +16002,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminSpeedRecordRow"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_day_api_v1_court_videos_days__day__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                day: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourtVideoDay"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_videos_api_v1_court_videos_get: {
+        parameters: {
+            query: {
+                kind: "play" | "speed";
+                court: string;
+                date: string;
+                slot?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourtVideoList"];
                 };
             };
             /** @description Validation Error */

@@ -487,6 +487,7 @@ ShuttleTrack là ứng dụng camera đo tốc độ cú đập, chạy ở máy
 | Server → trình duyệt | Websocket `/api/v1/member-area/records/live` (hội viên đã đăng nhập, Origin của web) | Số đo máy đo vừa ghi → `record.new`; video vừa gắn → `record.video`; mỗi tin kèm thẻ số đo đã ẩn danh theo người xem như Bảng xếp hạng. Worker phát qua kênh Redis `records:live` (chỉ `event` + `record_id`). Màn Bảng xếp hạng hiện popup "Chúc mừng … đã đạt … km/h", đóng popup và tải lại khi video có; màn Video & kỷ lục tải lại khi video có. Hết phiên → mã đóng `4401`, FE làm mới phiên rồi nối lại. |
 | Trình duyệt → MinIO máy đo | `GET /api/v1/clips/{bucket}/{object}` | Phát video qua chính domain web (MinIO của máy đo chỉ `http`): chuyển tiếp có `Range`, chỉ bucket `CLIPS_BUCKET`, chỉ `.mp4` / `.webm`. |
 | Máy đo → server | MQTT `badminton/court/{mã sân}/status` (retained) | Trạng thái sân phía máy đo (`idle`, `starting`, `running`, `error` kèm mã lỗi); lưu ở bảng `device_court`, ghi log. |
+| Máy đo → server | MQTT `badminton/court/{mã sân}/video` (QoS 1) | `video.added`: một clip vừa tải lên bucket riêng (`play` = một phút trận đấu, `speed` = cú đập nhanh ±10 giây); `video.removed`: các clip máy đo đã xóa vì quá số lượng giữ. Lưu ở bảng `court_video`, xem mục "Xem lại video". |
 | Server → máy đo | Redis `badminton:record:day\|week\|month\|year:…` | Mốc phải vượt của ngày, tuần (ISO), tháng, năm theo giờ VN = số đo cao nhất đã duyệt của kỳ (cùng điều kiện Bảng xếp hạng), `0` khi chưa có. Worker ghi mỗi phút, ngay sau mỗi số đo máy đo, và tạo sẵn khóa của kỳ sắp tới 10 phút trước khi kỳ bắt đầu. |
 
 Quy tắc đã chốt (người dùng, 23/11):
@@ -510,6 +511,22 @@ Cách chạy: lệnh trận suy từ DB (trận `playing` của phòng còn mở
 | `RECORD_MARK_PREFIX` | `badminton:record` | Phải trùng `live.redis.key_prefix` của ShuttleTrack. Mốc ghi vào Redis của `REDIS_URL` (db 0). |
 | `CLIPS_ORIGIN` | trống | Địa chỉ MinIO của máy đo (`http://<máy chủ>:9000`). **Trống = tắt** route `/api/v1/clips/…` (404). Bucket phải cho đọc ẩn danh. ShuttleTrack đặt `live.minio.public_url = https://<domain web>/api/v1/clips`. |
 | `CLIPS_BUCKET` | `badminton-clips` | Bucket video của máy đo; route chỉ phát bucket này. |
+
+### Xem lại video của sân
+
+Mục **Xem lại video** (khu hội viên `/hoi-vien/xem-lai-video`, khu quản trị `/admin/xem-lai-video`; module `backend/app/modules/court_videos/`): chọn **Trận đấu** hoặc **Cú đập nhanh**, ngày, sân, khung 30 phút. Các clip một phút của khung phát nối tiếp trên một thanh thời gian, không ghép file.
+
+- Chỉ người đã đăng nhập xem được (hội viên, nhân viên, Admin); link file `/api/v1/court-videos/{id}/file` mở khi chưa đăng nhập trả 401. Không có quyền riêng trong tab Phân quyền.
+- Bucket **không** mở công khai: API ký yêu cầu bằng tài khoản MinIO chỉ có `s3:GetObject` trên bucket này. Không dùng tài khoản root hay tài khoản ghi của máy đo.
+- Máy đo tự xóa clip cũ (1000 clip mỗi loại mỗi sân, chỉnh ở ShuttleTrack); web xóa theo tin `video.removed`. Web không xóa file.
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `COURT_VIDEOS_ORIGIN` | trống | `http://<máy chủ MinIO>:9000`. Trống = danh sách vẫn có, file trả 404. |
+| `COURT_VIDEOS_BUCKET` | `badminton-videos` | Phải trùng `live.library.bucket` của ShuttleTrack; tin của bucket khác bị bỏ. |
+| `COURT_VIDEOS_ACCESS_KEY`, `COURT_VIDEOS_SECRET_KEY` | trống | Tài khoản MinIO chỉ đọc. `COURT_VIDEOS_SECRET_KEY` là **secret**. |
+
+**Cần khi lên:** migration `b81d4f6a0c37` (chỉ thêm bảng `court_video`), các biến trên vào `.env`, khởi động lại API và worker. Worker phải chạy bản này **trước khi** bật thư viện video ở máy đo: tin gửi trước lúc worker đăng ký topic `video` không được giao lại.
 
 Phía ShuttleTrack: mỗi luồng camera đặt **Mã sân** = mã sân ở đây (`S01`, …), bật MQTT tới cùng broker, và đọc Redis của môi trường này. Redis trong compose không mở cổng ra ngoài; máy ShuttleTrack ở nơi khác đọc qua đường hầm SSH (`deploy/prod/redis_tunnel.sh` của repo ShuttleTrack).
 

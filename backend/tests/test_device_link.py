@@ -635,7 +635,9 @@ async def test_link_subscribes_publishes_and_acks_after_handling(monkeypatch):
     assert await conn.publish("t", {"a": 1}, True) is False and client.published == []
     conn._on_connect(client, None, None, SimpleNamespace(is_failure=False), None)
     assert conn.connected
-    assert client.subscribed == [[("badminton/court/+/record", 1), ("badminton/court/+/status", 1)]]
+    assert client.subscribed == [
+        [(f"badminton/court/+/{kind}", 1) for kind in ("record", "status", "video")]
+    ]
     assert await conn.publish("badminton/court/S1/match", {"v": 1}, True) is True
     assert client.published == [("badminton/court/S1/match", '{"v":1}', 1, True)]
     client.confirm = False

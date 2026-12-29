@@ -20,6 +20,15 @@ export function ImageIcon(props: IconProps) {
   );
 }
 
+export function VideoIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="m16 13 5.22 3.48a.5.5 0 0 0 .78-.42V7.87a.5.5 0 0 0-.75-.43L16 10.5" />
+      <rect x="2" y="6" width="14" height="12" rx="2" />
+    </Svg>
+  );
+}
+
 export function UserPlusIcon(props: IconProps) {
   return (
     <Svg {...props}>

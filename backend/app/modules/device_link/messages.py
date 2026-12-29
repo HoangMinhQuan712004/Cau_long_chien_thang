@@ -6,6 +6,8 @@ Hợp đồng nằm ở ``docs/MATCH-FLOW.md`` của ShuttleTrack:
 - ``{prefix}/court/{sân}/record`` (máy đo -> server): ``shot.record`` – cú đập phá mốc kỷ lục,
   gửi ngay khi máy đo chấm xong; rồi ``shot.clip`` cùng ``shot_id`` khi video đã cắt và
   tải lên (hoặc lỗi);
+- ``{prefix}/court/{sân}/video`` (máy đo -> server): ``video.added`` / ``video.removed`` – clip từng
+  phút trận đấu và từng cú đập nhanh vừa tải lên bucket riêng / đã xóa vì cũ;
 - ``{prefix}/court/{sân}/status`` (máy đo -> server, retained): trạng thái sân phía máy đo.
 
 ``{sân}`` = mã sân (``resource_code``). Id người chơi = id hồ sơ hội viên (chuỗi số), mã trận =
@@ -19,6 +21,8 @@ import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+from app.core.config import settings
+from app.modules.court_videos.api import NewVideo
 from app.modules.play_rooms import api as rooms
 
 V = 1
@@ -27,6 +31,9 @@ COURT = re.compile(r"[A-Za-z0-9_-]{1,64}")
 MODES = {"2v2": "doubles", "1v1": "singles"}
 SLOTS = ("left", "right")
 REF_MAX = 96
+VIDEO_KINDS = ("play", "speed")
+VIDEO_REF = re.compile(r"[A-Za-z0-9_-]{1,128}")
+MAX_REMOVED = 100
 STATES = ("idle", "starting", "running", "error")
 
 
@@ -128,6 +135,13 @@ def _moment(data: dict, key: str) -> datetime:
     return at.astimezone(UTC)
 
 
+def _number(data: dict, key: str) -> float:
+    value = data.get(key)
+    if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
+        raise BadMessage(f"{key}: invalid")
+    return float(value)
+
+
 @dataclass(frozen=True)
 class ShotRecord:
     match_ref: str
@@ -153,16 +167,13 @@ def parse_record(raw: bytes) -> ShotRecord:
     data = _object(raw)
     if data.get("type") != "shot.record":
         raise BadMessage("type: invalid")
-    speed = data.get("speed_kmh")
-    if isinstance(speed, bool) or not isinstance(speed, int | float) or not math.isfinite(speed):
-        raise BadMessage("speed_kmh: invalid")
     clip = data.get("clip")
     url = clip.get("url") if isinstance(clip, dict) else None
     return ShotRecord(
         match_ref=_text(data, "match_id", REF_MAX) or "",
         shot_ref=_text(data, "shot_id", REF_MAX) or "",
         impact_at=_moment(data, "impact_utc"),
-        speed_kmh=float(speed),
+        speed_kmh=_number(data, "speed_kmh"),
         player_id=_text(data, "player_id", 64, optional=True),
         clip_url=url if isinstance(url, str) else None,
         test=data.get("test") is True,
@@ -225,4 +236,56 @@ def parse_status(raw: bytes) -> CourtStatus:
         error=_text(data, "error", 40, optional=True),
         match_ref=_text(data, "match_id", REF_MAX, optional=True),
         test=data.get("test") is True,
+    )
+
+
+@dataclass(frozen=True)
+class VideosRemoved:
+    refs: tuple[str, ...]
+
+
+def _video_ref(value: object, key: str) -> str:
+    if not isinstance(value, str) or not VIDEO_REF.fullmatch(value):
+        raise BadMessage(f"{key}: invalid")
+    return value
+
+
+def parse_video(court: str, raw: bytes) -> NewVideo | VideosRemoved:
+    """Tin trên topic ``video`` của ``court``. File phải nằm đúng bucket và đúng thư mục
+    ``{sân}/{loại}/{ngày}/`` – web ký yêu cầu đọc theo tên file này."""
+    data = _object(raw)
+    if data.get("type") == "video.removed":
+        refs = data.get("video_ids")
+        if not isinstance(refs, list) or not 0 < len(refs) <= MAX_REMOVED:
+            raise BadMessage("video_ids: invalid")
+        return VideosRemoved(tuple(_video_ref(r, "video_ids") for r in refs))
+    if data.get("type") != "video.added":
+        raise BadMessage("type: invalid")
+    ref = _video_ref(data.get("video_id"), "video_id")
+    kind = data.get("kind")
+    if kind not in VIDEO_KINDS:
+        raise BadMessage("kind: invalid")
+    if data.get("bucket") != settings.COURT_VIDEOS_BUCKET:
+        raise BadMessage("bucket: invalid")
+    key = data.get("object")
+    folder = rf"{re.escape(court)}/{kind}/\d{{4}}-\d\d-\d\d"
+    if not isinstance(key, str) or not re.fullmatch(rf"{folder}/{VIDEO_REF.pattern}\.mp4", key):
+        raise BadMessage("object: invalid")
+    duration, size = _number(data, "duration_s"), _number(data, "bytes")
+    if not 0 < duration <= 3600:
+        raise BadMessage("duration_s: invalid")
+    if not 0 < size < 2**40:
+        raise BadMessage("bytes: invalid")
+    speed = kind == "speed"
+    return NewVideo(
+        source_ref=ref,
+        court_code=court,
+        kind=kind,
+        start_at=_moment(data, "start_utc"),
+        duration_s=duration,
+        object_key=key,
+        size_bytes=int(size),
+        match_ref=_text(data, "match_id", REF_MAX, optional=True),
+        speed_kmh=_number(data, "speed_kmh") if speed else None,
+        impact_at=_moment(data, "impact_utc") if speed else None,
     )

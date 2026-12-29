@@ -21,6 +21,7 @@ from app.modules.auth import router as auth
 from app.modules.auth.session_renewal import AdminSessionRenewalMiddleware
 from app.modules.booking_engine import router as booking_engine
 from app.modules.content import router as content
+from app.modules.court_videos import router as court_videos
 from app.modules.front_desk import router as front_desk
 from app.modules.member_area import booking_router as member_booking
 from app.modules.member_area import home_router as member_home
@@ -101,6 +102,7 @@ for r in (
     records_tv.router,
     records_clips.router,
     records_admin.router,
+    court_videos.router,
     racket_router.router,
     member_me.router,
     front_desk.router,
