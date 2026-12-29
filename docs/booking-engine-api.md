@@ -1873,7 +1873,7 @@ Lỗi chung: 401 · 403 `E-AUTH-2` · 404 `E-NOT-FOUND` · 409 `E-ROOM-1` (đã 
 - **Giao diện** (`/hoi-vien/phong/{id}`): nút thêm người ở khung Thành viên mở hộp có hai lựa chọn, Khách vãng lai và Mời hội viên; dùng chung khung hộp (`add-player-dialog.tsx`) với màn Admin.
 - Khách do Host thêm mà thành Host thì quầy **không** tạo tài khoản được, trừ phòng do chính họ đặt sân (13.10).
 - Nhật ký `room.guest_added` (Host, mã HV, SĐT đã che), hiện ở Lịch sử thao tác, nhóm Phòng chơi.
-- **Migration `b6d1f4a82c37`:** nới CHECK `customer.source`; hạ cấp giữ hội viên, đưa nguồn về `counter`.
+- **Migration `b6d1f4a82c37`** (nối sau `b81d4f6a0c37` của Xem lại video): nới CHECK `customer.source`; hạ cấp giữ hội viên, đưa nguồn về `counter`.
 
 ## 14. Thông báo đẩy, Web Push (T-076, ADR-015, chưa vào `dev`)
 

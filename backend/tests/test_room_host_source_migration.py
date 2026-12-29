@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from tests import test_email_otp_migration as base
 from tests.test_email_otp_migration import migrate, run
 
-BEFORE = "c5f20b7d18ae"
+BEFORE = "b81d4f6a0c37"
 TARGET = "b6d1f4a82c37"
 old_db = base.old_db
 ADD = (

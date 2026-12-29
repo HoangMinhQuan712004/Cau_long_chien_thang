@@ -4,7 +4,7 @@ Chỉ nới CHECK của ``customer.source``, không đổi dữ liệu. Downgrad
 ``counter``.
 
 Revision ID: b6d1f4a82c37
-Revises: c5f20b7d18ae
+Revises: b81d4f6a0c37
 Create Date: 2026-12-29 19:30:00.000000
 
 """
@@ -14,7 +14,7 @@ from collections.abc import Sequence
 from alembic import op
 
 revision: str = "b6d1f4a82c37"
-down_revision: str | None = "c5f20b7d18ae"
+down_revision: str | None = "b81d4f6a0c37"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
