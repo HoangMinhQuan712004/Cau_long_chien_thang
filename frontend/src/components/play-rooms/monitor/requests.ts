@@ -1,8 +1,8 @@
 import "client-only";
 import { api, looseApi } from "@/lib/api/client";
-import type { components } from "@/lib/api/schema";
 import { toApiError, write } from "@/lib/api/write";
 import type { Read } from "@/components/member-area/requests";
+import type { GuestInput } from "../add-player-dialog";
 import type { Format } from "../types";
 import type { MonitorDay, MonitorRoomDetail } from "./types";
 
@@ -24,7 +24,6 @@ export const getMonitorRoom = (id: number) => read<MonitorRoomDetail>(() => api.
 // ---- Ghi: cần `version` của phòng, trả chi tiết mới nhất. `write()` giữ nguyên Idempotency-Key khi tự thử lại.
 
 const P = "/api/v1/play-rooms/admin";
-export type GuestInput = Omit<components["schemas"]["AddGuestIn"], "version">;
 
 const post = (path: string, body?: Record<string, unknown>) => write<MonitorRoomDetail>((key) => looseApi.POST(`${P}${path}`, { body, headers: { "Idempotency-Key": key } }));
 const put = (path: string, body: Record<string, unknown>) => write<MonitorRoomDetail>((key) => looseApi.PUT(`${P}${path}`, { body, headers: { "Idempotency-Key": key } }));

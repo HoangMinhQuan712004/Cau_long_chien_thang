@@ -2158,7 +2158,7 @@ export interface paths {
          *
          *     422 E-001/E-002 · 403 E-ROOM-7 · 409 E-MEM-11 (đã có tài khoản: dùng lời mời) / E-MEM-12 (nhờ
          *     quầy, một câu cho mọi lý do) / E-ROOM-13 (chọn trình độ trong khoảng) / E-ROOM-1/2/4/6 · 429
-         *     E-SEC-5 (> 15 lần / ngày, tính cả lần lỗi).
+         *     E-ROOM-18 (> 15 lần / ngày, tính cả lần lỗi).
          */
         post: operations["add_guest_api_v1_member_area_rooms__room_id__guests_post"];
         delete?: never;

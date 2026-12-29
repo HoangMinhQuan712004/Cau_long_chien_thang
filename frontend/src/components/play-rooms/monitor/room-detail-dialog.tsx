@@ -11,14 +11,15 @@ import { type ApiError, errorText, type WriteResult } from "@/lib/api/write";
 import { cn } from "@/lib/cn";
 import { toast } from "@/lib/feedback";
 import { formatTime } from "@/lib/format";
+import { type AddKit, type AddOutcome, AddPlayerDialog, type Placed } from "../add-player-dialog";
 import { ConfirmDialog } from "../confirm-dialog";
 import { MatchBoard } from "../match-board";
 import { ResultDialog } from "../room-dialogs";
 import { FORMAT_LABEL, MAX_MEMBERS } from "../types";
 import { type Saved, useLineup } from "../use-lineup";
 import { hourRange, tierRangeText } from "../utils";
-import { type AddOutcome, AddPlayerDialog } from "./add-player-dialog";
 import { boardOf, HOST_NOT_READY, hostReady } from "./board";
+import { memberError, MemberSearch } from "./member-search";
 import { personMeta, personName, teamNames } from "./person";
 import * as roomApi from "./requests";
 import { Score } from "./score";
@@ -45,6 +46,19 @@ type Props = {
 };
 
 type Dialog = null | { kind: "add" | "result" | "account" } | { kind: "kick" | "transfer"; m: MonitorMember };
+
+/** Lỗi khi Admin thêm khách mới: số của hội viên thì gợi ý thêm luôn người đó. */
+function placeAdminError(e: ApiError, kit: AddKit, tierText: string | null, addMember: (code: string) => Promise<AddOutcome>): Placed | undefined {
+  const name = String(e.extra.full_name ?? "khác");
+  const code = e.extra.member_code;
+  if (e.code === "E-MEM-1") return { phone: `Số này đã có hồ sơ khách tên ${name}. Kiểm tra lại họ tên hoặc số điện thoại.` };
+  if (e.code === "E-MEM-10") return { phone: errorText(e) };
+  if (e.code !== "E-018") return undefined;
+  if (typeof code !== "string") return { phone: errorText(e) };
+  // Người này bị từ chối: câu của hội viên có sẵn, ngay dưới ô số điện thoại
+  const onPick = () => void kit.add(name, () => addMember(code), (err) => kit.place({ phone: memberError(err, tierText) }));
+  return { offer: { text: `Số này là hội viên ${name}`, label: "Thêm người này", onPick } };
+}
 
 /** Đặt `key` theo phòng: bản nháp đội hình và hộp đang mở không lẫn sang phòng khác. */
 export function RoomDetailDialog({ target, live, access, onClose, onChanged }: Props) {
@@ -119,6 +133,7 @@ export function RoomDetailDialog({ target, live, access, onClose, onChanged }: P
     const r = await send(fn);
     return r.ok || r.error || r.closed ? r : { ...r, note: `${r.note} Bấm thêm lần nữa.` };
   };
+  const addMember = (code: string) => add((i, v) => roomApi.addMember(i, code, v));
   /** Như `send` cho sân đấu và hộp xác nhận: phòng vừa đổi thì báo bằng toast. */
   async function save(fn: Parameters<typeof send>[0]): Promise<Saved & { detail?: MonitorRoomDetail }> {
     const r = await send(fn);
@@ -333,11 +348,26 @@ export function RoomDetailDialog({ target, live, access, onClose, onChanged }: P
           count={detail.members.length}
           writable={detail.writable}
           tierText={tierText}
-          inRoom={new Set(detail.members.flatMap((m) => (m.member_code ? [m.member_code] : [])))}
-          canCreate={access.createMember}
-          canSearch={access.searchMembers}
-          onGuest={(g) => add((i, v) => roomApi.addGuest(i, g, v))}
-          onMember={(code) => add((i, v) => roomApi.addMember(i, code, v))}
+          guest={
+            access.createMember
+              ? {
+                  label: "Khách mới",
+                  note: "Khách thành hội viên, đăng nhập bằng số điện thoại; mật khẩu ban đầu cũng là số đó.",
+                  submit: (g) => add((i, v) => roomApi.addGuest(i, g, v)),
+                  place: (e, kit) => placeAdminError(e, kit, tierText, addMember),
+                }
+              : null
+          }
+          other={
+            access.searchMembers
+              ? {
+                  label: "Hội viên có sẵn",
+                  render: (kit, inputRef) => (
+                    <MemberSearch kit={kit} inputRef={inputRef} tierText={tierText} canCreate={access.createMember} onMember={addMember} inRoom={new Set(detail.members.flatMap((m) => (m.member_code ? [m.member_code] : [])))} />
+                  ),
+                }
+              : null
+          }
           onClose={() => setDialog(null)}
         />
       ) : null}

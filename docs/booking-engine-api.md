@@ -1865,11 +1865,12 @@ Lỗi chung: 401 · 403 `E-AUTH-2` · 404 `E-NOT-FOUND` · 409 `E-ROOM-1` (đã 
 - **Không tạo tài khoản** (khác 13.10): mật khẩu ban đầu của sân là SĐT, nên Host mà tạo được tài khoản thì vào được số của người khác. Khách thành hội viên có mã HV, `source = room_host` ("Host thêm").
 - **SĐT đã có hồ sơ:** hồ sơ tạm hoặc hội viên chưa có tài khoản mà tên khớp (bỏ dấu, hoa thường, khoảng trắng) thì dùng đúng hồ sơ đó, không ghi đè gì. Hội viên đã có tài khoản → 409 `E-MEM-11` (dùng Mời hội viên). Mọi lý do khác (tên không khớp, Ngừng, số của Admin / NV, tài khoản khóa hoặc chưa xác minh, trình độ trong hồ sơ ngoài khoảng của phòng) → **cùng một** 409 `E-MEM-12` "Chưa thêm được người này. Nhờ quầy hỗ trợ.", không trường kèm.
 - Phòng có khoảng hạng: bắt buộc `tier` trong khoảng, không thì 409 `E-ROOM-13` (xét trước khi tra SĐT).
-- **15 lần / Host / ngày**, mọi phòng, tính cả lần lỗi → 429 `E-SEC-5`.
+- **15 lần / Host / ngày**, mọi phòng, tính cả lần lỗi → 429 `E-ROOM-18` kèm `Retry-After`.
 - Lỗi khác: 422 `E-001` / `E-002` · 403 `E-ROOM-7` · 404 · 409 `E-ROOM-1` / `2` / `4` / `6`.
 - `RoomDetail.members[].is_guest`: người chưa có tài khoản. **Chỉ Host thấy**, người khác luôn nhận `false`. Không chuyển Host được cho họ.
 - **Khách đăng ký sau** bằng đúng số: nhận lại hồ sơ, mã HV và lịch sử chơi; Họ tên lấy theo khách tự nhập (chỉ lần đầu), `source` đổi thành `self_register`.
 - **Xếp hạng, kỷ lục, TV** tính cả hội viên Hoạt động chưa có tài khoản nào. Người có tài khoản bị khóa hoặc chưa xác minh vẫn không lên; tắt hiện tên vẫn ẩn danh.
+- **Giao diện** (`/hoi-vien/phong/{id}`): nút thêm người ở khung Thành viên mở hộp có hai lựa chọn, Khách vãng lai và Mời hội viên; dùng chung khung hộp (`add-player-dialog.tsx`) với màn Admin.
 - `host_needs_account` và lệnh mở phòng (13.10) áp cả cho Host là hội viên chưa có tài khoản.
 - Nhật ký `room.guest_added` (Host, mã HV, SĐT đã che), hiện ở Lịch sử thao tác, nhóm Phòng chơi.
 - **Migration `b6d1f4a82c37`:** nới CHECK `customer.source`; hạ cấp giữ hội viên, đưa nguồn về `counter`.

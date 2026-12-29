@@ -306,7 +306,7 @@ async def test_fifteen_tries_a_day_counting_failures(staff, admin, people, phone
         r = await add(host.client, room.id, "Khách", f"12{i}")  # sai định dạng cũng tính
         assert r.status_code == 422 and code_of(r) == "E-002"
     r = await add(host.client, second.id, "Khách Hai", phones())
-    assert r.status_code == 429 and code_of(r) == "E-SEC-5"
+    assert r.status_code == 429 and code_of(r) == "E-ROOM-18" and int(r.headers["retry-after"]) > 0
     other, his_room = await host_room(people, staff, admin, "Chủ Khác")
     assert (await add(other.client, his_room.id, "Khách Ba", phones())).status_code == 200
 

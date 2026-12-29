@@ -515,7 +515,7 @@ async def add_guest_by_host(
         "room.guest", str(me.customer_id), GUESTS_PER_DAY, 86400
     )  # đếm cả lần lỗi – chống dò SĐT, chống tạo rác (KV-5)
     if retry_after is not None:
-        raise ratelimit.too_many(retry_after)
+        raise errors.guest_limit(GUESTS_PER_DAY, retry_after)
     now = datetime.now(UTC)
     room = await _room_for_newcomer(session, me, room_id, version, now)
     await _ensure_space(session, room)

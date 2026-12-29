@@ -107,6 +107,17 @@ def booking_not_found() -> AppError:
     return AppError("E-NOT-FOUND", "Không tìm thấy booking.", 404)
 
 
+def guest_limit(per_day: int, retry_after: int) -> AppError:
+    """Host hết lượt thêm khách trong ngày (KV-5). Mã riêng, không lẫn với "thao tác quá nhanh"."""
+    return AppError(
+        "E-ROOM-18",
+        f"Bạn đã dùng hết {per_day} lượt thêm khách hôm nay. "
+        "Mai thêm tiếp, hoặc nhờ quầy thêm giúp.",
+        429,
+        headers={"Retry-After": str(retry_after)},
+    )
+
+
 def not_enough_players() -> AppError:
     return AppError("E-ROOM-8", "Chưa đủ người để bốc.", 409)
 

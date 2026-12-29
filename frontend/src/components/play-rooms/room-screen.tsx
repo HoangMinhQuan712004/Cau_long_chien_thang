@@ -15,10 +15,11 @@ import { toast } from "@/lib/feedback";
 import { type LiveRecord, useLiveRecords } from "@/lib/live-records";
 import { usePolling } from "@/hooks/use-polling";
 import { useLiveRooms } from "@/lib/live-rooms";
+import { type AddOutcome, AddPlayerDialog } from "./add-player-dialog";
 import { ConfirmDialog } from "./confirm-dialog";
 import { JoinRequests } from "./join-requests";
 import { MatchBoard } from "./match-board";
-import { InviteDialog, ResultDialog } from "./room-dialogs";
+import { InviteForm, ResultDialog } from "./room-dialogs";
 import { RoomHistory } from "./room-history";
 import { roomsApi } from "./requests";
 import { MAX_MEMBERS, type RoomDetail, type RoomMember } from "./types";
@@ -27,7 +28,7 @@ import { hourRange, joinBlockText, MATCHES_READY, tierRangeText } from "./utils"
 
 // /hoi-vien/phong/[id] (T-017 AC8–AC20): sân vẽ, hàng chờ, nút theo vai, popup xác nhận, Lịch sử trận / Xếp hạng.
 
-type Dialog = null | { kind: "kick" | "transfer"; m: RoomMember } | { kind: "invite" } | { kind: "result" } | { kind: "leave" };
+type Dialog = null | { kind: "kick" | "transfer"; m: RoomMember } | { kind: "add" } | { kind: "result" } | { kind: "leave" };
 
 function Crown({ className }: { className?: string }) {
   return (
@@ -117,6 +118,16 @@ export function RoomScreen({ id, initialTab = "play" }: { id: number; initialTab
     return { done: true, error: null };
   }
 
+  /** Thêm khách trong hộp: phòng vừa đổi thì báo ngay trong hộp và giữ chữ đang gõ, không dùng toast. */
+  async function addGuest(guest: Parameters<typeof roomsApi.addGuest>[1]): Promise<AddOutcome> {
+    const res = await roomsApi.addGuest(id, guest, versionRef.current);
+    const code = res.ok ? null : res.error.code;
+    if (res.ok || code === "E-ROOM-6" || code === "E-ROOM-1") await load();
+    if (res.ok) return { ok: true };
+    if (code === "E-ROOM-6") return { ok: false, error: null, note: `${res.error.message} Bấm thêm lần nữa.` };
+    return { ok: false, error: code === "E-ROOM-1" ? null : res.error, note: res.error.message };
+  }
+
   /** Nút nằm ngoài hộp thoại: lỗi hiện bằng toast. */
   async function inline(fn: (version: number) => Promise<WriteResult<unknown>>, ok?: [string, string?]) {
     if (busy) return;
@@ -161,6 +172,8 @@ export function RoomScreen({ id, initialTab = "play" }: { id: number; initialTab
   const isMember = room.my_role !== "outsider";
   const hostName = room.members.find((m) => m.role === "host")?.display_name ?? "";
   const cur = room.current_match;
+  const others = room.members.filter((m) => !m.is_me);
+  const leavingGuestsOnly = room.my_role === "host" && others.length > 0 && others.every((m) => m.is_guest);
   const roomName = room.resource_name.replace(/^Sân (\d+)/, "Sân số $1");
 
   async function leave(): Promise<string | null> {
@@ -302,9 +315,9 @@ export function RoomScreen({ id, initialTab = "play" }: { id: number; initialTab
                     />
                     <button
                       type="button"
-                      aria-label="Mời người chơi"
-                      title={room.members.length >= MAX_MEMBERS ? `Phòng đã đủ ${MAX_MEMBERS} người.` : "Mời người chơi"}
-                      onClick={() => setDialog({ kind: "invite" })}
+                      aria-label="Thêm người chơi"
+                      title={room.members.length >= MAX_MEMBERS ? `Phòng đã đủ ${MAX_MEMBERS} người.` : "Thêm người chơi"}
+                      onClick={() => setDialog({ kind: "add" })}
                       disabled={room.members.length >= MAX_MEMBERS}
                       className="grid size-11 place-items-center rounded-lg border border-primary bg-surface text-primary hover:bg-primary-softer focus-ring disabled:cursor-not-allowed disabled:opacity-50 sm:size-10"
                     >
@@ -353,7 +366,7 @@ export function RoomScreen({ id, initialTab = "play" }: { id: number; initialTab
       {dialog?.kind === "leave" ? (
         <ConfirmDialog
           title="Rời phòng?"
-          body={room.my_role === "host" ? "Bạn là Host. Rời phòng sẽ chuyển quyền Host cho một thành viên còn lại (chọn ngẫu nhiên); không còn ai thì phòng đóng." : "Bạn sẽ không còn trong phòng này. Muốn vào lại, bạn cần xin vào hoặc được mời."}
+          body={leavingGuestsOnly ? "Trong phòng chỉ còn khách chưa có tài khoản. Bạn rời đi thì phòng không còn hiện trên web, quầy vẫn điều khiển được." : room.my_role === "host" ? "Bạn là Host. Rời phòng sẽ chuyển quyền Host cho một thành viên còn lại (chọn ngẫu nhiên); không còn ai thì phòng đóng." : "Bạn sẽ không còn trong phòng này. Muốn vào lại, bạn cần xin vào hoặc được mời."}
           confirmLabel="Rời phòng"
           danger
           onClose={() => setDialog(null)}
@@ -393,16 +406,36 @@ export function RoomScreen({ id, initialTab = "play" }: { id: number; initialTab
           }}
         />
       ) : null}
-      {dialog?.kind === "invite" ? (
-        <InviteDialog
-          onClose={() => setDialog(null)}
-          onSend={async (phone) => {
-            const r = await write((v) => roomsApi.invite(id, phone, v));
-            if (r.error) return r.error;
-            if (r.done) toast("Đã gửi lời mời", "Người chơi sẽ nhận thông báo");
-            setDialog(null);
-            return null;
+      {dialog?.kind === "add" ? (
+        <AddPlayerDialog
+          count={room.members.length}
+          writable={open}
+          tierText={tierRangeText(room.tier_range)}
+          guest={{
+            label: "Khách vãng lai",
+            note: "Khách vào phòng ngay và được lưu thành hội viên của sân. Khách đăng ký bằng số này thì nhận lại lịch sử chơi.",
+            tierRequired: Boolean(room.tier_range),
+            submit: addGuest,
+            place: (e, kit) => (e.code === "E-MEM-11" ? { offer: { text: "Số này đã có tài khoản hội viên.", label: "Mời hội viên", onPick: kit.showOther } } : undefined),
           }}
+          other={{
+            label: "Mời hội viên",
+            submitLabel: "Gửi lời mời",
+            render: (kit, inputRef) => (
+              <InviteForm
+                kit={kit}
+                inputRef={inputRef}
+                onSend={async (phone) => {
+                  const r = await write((v) => roomsApi.invite(id, phone, v));
+                  if (r.error) return r.error;
+                  if (r.done) toast("Đã gửi lời mời", "Người chơi sẽ nhận thông báo");
+                  setDialog(null);
+                  return null;
+                }}
+              />
+            ),
+          }}
+          onClose={() => setDialog(null)}
         />
       ) : null}
       {dialog?.kind === "result" && cur?.status === "playing" ? (
@@ -443,6 +476,7 @@ function MemberTile({ m, isMe, canManage, onKick, onTransfer, onDragStart }: { m
               Host
             </span>
           ) : null}
+          {m.is_guest ? <span className="rounded-full bg-background px-2 py-0.5 text-xs font-semibold ring-1 ring-border">Khách</span> : null}
           {isMe ? <span className="rounded-full bg-surface px-2 py-0.5 text-xs font-semibold ring-1 ring-border">Bạn</span> : null}
           {m.queue_state === "playing" ? <span className="text-xs text-muted">Đang chơi</span> : null}
         </span>
@@ -462,18 +496,21 @@ function MemberTile({ m, isMe, canManage, onKick, onTransfer, onDragStart }: { m
           </button>
           {menu ? (
             <div role="menu" className="absolute top-full right-0 z-20 mt-1 w-52 rounded-card bg-surface p-1.5 text-sm shadow-card ring-1 ring-border">
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setMenu(false);
-                  onTransfer();
-                }}
-                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left hover:bg-primary-softer focus-ring"
-              >
-                <Crown className="size-4" />
-                Chuyển quyền host
-              </button>
+              {/* Khách chưa có tài khoản không làm Host được */}
+              {m.is_guest ? null : (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenu(false);
+                    onTransfer();
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left hover:bg-primary-softer focus-ring"
+                >
+                  <Crown className="size-4" />
+                  Chuyển quyền host
+                </button>
+              )}
               <button
                 type="button"
                 role="menuitem"

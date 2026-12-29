@@ -1,11 +1,12 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { formatTime } from "@/lib/format";
 import { isValidPhone, normalizePhone } from "@/lib/phone";
+import type { AddInputRef, AddKit } from "./add-player-dialog";
 import { ConfirmDialog } from "./confirm-dialog";
 import { type CurrentMatch, FORMAT_LABEL } from "./types";
 
@@ -20,72 +21,50 @@ function TeamNames({ team }: { team: { display_name: string }[] }) {
   );
 }
 
-/** "+ Mời người chơi": SĐT đầy đủ của hội viên có tài khoản (T-017 AC9). `onSend` trả câu lỗi để hiện dưới ô, hoặc null khi xong. */
-export function InviteDialog({ onClose, onSend }: { onClose: () => void; onSend: (phone: string) => Promise<string | null> }) {
-  const formId = useId();
+/** "Mời hội viên": SĐT đầy đủ của hội viên có tài khoản (T-017 AC9). `onSend` trả câu lỗi để hiện dưới ô, hoặc null khi xong. */
+export function InviteForm({ kit, inputRef, onSend }: { kit: AddKit; inputRef: AddInputRef; onSend: (phone: string) => Promise<string | null> }) {
   const inputId = useId();
-  const sending = useRef(false);
-  const [phone, setPhone] = useState("");
+  const [phone, setPhone] = useState(kit.phone);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
 
-  async function submit(e: React.FormEvent) {
+  function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (sending.current) return;
     const p = normalizePhone(phone);
     if (!phone.trim()) return setError("Vui lòng nhập Số điện thoại.");
     if (!isValidPhone(p)) return setError("Số điện thoại không hợp lệ.");
-    sending.current = true;
-    setBusy(true);
-    setError("");
-    const err = await onSend(p);
-    sending.current = false;
-    setBusy(false);
-    if (err) setError(err);
+    kit.guard(async () => {
+      setError("");
+      const err = await onSend(p);
+      if (err) setError(err);
+    });
   }
 
   return (
-    <Modal
-      sheet
-      open
-      onClose={onClose}
-      title="Mời người chơi"
-      footer={
-        <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
-            Quay lại
-          </Button>
-          <Button type="submit" form={formId} loading={busy}>
-            {busy ? "Đang gửi…" : "Gửi lời mời"}
-          </Button>
-        </>
-      }
-    >
-      <form id={formId} onSubmit={submit} noValidate className="space-y-2">
-        <label htmlFor={inputId} className="text-label font-semibold text-muted">
-          Số điện thoại của người chơi
-        </label>
-        <Input
-          id={inputId}
-          value={phone}
-          inputMode="tel"
-          maxLength={13}
-          placeholder="09xx xxx xxx"
-          autoComplete="off"
-          onChange={(e) => setPhone(e.target.value)}
-          aria-invalid={Boolean(error) || undefined}
-          aria-describedby={`${inputId}-hint`}
-        />
-        {error ? (
-          <p role="alert" className="text-xs text-danger">
-            {error}
-          </p>
-        ) : null}
-        <p id={`${inputId}-hint`} className="text-xs text-subtle">
-          Nhập đúng số điện thoại đầy đủ của hội viên đã có tài khoản. Người đó sẽ nhận lời mời trong thông báo.
+    <form id={kit.formId} onSubmit={submit} noValidate className="space-y-2">
+      <label htmlFor={inputId} className="text-label font-semibold text-muted">
+        Số điện thoại của người chơi
+      </label>
+      <Input
+        ref={inputRef}
+        id={inputId}
+        value={phone}
+        inputMode="tel"
+        maxLength={13}
+        placeholder="09xx xxx xxx"
+        autoComplete="off"
+        onChange={(e) => setPhone(e.target.value)}
+        aria-invalid={Boolean(error) || undefined}
+        aria-describedby={`${inputId}-hint`}
+      />
+      {error ? (
+        <p role="alert" className="text-xs text-danger">
+          {error}
         </p>
-      </form>
-    </Modal>
+      ) : null}
+      <p id={`${inputId}-hint`} className="text-xs text-subtle">
+        Nhập đúng số điện thoại đầy đủ của hội viên đã có tài khoản. Người đó sẽ nhận lời mời trong thông báo.
+      </p>
+    </form>
   );
 }
 
