@@ -72,7 +72,8 @@ async def open_room(
 ):
     """Mở phòng cho lượt ở ``bookings_without_room``: người đặt thành hội viên có tài khoản (mật
     khẩu ban đầu = SĐT, bắt đổi) và là Host. Cần ``member.manage``. Đã có phòng -> trả phòng đó;
-    Host còn là khách chưa thành hội viên (``host_needs_account``) thì cũng tạo tài khoản như vậy.
+    Host là người đặt sân mà chưa có tài khoản (``host_needs_account``) thì cũng tạo như vậy; Host
+    không phải người đặt sân thì không tạo gì, phòng giữ nguyên.
 
     404 E-NOT-FOUND (không có booking; vé sự kiện) · 409 E-ROOM-17 (đã hủy / đã kết thúc) /
     E-MEM-10 (hội viên Ngừng)."""

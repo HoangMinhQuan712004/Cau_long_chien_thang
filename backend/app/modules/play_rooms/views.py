@@ -254,6 +254,7 @@ async def detail_of(session: AsyncSession, me: Me, room: PlayRoom) -> RoomDetail
         can_start_from=room.start_at - START_EARLY,
         capacity=CAPACITY,
         version=room.version,
+        is_hidden=not await eligible(session, {room.host_customer_id}),
         my_role="host" if is_host else ("member" if in_room else "outsider"),
         my_join_pending="join" in mine,
         my_invite_id=mine.get("invite"),

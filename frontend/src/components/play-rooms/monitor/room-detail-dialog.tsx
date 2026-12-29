@@ -18,7 +18,7 @@ import { ResultDialog } from "../room-dialogs";
 import { FORMAT_LABEL, MAX_MEMBERS } from "../types";
 import { type Saved, useLineup } from "../use-lineup";
 import { hourRange, tierRangeText } from "../utils";
-import { boardOf, HOST_NOT_READY, hostReady } from "./board";
+import { boardOf, hostNotReady, hostReady } from "./board";
 import { memberError, MemberSearch } from "./member-search";
 import { personMeta, personName, teamNames } from "./person";
 import * as roomApi from "./requests";
@@ -106,13 +106,16 @@ export function RoomDetailDialog({ target, live, access, onClose, onChanged }: P
   const cur = board?.current_match;
   const tierText = room ? tierRangeText({ min: room.min_tier, max: room.max_tier }) : null;
 
-  // Host chưa làm Host được trong app ⇒ phòng đang ẩn với mọi hội viên
+  // Host chưa làm Host được trong app ⇒ phòng đang ẩn với mọi hội viên. Chỉ tạo tài khoản cho Host là người đặt sân: số
+  // của Host khác có thể do Host trước gõ vào, tạo ra thì Host trước đăng nhập được (mật khẩu ban đầu là chính số đó)
   const hostRow = detail?.members.find((m) => m.role === "host");
   const hostIssue = detail?.host_needs_account
     ? `Host chưa có tài khoản nên người chơi chưa thấy phòng trên điện thoại.${access.createMember ? "" : " Nhờ người có quyền Hội viên tạo tài khoản, hoặc chuyển Host."}`
-    : hostRow?.member_code && !hostRow.can_be_host
-      ? "Người chơi chưa thấy phòng trên điện thoại: số của Host đã có tài khoản web chưa xác minh (vào Hội viên → Đặt mật khẩu cho Host), hoặc Host đang Ngừng. Có thể chuyển Host cho người khác."
-      : null;
+    : detail?.host_without_account
+      ? "Host chưa có tài khoản nên người chơi chưa thấy phòng trên điện thoại. Chuyển Host cho người đã có tài khoản."
+      : hostRow?.member_code && !hostRow.can_be_host
+        ? "Người chơi chưa thấy phòng trên điện thoại: số của Host đã có tài khoản web chưa xác minh (vào Hội viên → Đặt mật khẩu cho Host), hoặc Host đang Ngừng. Có thể chuyển Host cho người khác."
+        : null;
 
   /** Gửi một lệnh ghi kèm version. Phòng vừa đổi / vừa đóng: tải lại, `error` null, `note` là câu báo. */
   async function send(fn: (roomId: number, v: number) => Promise<WriteResult<MonitorRoomDetail>>): Promise<{ ok: true; detail: MonitorRoomDetail } | { ok: false; error: ApiError | null; note: string; closed?: boolean }> {
@@ -388,7 +391,7 @@ export function RoomDetailDialog({ target, live, access, onClose, onChanged }: P
             const r = await save(() => roomApi.openRoom(room.booking_code));
             if (r.error) return r.error;
             if (r.detail && hostReady(r.detail)) toast("Đã tạo tài khoản cho Host", personName(room.host));
-            else if (r.detail) toast(...HOST_NOT_READY, "info");
+            else if (r.detail) toast(...hostNotReady(r.detail), "info");
             setDialog(null);
             return null;
           }}

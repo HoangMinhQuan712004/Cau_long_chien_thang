@@ -24,6 +24,7 @@ from app.modules.play_rooms.common import (
     Operator,
     actor,
     audit_room,
+    booked_by,
     eligible,
     is_ended,
     lock_room,
@@ -541,13 +542,16 @@ def _tell_opened(session: AsyncSession, room: PlayRoom) -> None:
 
 
 async def _give_host_account(session: AsyncSession, by: Manager, room_id: int) -> PlayRoom:
-    """Host chưa có tài khoản (hồ sơ tạm ở quầy / đặt online – KV-16, hội viên do Host khác thêm –
-    KV-20) thì tạo, để phòng hiện với hội viên. Host đã có tài khoản hoặc đang Ngừng -> không đổi
-    gì. Khóa phòng trước: bấm hai lần thì lần sau thấy Host đã có tài khoản."""
+    """Host là **người đặt sân** mà chưa có tài khoản (KV-16, KV-20) thì tạo, để phòng hiện với hội
+    viên. Host đã có tài khoản, đang Ngừng, hoặc không đặt sân này -> không đổi gì: số của người
+    không đặt sân có thể do Host trước gõ vào, tạo tài khoản là giao số đó cho Host trước.
+    Khóa phòng trước: bấm hai lần thì lần sau thấy Host đã có tài khoản."""
     room = await lock_room(session, room_id)
     host = room.host_customer_id
     person = (await members.room_people(session, {host})).get(host)
     if person is None or not await without_account(session, [person]):
+        return room
+    if not await booked_by(session, [room], host):
         return room
     await members.ensure_booker(session, by.audit_actor, person.full_name, person.phone)
     if await eligible(session, {host}):
@@ -558,8 +562,8 @@ async def _give_host_account(session: AsyncSession, by: Manager, room_id: int) -
 
 async def open_room(session: AsyncSession, by: Manager, code: str) -> PlayRoom:
     """Mở phòng cho lượt đặt online mà người đặt chưa là hội viên (KV-15): người đặt thành hội viên
-    có tài khoản rồi làm Host, cùng một transaction. Đã có phòng -> trả phòng đó; Host còn là hồ sơ
-    tạm thì tạo tài khoản (KV-16).
+    có tài khoản rồi làm Host, cùng một transaction. Đã có phòng -> trả phòng đó; Host là người
+    đặt sân mà chưa có tài khoản thì tạo (KV-16).
 
     Các khối khác của cùng khách có phòng ở lượt job kế tiếp, như khi khách tự đăng ký."""
     sources = await engine.room_sources(session, [code])  # không gồm booking đã hủy

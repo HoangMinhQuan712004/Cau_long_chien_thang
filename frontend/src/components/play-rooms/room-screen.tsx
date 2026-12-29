@@ -140,7 +140,7 @@ export function RoomScreen({ id, initialTab = "play" }: { id: number; initialTab
 
   const lineup = useLineup({
     room,
-    canControl: room?.my_role === "host" && room.status === "open",
+    canControl: room?.my_role === "host" && room.status === "open" && !room.is_hidden,
     busy,
     setBusy,
     save: (a, b) => write((v) => roomsApi.setLineup(id, a, b, v)),
@@ -168,7 +168,9 @@ export function RoomScreen({ id, initialTab = "play" }: { id: number; initialTab
   }
 
   const open = room.status === "open";
-  const isHost = room.my_role === "host" && open;
+  // Host chưa có tài khoản: phòng ẩn, người từng ở phòng mở từ Lịch sử chỉ xem (mọi lệnh ghi đều 404)
+  const writable = open && !room.is_hidden;
+  const isHost = room.my_role === "host" && writable;
   const isMember = room.my_role !== "outsider";
   const hostName = room.members.find((m) => m.role === "host")?.display_name ?? "";
   const cur = room.current_match;
@@ -193,7 +195,7 @@ export function RoomScreen({ id, initialTab = "play" }: { id: number; initialTab
         subtitle={`${room.members.length}/${MAX_MEMBERS} thành viên · Host: ${hostName} · ${hourRange(room.start_at, room.end_at)}${tierRangeText(room.tier_range) ? ` · ${tierRangeText(room.tier_range)}` : ""}`}
         aside={
           // Máy tính: "Rời phòng" ở banner; điện thoại: ở cuối trang
-          isMember && open ? (
+          isMember && writable ? (
             <button type="button" onClick={() => setDialog({ kind: "leave" })} className="h-10 rounded-lg bg-surface px-4 text-sm font-semibold text-danger hover:bg-primary-softer focus-ring max-lg:hidden">
               Rời phòng
             </button>
@@ -227,7 +229,9 @@ export function RoomScreen({ id, initialTab = "play" }: { id: number; initialTab
       <div className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:py-8">
         {!open ? <Alert variant="info">Phòng đã đóng. Bạn chỉ xem được thành viên và kết quả các trận.</Alert> : null}
 
-        {!isMember && open ? (
+        {open && room.is_hidden ? <Alert variant="info">Host chưa có tài khoản, phòng do quầy điều khiển.</Alert> : null}
+
+        {!isMember && writable ? (
           <section className="flex flex-wrap items-center justify-between gap-3 rounded-card bg-surface p-4 shadow-card" aria-label="Vào phòng">
             <p className="text-sm">
               {room.my_invite_id !== null
@@ -349,7 +353,7 @@ export function RoomScreen({ id, initialTab = "play" }: { id: number; initialTab
           </div>
         )}
 
-        {isMember && open ? (
+        {isMember && writable ? (
           <div className="flex justify-end pt-2 lg:hidden">
             <button
               type="button"
@@ -363,7 +367,7 @@ export function RoomScreen({ id, initialTab = "play" }: { id: number; initialTab
       </div>
 
       {lineup.overlays}
-      {dialog?.kind === "leave" ? (
+      {dialog?.kind === "leave" && writable ? (
         <ConfirmDialog
           title="Rời phòng?"
           body={leavingGuestsOnly ? "Trong phòng chỉ còn khách chưa có tài khoản. Bạn rời đi thì phòng không còn hiện trên web, quầy vẫn điều khiển được." : room.my_role === "host" ? "Bạn là Host. Rời phòng sẽ chuyển quyền Host cho một thành viên còn lại (chọn ngẫu nhiên); không còn ai thì phòng đóng." : "Bạn sẽ không còn trong phòng này. Muốn vào lại, bạn cần xin vào hoặc được mời."}
@@ -409,7 +413,7 @@ export function RoomScreen({ id, initialTab = "play" }: { id: number; initialTab
       {dialog?.kind === "add" ? (
         <AddPlayerDialog
           count={room.members.length}
-          writable={open}
+          writable={writable}
           tierText={tierRangeText(room.tier_range)}
           guest={{
             label: "Khách vãng lai",
@@ -464,12 +468,13 @@ function MemberTile({ m, isMe, canManage, onKick, onTransfer, onDragStart }: { m
   return (
     <li
       onPointerDown={onDragStart}
-      className={cn("relative flex min-h-14 items-center gap-2.5 rounded-lg border px-3 py-1.5", isMe ? "border-primary/25 bg-primary-softer" : "border-border", onDragStart && "cursor-grab select-none")}
+      className={cn("group/tile relative flex min-h-14 items-center gap-2.5 rounded-lg border px-3 py-1.5", isMe ? "border-primary/25 bg-primary-softer" : "border-border", onDragStart && "cursor-grab select-none")}
     >
       <Avatar url={m.avatar_url} name={m.display_name} size={32} />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-semibold">{m.display_name}</span>
-        <span className="mt-0.5 flex flex-wrap items-center gap-1">
+        {/* Điện thoại: ô hẹp nên tên được hai dòng và chiếm hết bề ngang, nút ··· nằm ở góc dưới, ngang hàng nhãn */}
+        <span className="block truncate text-sm font-semibold max-sm:line-clamp-2 max-sm:wrap-break-word max-sm:whitespace-normal">{m.display_name}</span>
+        <span className={cn("mt-0.5 flex flex-wrap items-center gap-1", canManage && "max-sm:min-h-8 max-sm:pr-7")}>
           {m.role === "host" ? (
             <span className="inline-flex items-center gap-1 rounded-full bg-accent/25 px-2 py-0.5 text-xs font-semibold">
               <Crown className="size-3" />
@@ -482,7 +487,7 @@ function MemberTile({ m, isMe, canManage, onKick, onTransfer, onDragStart }: { m
         </span>
       </span>
       {canManage ? (
-        <div className="relative" onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setMenu(false)}>
+        <div className="relative max-sm:absolute max-sm:right-1.5 max-sm:bottom-1.5" onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setMenu(false)}>
           <button
             type="button"
             aria-label={`Tùy chọn cho ${m.display_name}`}
@@ -495,7 +500,8 @@ function MemberTile({ m, isMe, canManage, onKick, onTransfer, onDragStart }: { m
             <span aria-hidden>···</span>
           </button>
           {menu ? (
-            <div role="menu" className="absolute top-full right-0 z-20 mt-1 w-52 rounded-card bg-surface p-1.5 text-sm shadow-card ring-1 ring-border">
+            // Điện thoại, ô cột trái: canh mép phải với nút thì menu tràn mép trái màn hình
+            <div role="menu" className="absolute top-full right-0 z-20 mt-1 w-52 max-sm:group-odd/tile:right-auto max-sm:group-odd/tile:-left-20 rounded-card bg-surface p-1.5 text-sm shadow-card ring-1 ring-border">
               {/* Khách chưa có tài khoản không làm Host được */}
               {m.is_guest ? null : (
                 <button

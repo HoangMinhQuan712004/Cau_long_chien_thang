@@ -2487,7 +2487,8 @@ export interface paths {
          * Open Room
          * @description Mở phòng cho lượt ở ``bookings_without_room``: người đặt thành hội viên có tài khoản (mật
          *     khẩu ban đầu = SĐT, bắt đổi) và là Host. Cần ``member.manage``. Đã có phòng -> trả phòng đó;
-         *     Host còn là khách chưa thành hội viên (``host_needs_account``) thì cũng tạo tài khoản như vậy.
+         *     Host là người đặt sân mà chưa có tài khoản (``host_needs_account``) thì cũng tạo như vậy; Host
+         *     không phải người đặt sân thì không tạo gì, phòng giữ nguyên.
          *
          *     404 E-NOT-FOUND (không có booking; vé sự kiện) · 409 E-ROOM-17 (đã hủy / đã kết thúc) /
          *     E-MEM-10 (hội viên Ngừng).
@@ -6487,9 +6488,14 @@ export interface components {
             can_start_from: string;
             /**
              * Host Needs Account
-             * @description Host là khách chưa có tài khoản nên phòng đang ẩn với hội viên. Tạo tài khoản: POST /play-rooms/admin/bookings/{booking_code}/room. Buổi đã kết thúc / hủy: false
+             * @description Host là người đặt sân mà chưa có tài khoản nên phòng đang ẩn với hội viên. Tạo tài khoản: POST /play-rooms/admin/bookings/{booking_code}/room. Buổi đã kết thúc / hủy: false
              */
             host_needs_account: boolean;
+            /**
+             * Host Without Account
+             * @description Host chưa có tài khoản nào. Kèm host_needs_account = false: không tạo được tài khoản (Host không phải người đặt sân, hoặc buổi đã kết thúc), chỉ chuyển Host
+             */
+            host_without_account: boolean;
             /** Members */
             members: components["schemas"]["MonitorMember"][];
             /**
@@ -8926,6 +8932,11 @@ export interface components {
             capacity: number;
             /** Version */
             version: number;
+            /**
+             * Is Hidden
+             * @description Host chưa có tài khoản: phòng ẩn, người từng ở phòng chỉ xem; mọi lệnh ghi trả 404
+             */
+            is_hidden: boolean;
             /**
              * My Role
              * @enum {string}

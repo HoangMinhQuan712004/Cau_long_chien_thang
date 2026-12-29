@@ -640,6 +640,8 @@ async def test_people_who_were_in_a_hidden_room_can_read_it(staff, admin, people
         return {(await client.get(f"{base.ROOMS}/{room.id}{p}")).status_code for p in paths}
 
     assert await statuses(a.client) == await statuses(b.client) == {200}
+    seen = (await a.client.get(f"{base.ROOMS}/{room.id}")).json()
+    assert (seen["is_hidden"], seen["status"]) == (True, "open")  # web ẩn nút ghi
     assert await statuses(outsider.client) == {404}
     assert not (await a.client.get(base.ROOMS)).json()["mine_count"]  # danh sách vẫn ẩn như cũ
     await cancel_paid(admin, {"code": room.booking_code, "version": 1})

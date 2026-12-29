@@ -22,6 +22,7 @@ from app.modules.play_rooms import errors
 from app.modules.play_rooms.common import (
     START_EARLY,
     avatar_url,
+    booked_by,
     eligible,
     is_closed,
     is_writable,
@@ -261,7 +262,7 @@ async def room_view(session: AsyncSession, room_id: int) -> MonitorRoomDetail:
     hosts = await eligible(session, {m.customer_id for m in rows})
     cancelled = await engine.cancelled_booking_codes(session, [room.booking_code])
     host = people.get(room.host_customer_id)
-    host_is_guest = host is not None and bool(await without_account(session, [host]))
+    no_account = host is not None and bool(await without_account(session, [host]))
     writable = await is_writable(session, room, now)
     return MonitorRoomDetail(
         room=_room(
@@ -274,7 +275,13 @@ async def room_view(session: AsyncSession, room_id: int) -> MonitorRoomDetail:
         version=room.version,
         writable=writable,
         can_start_from=room.start_at - START_EARLY,
-        host_needs_account=writable and now < room.end_at and host_is_guest,
+        host_needs_account=(
+            writable
+            and now < room.end_at
+            and no_account
+            and bool(await booked_by(session, [room], room.host_customer_id))
+        ),
+        host_without_account=no_account,
         members=[
             MonitorMember(
                 **_person(people, m.customer_id).model_dump(),

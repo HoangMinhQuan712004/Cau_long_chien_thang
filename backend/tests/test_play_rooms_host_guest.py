@@ -24,11 +24,13 @@ from app.modules.members.models import Customer
 from app.modules.play_rooms.models import PlayRoom, PlayRoomMember, PlayRoomRequest
 from app.modules.records.models import SpeedRecord
 from tests import test_play_rooms_admin as adm
-from tests.conftest import API, idem, last_audit_id, new_registered
+from tests import test_play_rooms_open as opened
+from tests.conftest import API, idem, last_audit_id, new_registered, sign_in
 from tests.helpers_booking import today
 from tests.test_front_desk_booking import cancel_paid
 from tests.test_play_rooms import MA, ROOMS, code_of, detail, room_for
 from tests.test_play_rooms_admin import counter_room, customer_of, fill, logs_since, user_of, view
+from tests.test_rooms_new_member import notified
 
 people, phones, published = adm.people, adm.phones, adm.published
 ASK_DESK, USE_INVITE = "E-MEM-12", "E-MEM-11"
@@ -461,6 +463,49 @@ async def test_admin_gives_an_account_to_a_host_added_by_someone_else(staff, adm
     assert log.action == "member.update" and phone not in json.dumps(log.detail)
     again = await admin.post(path, headers=idem())
     assert again.json() == r.json() and len(await logs_since(mark)) == 1
+
+
+async def test_counter_cannot_give_an_account_to_a_number_a_host_typed(
+    staff, admin, people, phones, anon, published
+):
+    """Host gõ số người khác rồi rời phòng: người đó thành Host nhưng không đặt sân này. Quầy có gọi
+    thẳng API cũng không ra tài khoản (mật khẩu ban đầu = SĐT nên Host vào được ngay)."""
+    host, room = await host_room(people, staff, admin)
+    phone = phones()
+    assert (await add(host.client, room.id, "Nạn Nhân", phone)).status_code == 200
+    d = await detail(host.client, room.id)
+    r = await host.client.post(
+        f"{ROOMS}/{room.id}/leave", json={"version": d["version"]}, headers=idem()
+    )
+    assert r.status_code == 200, r.text
+    victim = await customer_of(phone)
+    before = await view(admin, room.id)
+    assert before["room"]["host"]["customer_id"] == victim.id
+    assert (before["host_without_account"], before["host_needs_account"]) == (True, False)
+
+    mark, told = await last_audit_id(), await notified(phone)
+    path = f"{API}/play-rooms/admin/bookings/{room.booking_code}/room"
+    r = await admin.post(path, headers=idem())
+    assert r.status_code == 200 and r.json() == before
+    assert await user_of(phone) is None
+    assert await logs_since(mark) == [] and await notified(phone) == told
+    assert (await sign_in(anon, phone, phone)).status_code == 401
+
+
+async def test_added_guest_who_books_online_can_get_an_account(
+    staff, admin, people, phones, anon, published
+):
+    """Khách do Host thêm rồi tự đặt online: đơn ghi theo SĐT vẫn nhận ra là người đặt sân."""
+    host, room = await host_room(people, staff, admin)
+    phone = phones()
+    await add(host.client, room.id, "Khách Quen", phone)
+    code = await opened.book_paid(anon, admin, phone, today() + timedelta(days=1))
+    await opened.tick()
+    [his_room] = await opened.rooms_of([code])
+    assert (await view(admin, his_room.id))["host_needs_account"] is True
+    r = await opened.open_room(admin, code)
+    assert r.status_code == 200 and r.json()["host_needs_account"] is False, r.text
+    assert (await user_of(phone)).must_change_password is True
 
 
 async def test_added_guest_ends_up_last_in_the_queue(staff, admin, people, phones):

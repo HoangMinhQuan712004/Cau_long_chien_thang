@@ -145,6 +145,10 @@ class RoomDetail(BaseModel):
     can_start_from: dt.datetime = Field(description="Bắt đầu trận được từ 15 phút trước giờ")
     capacity: int
     version: int
+    is_hidden: bool = Field(
+        description="Host chưa có tài khoản: phòng ẩn, người từng ở phòng chỉ xem; mọi lệnh ghi "
+        "trả 404"
+    )
     my_role: Role
     my_join_pending: bool
     my_invite_id: int | None
@@ -349,8 +353,13 @@ class MonitorRoomDetail(BaseModel):
     writable: bool = Field(description="false: phòng đã đóng / hết ân hạn / booking hủy, chỉ xem")
     can_start_from: dt.datetime = Field(description="Bắt đầu trận được từ 15 phút trước giờ")
     host_needs_account: bool = Field(
-        description="Host là khách chưa có tài khoản nên phòng đang ẩn với hội viên. Tạo tài "
-        "khoản: POST /play-rooms/admin/bookings/{booking_code}/room. Buổi đã kết thúc / hủy: false"
+        description="Host là người đặt sân mà chưa có tài khoản nên phòng đang ẩn với hội viên. "
+        "Tạo tài khoản: POST /play-rooms/admin/bookings/{booking_code}/room. Buổi đã kết thúc / "
+        "hủy: false"
+    )
+    host_without_account: bool = Field(
+        description="Host chưa có tài khoản nào. Kèm host_needs_account = false: không tạo được "
+        "tài khoản (Host không phải người đặt sân, hoặc buổi đã kết thúc), chỉ chuyển Host"
     )
     members: list[MonitorMember]
     matches: list[MonitorMatch] = Field(description="Mọi trận, mới nhất trên cùng")

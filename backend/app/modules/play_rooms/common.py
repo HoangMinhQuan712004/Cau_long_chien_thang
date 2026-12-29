@@ -100,6 +100,12 @@ async def without_account(session: AsyncSession, people: Iterable[members.RoomPe
     return guests | {p.customer_id for p in active if p.phone not in used}
 
 
+async def booked_by(session: AsyncSession, rooms: list[PlayRoom], customer_id: int) -> set[str]:
+    """Mã booking của những phòng mà ``customer_id`` là người đặt sân (mua tại quầy / online)."""
+    refs = await members.booking_refs_of(session, customer_id)
+    return await engine.booking_codes_owned_by(session, [r.booking_code for r in rooms], refs)
+
+
 def actor(me: Me, people: dict[int, members.RoomPerson]) -> AuditActor:
     p = people.get(me.customer_id)
     code = p.member_code if p and p.member_code else str(me.customer_id)
@@ -214,21 +220,25 @@ async def rooms_entered(session: AsyncSession, customer_id: int, rooms: list[Pla
             )
         )
     )
-    refs = await members.booking_refs_of(session, customer_id)
-    owned = await engine.booking_codes_owned_by(session, [r.booking_code for r in rooms], refs)
+    owned = await booked_by(session, rooms, customer_id)
     return found | {r.id for r in rooms if r.booking_code in owned}
 
 
 async def readable_room(session: AsyncSession, customer_id: int, room_id: int) -> PlayRoom:
-    """Phòng để đọc. Đã kết thúc, hoặc Host chưa đủ điều kiện, thì chỉ người từng ở trong phòng xem
-    được (Lịch sử chơi của khách vào phòng khách quầy – mục 335); người khác 404 giống hệt phòng
-    không tồn tại (T-054): id tuần tự, nếu không ai cũng quét được ai chơi với ai."""
+    """Phòng để đọc. Đã kết thúc, hoặc Host **chưa có tài khoản** (khách quầy, khách Host thêm – mục
+    335), thì chỉ người từng ở trong phòng xem được (Lịch sử chơi); người khác 404 giống hệt phòng
+    không tồn tại (T-054): id tuần tự, nếu không ai cũng quét được ai chơi với ai. Host không đủ
+    điều kiện vì lý do khác (Ngừng, tài khoản khóa) -> 404 với mọi người (T-017 AC2)."""
     room = await session.get(PlayRoom, room_id)
     if room is None or await _hidden_by_cancel(session, room):
         raise errors.not_found()
-    public = bool(await eligible(session, {room.host_customer_id})) and not await is_ended(
-        session, room, datetime.now(UTC)
-    )
+    host = room.host_customer_id
+    shown = bool(await eligible(session, {host}))
+    if not shown:
+        people = await members.room_people(session, {host})
+        if not await without_account(session, people.values()):
+            raise errors.not_found()
+    public = shown and not await is_ended(session, room, datetime.now(UTC))
     if not public and not await rooms_entered(session, customer_id, [room]):
         raise errors.not_found()
     return room
