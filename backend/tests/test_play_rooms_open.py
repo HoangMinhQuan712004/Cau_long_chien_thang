@@ -306,7 +306,8 @@ async def test_walk_in_host_gets_an_account_and_the_room_shows(staff, admin, peo
     friend = await people("Bạn Chơi")
     d = await done(admin, room.id, "/members", {"member_code": friend.code})
     assert d["host_needs_account"] is True
-    assert (await friend.client.get(f"{ROOMS}/{room.id}")).status_code == 404
+    outsider = await people("Người Ngoài")
+    assert (await outsider.client.get(f"{ROOMS}/{room.id}")).status_code == 404
     before, mark = await customer_of(phone), await last_audit_id()
 
     r = await open_room(admin, room.booking_code)
@@ -315,7 +316,7 @@ async def test_walk_in_host_gets_an_account_and_the_room_shows(staff, admin, peo
     assert d["host_needs_account"] is False and row_of(d, "Khách Quầy")["can_be_host"] is True
     assert (after.id, after.kind, after.full_name) == (before.id, "member", "Khách Quầy")
     assert (await user_of(phone)).must_change_password is True
-    assert (await friend.client.get(f"{ROOMS}/{room.id}")).status_code == 200
+    assert (await outsider.client.get(f"{ROOMS}/{room.id}")).status_code == 200
     assert [x.action for x in await logs_since(mark)] == ["member.promote"]
     assert phone not in r.text
 

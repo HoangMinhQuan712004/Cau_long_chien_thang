@@ -18,7 +18,7 @@ import { FORMAT_LABEL, MAX_MEMBERS } from "../types";
 import { type Saved, useLineup } from "../use-lineup";
 import { hourRange, tierRangeText } from "../utils";
 import { type AddOutcome, AddPlayerDialog } from "./add-player-dialog";
-import { boardOf } from "./board";
+import { boardOf, HOST_NOT_READY, hostReady } from "./board";
 import { personMeta, personName, teamNames } from "./person";
 import * as roomApi from "./requests";
 import { Score } from "./score";
@@ -97,18 +97,18 @@ export function RoomDetailDialog({ target, live, access, onClose, onChanged }: P
   const hostIssue = detail?.host_needs_account
     ? `Host chưa có tài khoản nên người chơi chưa thấy phòng trên điện thoại.${access.createMember ? "" : " Nhờ người có quyền Hội viên tạo tài khoản, hoặc chuyển Host."}`
     : hostRow?.member_code && !hostRow.can_be_host
-      ? "Tài khoản của Host chưa dùng được nên người chơi chưa thấy phòng trên điện thoại. Kiểm tra ở màn Hội viên, hoặc chuyển Host."
+      ? "Người chơi chưa thấy phòng trên điện thoại: số của Host đã có tài khoản web chưa xác minh (vào Hội viên → Đặt mật khẩu cho Host), hoặc Host đang Ngừng. Có thể chuyển Host cho người khác."
       : null;
 
   /** Gửi một lệnh ghi kèm version. Phòng vừa đổi / vừa đóng: tải lại, `error` null, `note` là câu báo. */
-  async function send(fn: (roomId: number, v: number) => Promise<WriteResult<MonitorRoomDetail>>): Promise<{ ok: true } | { ok: false; error: ApiError | null; note: string; closed?: boolean }> {
+  async function send(fn: (roomId: number, v: number) => Promise<WriteResult<MonitorRoomDetail>>): Promise<{ ok: true; detail: MonitorRoomDetail } | { ok: false; error: ApiError | null; note: string; closed?: boolean }> {
     if (id === undefined) return { ok: false, error: null, note: "" };
     const res = await fn(id, version.current);
     if (res.ok) {
       seq.current++; // lượt tải đang chạy dở có thể mang bản cũ hơn
       show(id, res.data);
       onChanged();
-      return { ok: true };
+      return { ok: true, detail: res.data };
     }
     if (res.error.code !== "E-ROOM-6" && res.error.code !== "E-ROOM-1") return { ok: false, error: res.error, note: "" };
     await load();
@@ -120,9 +120,9 @@ export function RoomDetailDialog({ target, live, access, onClose, onChanged }: P
     return r.ok || r.error || r.closed ? r : { ...r, note: `${r.note} Bấm thêm lần nữa.` };
   };
   /** Như `send` cho sân đấu và hộp xác nhận: phòng vừa đổi thì báo bằng toast. */
-  async function save(fn: Parameters<typeof send>[0]): Promise<Saved> {
+  async function save(fn: Parameters<typeof send>[0]): Promise<Saved & { detail?: MonitorRoomDetail }> {
     const r = await send(fn);
-    if (r.ok) return { done: true, error: null };
+    if (r.ok) return { done: true, error: null, detail: r.detail };
     if (!r.error) toast(r.note, undefined, "info");
     return { done: false, error: r.error ? errorText(r.error) : null };
   }
@@ -138,7 +138,7 @@ export function RoomDetailDialog({ target, live, access, onClose, onChanged }: P
   async function confirm(fn: Parameters<typeof send>[0], done: [string, string]): Promise<string | null> {
     const r = await save(fn);
     if (r.error) return r.error;
-    if (r.done) toast(...done);
+    if (r.detail) toast(...done);
     setDialog(null);
     return null;
   }
@@ -205,7 +205,6 @@ export function RoomDetailDialog({ target, live, access, onClose, onChanged }: P
                 onDraw={() => void inline((i, v) => roomApi.draw(i, v)).then(lineup.reset)}
                 onStart={() => void inline((i, v) => roomApi.startMatch(i, v))}
                 onFinish={() => setDialog({ kind: "result" })}
-                touch
               />
             ) : null}
 
@@ -221,7 +220,7 @@ export function RoomDetailDialog({ target, live, access, onClose, onChanged }: P
               ) : (
                 <ul className="mt-2 grid gap-2 sm:grid-cols-2">
                   {detail.members.map((m) => (
-                    <li key={m.customer_id} className="flex items-center gap-3 rounded-lg border border-border px-3 py-2">
+                    <li key={m.customer_id} className="flex min-w-0 items-center gap-3 rounded-lg border border-border px-3 py-2">
                       <Avatar url={m.avatar_url} name={m.nickname || m.full_name} size={36} />
                       <span className="min-w-0 flex-1">
                         <b className="block truncate text-sm">{personName(m)}</b>
@@ -355,7 +354,14 @@ export function RoomDetailDialog({ target, live, access, onClose, onChanged }: P
           body={`${personName(room.host)} sẽ thành hội viên; mật khẩu ban đầu là số điện thoại đã đặt sân, đăng nhập lần đầu phải đổi.`}
           confirmLabel="Tạo tài khoản"
           onClose={() => setDialog(null)}
-          onConfirm={() => confirm(() => roomApi.openRoom(room.booking_code), ["Đã tạo tài khoản cho Host", personName(room.host)])}
+          onConfirm={async () => {
+            const r = await save(() => roomApi.openRoom(room.booking_code));
+            if (r.error) return r.error;
+            if (r.detail && hostReady(r.detail)) toast("Đã tạo tài khoản cho Host", personName(room.host));
+            else if (r.detail) toast(...HOST_NOT_READY, "info");
+            setDialog(null);
+            return null;
+          }}
         />
       ) : null}
       {dialog?.kind === "kick" ? (

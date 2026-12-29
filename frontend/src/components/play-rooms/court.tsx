@@ -32,11 +32,9 @@ type Props = {
   onWaitingDrag?: (e: React.PointerEvent, m: BoardMember) => void;
   /** Bấm chip "Chờ lượt" (Host): mở hộp chọn ô. */
   onWaitingPick?: (m: BoardMember) => void;
-  /** Mở rộng vùng chạm (vô hình) của ô và chip lên 44px (màn Admin trên điện thoại). */
-  touch?: boolean;
 };
 
-/** Vùng chạm vô hình cao thêm 6px mỗi phía, như `Button`. */
+/** Vùng chạm vô hình ≥ 44px cho nút cao 32px, như `Button`. */
 export const TOUCH = "relative before:absolute before:inset-x-0 before:-inset-y-1.5";
 
 // Vị trí (%) của chip trên sân, theo thể thức
@@ -79,7 +77,7 @@ function Chip({ p, host, left, top }: { p: Person; host: boolean; left: number; 
   );
 }
 
-function Slot({ team, idx, p, host, left, top, editor, touch }: { team: "a" | "b"; idx: number; p: EditorPlayer | null; host: boolean; left: number; top: number; editor: CourtEditor; touch: boolean }) {
+function Slot({ team, idx, p, host, left, top, editor }: { team: "a" | "b"; idx: number; p: EditorPlayer | null; host: boolean; left: number; top: number; editor: CourtEditor }) {
   const ref: SlotRef = { team, idx };
   const name = `Đội ${team.toUpperCase()}, ô ${idx + 1}`;
   const over = editor.over === `${team}-${idx}`;
@@ -98,7 +96,7 @@ function Slot({ team, idx, p, host, left, top, editor, touch }: { team: "a" | "b
             aria-haspopup="dialog"
             onClick={(e) => editor.onSlot(ref, e.currentTarget)}
             onPointerDown={(e) => editor.onDragStart(e, ref, p.display_name)}
-            className={cn("flex min-h-8 min-w-0 cursor-grab items-center gap-1 rounded-full py-0.5 pr-1.5 pl-0.5 text-[11px] font-semibold text-foreground select-none focus-ring sm:gap-1.5 sm:pr-1 sm:text-sm", touch && TOUCH)}
+            className={cn("flex min-h-8 min-w-0 cursor-grab items-center gap-1 rounded-full py-0.5 pr-1.5 pl-0.5 text-[11px] font-semibold text-foreground select-none focus-ring sm:gap-1.5 sm:pr-1 sm:text-sm", TOUCH)}
           >
             <Avatar url={p.avatar_url} name={p.display_name} size={22} />
             <span className="min-w-0 truncate">{p.display_name}</span>
@@ -120,7 +118,7 @@ function Slot({ team, idx, p, host, left, top, editor, touch }: { team: "a" | "b
           aria-label={`${name} trống. Thêm người`}
           aria-haspopup="dialog"
           onClick={(e) => editor.onSlot(ref, e.currentTarget)}
-          className={cn("min-h-8 rounded-full border-2 border-dashed border-surface/85 bg-primary-hover/40 px-2.5 text-xs font-semibold whitespace-nowrap text-surface hover:bg-primary-hover/70 focus-ring sm:text-sm", touch && TOUCH)}
+          className={cn("min-h-8 rounded-full border-2 border-dashed border-surface/85 bg-primary-hover/40 px-2.5 text-xs font-semibold whitespace-nowrap text-surface hover:bg-primary-hover/70 focus-ring sm:text-sm", TOUCH, "before:-inset-y-2")}
         >
           + Thêm người
         </button>
@@ -139,7 +137,7 @@ function TeamLabel({ letter }: { letter: string }) {
 }
 
 /** Sân cầu lông vẽ ngang: Đội A bên trái, Đội B bên phải; dưới sân là hàng "CHỜ LƯỢT" (ds-10, ds-09, ds-08). */
-export function Court({ format, teamA, teamB, hostId, state, matchNo, hint, waiting, editor, onWaitingDrag, onWaitingPick, touch = false }: Props) {
+export function Court({ format, teamA, teamB, hostId, state, matchNo, hint, waiting, editor, onWaitingDrag, onWaitingPick }: Props) {
   const pos = POS[format];
   return (
     <div className="bg-primary-hover px-3 pt-4 pb-4 text-surface sm:px-6">
@@ -160,7 +158,7 @@ export function Court({ format, teamA, teamB, hostId, state, matchNo, hint, wait
           ) : null}
           {editor
             ? (["a", "b"] as const).map((t) =>
-                editor[t].map((p, i) => <Slot key={`${t}${i}`} team={t} idx={i} p={p} host={p?.member_id === hostId} left={pos[t][i][0]} top={pos[t][i][1]} editor={editor} touch={touch} />),
+                editor[t].map((p, i) => <Slot key={`${t}${i}`} team={t} idx={i} p={p} host={p?.member_id === hostId} left={pos[t][i][0]} top={pos[t][i][1]} editor={editor} />),
               )
             : null}
           {editor ? null : teamA.map((p, i) => (pos.a[i] ? <Chip key={p.member_id ?? `a${i}`} p={p} host={p.member_id === hostId} left={pos.a[i][0]} top={pos.a[i][1]} /> : null))}
@@ -171,7 +169,7 @@ export function Court({ format, teamA, teamB, hostId, state, matchNo, hint, wait
       {state === "idle" ? (
         <p className="mx-auto mt-3 w-fit max-w-full rounded-full bg-primary-hover/85 px-4 py-1.5 text-center text-xs sm:text-sm">{hint}</p>
       ) : null}
-      <div className="mx-auto mt-3 flex max-w-4xl flex-wrap items-center gap-2 text-sm">
+      <div className="mx-auto mt-3 flex max-w-4xl flex-wrap items-center gap-2 gap-y-3 text-sm sm:gap-y-2">
         <span className="text-xs font-semibold tracking-wide text-surface/70 uppercase">Chờ lượt</span>
         {waiting.length === 0 ? (
           <span className="text-surface/85">Không ai phải chờ</span>
@@ -185,7 +183,7 @@ export function Court({ format, teamA, teamB, hostId, state, matchNo, hint, wait
                   aria-haspopup="dialog"
                   onClick={() => onWaitingPick(p)}
                   onPointerDown={(e) => onWaitingDrag?.(e, p)}
-                  className={cn("inline-flex min-h-8 cursor-grab items-center gap-1.5 rounded-full py-0.5 pr-2.5 pl-0.5 select-none hover:bg-surface/25 focus-ring", touch && TOUCH)}
+                  className={cn("inline-flex min-h-8 cursor-grab items-center gap-1.5 rounded-full py-0.5 pr-2.5 pl-0.5 select-none hover:bg-surface/25 focus-ring", TOUCH)}
                 >
                   <Avatar url={p.avatar_url} name={p.display_name} size={20} />
                   {p.display_name}

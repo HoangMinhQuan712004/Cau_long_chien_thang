@@ -20,12 +20,10 @@ type Props = {
   onDraw: () => void;
   onStart: () => void;
   onFinish: () => void;
-  /** Vùng chạm 44px trên điện thoại (màn Admin). */
-  touch?: boolean;
 };
 
 /** Thể thức, Bốc, Bắt đầu / Kết thúc trận và sân vẽ: dùng chung cho màn Host và Theo dõi sân của Admin. */
-export function MatchBoard({ room, lineup, canControl, busy, nowMs, onFormat, onDraw, onStart, onFinish, touch = false }: Props) {
+export function MatchBoard({ room, lineup, canControl, busy, nowMs, onFormat, onDraw, onStart, onFinish }: Props) {
   const cur = room.current_match;
   const playing = cur?.status === "playing";
   const drawn = cur?.status === "drawn";
@@ -62,7 +60,7 @@ export function MatchBoard({ room, lineup, canControl, busy, nowMs, onFormat, on
                     "h-8 rounded-md px-3 text-sm font-semibold focus-ring disabled:cursor-not-allowed sm:px-3.5",
                     room.format === f ? "bg-primary-hover text-surface" : "text-muted enabled:hover:bg-primary-softer",
                     playing && "opacity-50",
-                    touch && TOUCH,
+                    TOUCH,
                   )}
                 >
                   {FORMAT_LABEL[f]}
@@ -138,7 +136,6 @@ export function MatchBoard({ room, lineup, canControl, busy, nowMs, onFormat, on
         editor={editor}
         onWaitingDrag={editor ? (e, m) => lineup.dragMember(m)?.(e) : undefined}
         onWaitingPick={editor ? lineup.pickMember : undefined}
-        touch={touch}
       />
     </section>
   );

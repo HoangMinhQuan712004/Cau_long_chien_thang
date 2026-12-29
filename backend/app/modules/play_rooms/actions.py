@@ -274,7 +274,7 @@ async def answer_invite(session: AsyncSession, me: Me, invite_id: int, accept: b
     """Nhận lời (vào phòng, kiểm 8 người) / từ chối lời mời của chính mình."""
     now = datetime.now(UTC)
     req = await _my_invite(session, me, invite_id)
-    room = await visible_room(session, req.room_id, lock=True)
+    room = await visible_room(session, req.room_id)
     await session.refresh(req)  # đọc lại sau khi đã khóa phòng
     if await is_ended(session, room, now):
         raise errors.closed()

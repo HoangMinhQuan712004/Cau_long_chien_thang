@@ -1854,6 +1854,8 @@ Lỗi chung: 401 · 403 `E-AUTH-2` · 404 `E-NOT-FOUND` · 409 `E-ROOM-1` (đã 
 - **Nhật ký** `room.admin.member_added`, `.kicked`, `.host_transferred`, `.format_set`, `.drawn`, `.lineup_set`, `.started`, `.match_saved`: người làm là Admin / nhân viên, hiện ở Lịch sử thao tác, nhóm **Phòng chơi**. Khách mới có thêm dòng `member.create` hoặc `member.promote`; SĐT trong các dòng này đã che.
 - Không migration.
 
+**Đọc phòng đang ẩn:** người **từng ở trong phòng** vẫn đọc được `GET /member-area/rooms/{id}`, `/matches`, `/ranking` khi Host chưa đủ điều kiện (để Lịch sử chơi không dẫn vào 404); người khác, và phòng của booking đã hủy mà chưa có trận, vẫn 404. Danh sách sân không hiện phòng này, và thao tác trên phòng vẫn 404.
+
 **Giao diện** (`/admin/theo-doi-san`, `components/play-rooms/monitor/`): người có `play_rooms.manage` thấy thẻ "Chưa có phòng" kèm nút Mở phòng, và trong chi tiết phòng còn ghi được có Thêm người chơi, sân đấu, menu Chuyển Host / Mời ra. Thiếu `member.manage` thì không mở phòng và không nhập khách mới; thiếu `member.search` thì không tìm hội viên. Người chỉ có `play_rooms.monitor` thấy màn như cũ. Sân đấu (`match-board.tsx`, `use-lineup.tsx`) dùng chung với màn Host. `E-ROOM-6`: tự tải lại, giữ chữ đang gõ, bấm lại.
 
 ### 13.11 Host tự thêm khách vãng lai (mục 335, nhánh `feat/room-guests`, chưa vào `dev`)

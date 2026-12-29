@@ -9,7 +9,16 @@ import { isValidPhone, normalizePhone } from "@/lib/phone";
 import { ConfirmDialog } from "./confirm-dialog";
 import { type CurrentMatch, FORMAT_LABEL } from "./types";
 
-const names = (ps: { display_name: string }[]) => ps.map((p) => p.display_name).join(" · ");
+/** Mỗi người một dòng, hiện đủ tên (tên dài thì xuống dòng). */
+function TeamNames({ team }: { team: { display_name: string }[] }) {
+  return (
+    <ul className="text-sm font-medium wrap-anywhere">
+      {team.map((p, i) => (
+        <li key={i}>{p.display_name}</li>
+      ))}
+    </ul>
+  );
+}
 
 /** "+ Mời người chơi": SĐT đầy đủ của hội viên có tài khoản (T-017 AC9). `onSend` trả câu lỗi để hiện dưới ô, hoặc null khi xong. */
 export function InviteDialog({ onClose, onSend }: { onClose: () => void; onSend: (phone: string) => Promise<string | null> }) {
@@ -135,7 +144,7 @@ export function ResultDialog({
             <label htmlFor={idA} className="block text-xs font-semibold tracking-wide text-muted uppercase">
               Đội A
             </label>
-            <p className="truncate text-sm font-medium">{names(match.team_a)}</p>
+            <TeamNames team={match.team_a} />
             <Input id={idA} value={a} inputMode="numeric" maxLength={2} onChange={(e) => setA(digits(e.target.value))} className="mt-2 text-center text-xl font-bold" aria-invalid={Boolean(error) || undefined} />
           </div>
           <span className="pb-2 text-xl font-bold text-muted" aria-hidden>
@@ -145,7 +154,7 @@ export function ResultDialog({
             <label htmlFor={idB} className="block text-xs font-semibold tracking-wide text-muted uppercase">
               Đội B
             </label>
-            <p className="truncate text-sm font-medium">{names(match.team_b)}</p>
+            <TeamNames team={match.team_b} />
             <Input id={idB} value={b} inputMode="numeric" maxLength={2} onChange={(e) => setB(digits(e.target.value))} className="mt-2 text-center text-xl font-bold" aria-invalid={Boolean(error) || undefined} />
           </div>
         </div>

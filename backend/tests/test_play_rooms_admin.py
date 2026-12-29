@@ -509,6 +509,22 @@ async def test_nobody_joins_after_a_booking_cancelled_past_its_end(staff, admin,
     await done(admin, room.id, "/format", {"format": "1v1"}, "PUT")  # người trong phòng vẫn chơi
 
 
+async def test_no_account_prompt_once_play_has_ended(staff, admin, phones):
+    """Trong ân hạn phòng còn ghi được nhưng lệnh tạo tài khoản đã từ chối: không mời bấm nút."""
+    room = await counter_room(staff, admin, phones())
+    assert (await view(admin, room.id))["host_needs_account"] is True
+    ended = datetime.now(UTC) - timedelta(minutes=2)
+    async with SessionLocal() as s:
+        await s.execute(
+            update(PlayRoom)
+            .where(PlayRoom.id == room.id)
+            .values(start_at=ended - timedelta(hours=1), end_at=ended)
+        )
+        await s.commit()
+    d = await view(admin, room.id)
+    assert (d["writable"], d["host_needs_account"]) == (True, False)
+
+
 async def test_guest_input_errors_use_member_codes(staff, admin, phones):
     room = await counter_room(staff, admin, phones())
     r = await act(admin, room.id, "/guests", {"full_name": "  ", "phone": phones()})
@@ -541,7 +557,9 @@ async def test_kick_and_transfer_follow_the_host_rules(staff, admin, people, pho
     await set_customer(b.phone, nickname="Bi")
     d = await done(admin, room.id, "/members", {"member_code": b.code})
     host, ra, rb = (row_of(d, n)["id"] for n in ("Khách Quầy", "An Nhiên", "Bình Minh"))
-    assert (await a.client.get(f"{base.ROOMS}/{room.id}")).status_code == 404  # phòng còn ẩn
+    outsider = await people("Người Ngoài")
+    hidden = f"{base.ROOMS}/{room.id}"
+    assert (await outsider.client.get(hidden)).status_code == 404  # phòng còn ẩn
 
     r = await act(admin, room.id, f"/members/{host}/kick")
     assert r.status_code == 409 and code_of(r) == "E-ROOM-15"  # chuyển Host trước đã
@@ -557,6 +575,7 @@ async def test_kick_and_transfer_follow_the_host_rules(staff, admin, people, pho
     d = await done(admin, room.id, f"/members/{ra}/transfer-host")
     assert row_of(d, "An Nhiên")["role"] == "host"
     assert (await base.detail(a.client, room.id))["my_role"] == "host"  # phòng hiện ra
+    assert (await outsider.client.get(hidden)).status_code == 200
     d = await done(admin, room.id, f"/members/{host}/kick")  # Host cũ giờ mời ra được
     assert [m["full_name"] for m in d["members"]] == ["An Nhiên", "Bình Minh"]
     logs = await logs_since(mark)
@@ -605,6 +624,26 @@ async def test_people_added_to_a_hidden_room_get_no_dead_link(staff, admin, peop
     await done(admin, room.id, "/members", {"member_code": b.code})  # phòng hiện rồi: báo lại
     assert await told(b.client) == ["room.added"]
     assert (await b.client.get(f"{base.ROOMS}/{room.id}")).status_code == 200
+
+
+async def test_people_who_were_in_a_hidden_room_can_read_it(staff, admin, people, phones):
+    """Lịch sử chơi của khách vào phòng khách quầy không dẫn vào 404; người ngoài và phòng của
+    booking đã hủy vẫn 404."""
+    room = await counter_room(staff, admin, phones())
+    a, b, outsider = await people("An"), await people("Bình"), await people("Người Ngoài")
+    for x in (a, b):
+        d = await done(admin, room.id, "/members", {"member_code": x.code})
+    await done(admin, room.id, f"/members/{row_of(d, 'Bình')['id']}/kick")
+
+    async def statuses(client) -> set[int]:
+        paths = ("", "/matches", "/ranking")
+        return {(await client.get(f"{base.ROOMS}/{room.id}{p}")).status_code for p in paths}
+
+    assert await statuses(a.client) == await statuses(b.client) == {200}
+    assert await statuses(outsider.client) == {404}
+    assert not (await a.client.get(base.ROOMS)).json()["mine_count"]  # danh sách vẫn ẩn như cũ
+    await cancel_paid(admin, {"code": room.booking_code, "version": 1})
+    assert await statuses(a.client) == {404}
 
 
 # ------------------------------------------------------------------ Host trong app (KV-6)

@@ -155,16 +155,12 @@ async def _hidden_by_cancel(session: AsyncSession, room: PlayRoom) -> bool:
     return is_closed(room, datetime.now(UTC)) or await stopped_by_cancel(session, room)
 
 
-async def visible_room(session: AsyncSession, room_id: int, lock: bool) -> PlayRoom:
-    """Phòng có Host đủ điều kiện, không thì 404 (ẩn – AC2 chốt 31/10). Booking đã hủy -> 404 ngay,
-    không chờ worker đóng phòng (T-051). Trừ (T-052): phòng có trận đã xong vẫn mở được từ Lịch sử
-    chơi; hủy từ giờ kết thúc trở đi thì phòng dùng tiếp tới khi hết ân hạn."""
-    if lock:
-        room = await lock_room(session, room_id)
-    else:
-        room = await session.get(PlayRoom, room_id)
-        if room is None:
-            raise errors.not_found()
+async def visible_room(session: AsyncSession, room_id: int) -> PlayRoom:
+    """Khóa phòng để thao tác. Phòng có Host đủ điều kiện, không thì 404 (ẩn – AC2 chốt 31/10).
+    Booking đã hủy -> 404 ngay, không chờ worker đóng phòng (T-051). Trừ (T-052): phòng có trận đã
+    xong vẫn mở được từ Lịch sử chơi; hủy từ giờ kết thúc trở đi thì phòng dùng tiếp tới khi hết ân
+    hạn."""
+    room = await lock_room(session, room_id)
     if room.host_customer_id not in await eligible(session, {room.host_customer_id}):
         raise errors.not_found()
     if await _hidden_by_cancel(session, room):
@@ -224,12 +220,16 @@ async def rooms_entered(session: AsyncSession, customer_id: int, rooms: list[Pla
 
 
 async def readable_room(session: AsyncSession, customer_id: int, room_id: int) -> PlayRoom:
-    """Phòng để đọc. Đã kết thúc mà mình không phải người trong phòng -> 404 giống hệt phòng không
-    tồn tại (T-054): id tuần tự, nếu không ai cũng quét được ai chơi với ai. Phòng mở: như cũ."""
-    room = await visible_room(session, room_id, lock=False)
-    if await is_ended(session, room, datetime.now(UTC)) and not await rooms_entered(
-        session, customer_id, [room]
-    ):
+    """Phòng để đọc. Đã kết thúc, hoặc Host chưa đủ điều kiện, thì chỉ người từng ở trong phòng xem
+    được (Lịch sử chơi của khách vào phòng khách quầy – mục 335); người khác 404 giống hệt phòng
+    không tồn tại (T-054): id tuần tự, nếu không ai cũng quét được ai chơi với ai."""
+    room = await session.get(PlayRoom, room_id)
+    if room is None or await _hidden_by_cancel(session, room):
+        raise errors.not_found()
+    public = bool(await eligible(session, {room.host_customer_id})) and not await is_ended(
+        session, room, datetime.now(UTC)
+    )
+    if not public and not await rooms_entered(session, customer_id, [room]):
         raise errors.not_found()
     return room
 
@@ -238,7 +238,7 @@ async def writable_room(
     session: AsyncSession, room_id: int, version: int | None, now: datetime
 ) -> PlayRoom:
     """Khóa + kiểm: 404 (không có / ẩn) -> E-ROOM-1 (đã đóng) -> E-ROOM-6 (``version`` cũ)."""
-    room = await visible_room(session, room_id, lock=True)
+    room = await visible_room(session, room_id)
     await _check_writable(session, room, version, now)
     return room
 

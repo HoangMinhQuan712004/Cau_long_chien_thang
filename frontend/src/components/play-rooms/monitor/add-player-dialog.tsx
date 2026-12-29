@@ -121,9 +121,11 @@ export function AddPlayerDialog({ count, writable, tierText, inRoom, canCreate, 
       setStatus(`Đã thêm ${name}`);
       (tab === "guest" ? nameRef : searchRef).current?.focus();
     } else if (r.error) {
-      setErrors(placeError(r.error, tierText, member && tab === "member"));
+      const placed = placeError(r.error, tierText, member);
+      // "Thêm người này" (tab Khách mới) bị từ chối: câu của hội viên có sẵn, ngay dưới ô số điện thoại
+      setErrors(member && tab === "guest" ? { phone: placed.member } : placed);
       const { member_code: code, full_name: fullName } = r.error.extra;
-      if (r.error.code === "E-018" && typeof code === "string") setKnown({ code, name: String(fullName ?? code) });
+      setKnown(r.error.code === "E-018" && typeof code === "string" ? { code, name: String(fullName ?? code) } : null);
     } else setStatus(r.note);
   }
 
@@ -159,7 +161,8 @@ export function AddPlayerDialog({ count, writable, tierText, inRoom, canCreate, 
       subtitle={`${count}/${MAX_MEMBERS} người${tierText ? ` · ${tierText}` : ""}`}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          {/* Đóng bằng chính <dialog> như ✕ / Esc: con trỏ về nút đã mở hộp */}
+          <Button variant="secondary" onClick={(e) => e.currentTarget.closest("dialog")?.close()}>
             Xong
           </Button>
           {tab === "guest" ? (
@@ -191,8 +194,16 @@ export function AddPlayerDialog({ count, writable, tierText, inRoom, canCreate, 
       ) : null}
 
       {/* Luôn có trong cây để trình đọc màn hình đọc được lúc chữ đổi */}
-      <p role="status" className={cn("text-sm font-semibold", blocked ? "text-danger" : "text-primary", !blocked && !status && "sr-only")}>
-        {writable ? [status, full ? `Phòng đã đủ ${MAX_MEMBERS} người.` : ""].filter(Boolean).join(" · ") : "Phòng đã đóng, không thêm được nữa."}
+      <p role="status" className={cn("text-sm font-semibold", !blocked && !status && "sr-only")}>
+        {writable ? (
+          <>
+            {status ? <span className="text-primary">{status}</span> : null}
+            {status && full ? " · " : ""}
+            {full ? `Phòng đã đủ ${MAX_MEMBERS} người.` : ""}
+          </>
+        ) : (
+          <span className="text-danger">Phòng đã đóng, không thêm được nữa.</span>
+        )}
       </p>
       {errors.form ? (
         <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
@@ -224,7 +235,8 @@ export function AddPlayerDialog({ count, writable, tierText, inRoom, canCreate, 
                 known ? (
                   <span role="alert" className="flex flex-wrap items-center gap-2">
                     Số này là hội viên {known.name}
-                    <Button variant="secondary" disabled={busy || blocked} onClick={() => addMember(known.code, known.name)} type="button">
+                    {/* Chữ về màu thường (đang nằm trong câu lỗi đỏ); viền làm vùng chạm hụt 2px nên nới thêm */}
+                    <Button variant="secondary" type="button" disabled={busy || blocked} onClick={() => addMember(known.code, known.name)} className="text-foreground before:-inset-y-2">
                       Thêm người này
                     </Button>
                   </span>
@@ -247,7 +259,8 @@ export function AddPlayerDialog({ count, writable, tierText, inRoom, canCreate, 
               />
             </Field>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
+          {/* Cột trái ôm vừa ba lựa chọn để không rớt hàng */}
+          <div className="grid gap-4 sm:grid-cols-[auto_1fr]">
             <RadioGroup
               name={`${id}-gender`}
               legend="Giới tính"
@@ -260,7 +273,7 @@ export function AddPlayerDialog({ count, writable, tierText, inRoom, canCreate, 
               ]}
             />
             <Field label="Trình độ" htmlFor={`${id}-tier`} error={errors.tier ? <span role="alert">{errors.tier}</span> : undefined}>
-              <Dropdown id={`${id}-tier`} value={v.tier} onChange={(tier) => set({ tier }, "tier")} placeholder="Chưa xếp hạng" options={TIERS.map((x) => ({ value: x, label: x }))} />
+              <Dropdown id={`${id}-tier`} value={v.tier} onChange={(tier) => set({ tier }, "tier")} placeholder="Chưa xếp hạng" options={TIERS.map((x) => ({ value: x, label: x }))} className="max-sm:[&>button]:h-11 max-sm:[&>button]:text-sm" />
             </Field>
           </div>
           <p className="text-xs text-muted">Khách thành hội viên, đăng nhập bằng số điện thoại; mật khẩu ban đầu cũng là số đó.</p>

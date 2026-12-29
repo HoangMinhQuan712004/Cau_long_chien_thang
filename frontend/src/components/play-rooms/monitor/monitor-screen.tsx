@@ -10,8 +10,10 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePolling } from "@/hooks/use-polling";
 import { errorText } from "@/lib/api/write";
+import { toast } from "@/lib/feedback";
 import { addDaysIso, formatTime, todayVn } from "@/lib/format";
 import { ConfirmDialog } from "../confirm-dialog";
+import { HOST_NOT_READY, hostReady } from "./board";
 import { MonitorBookingCard } from "./booking-card";
 import { MonitorRoomCard } from "./room-card";
 import { type MonitorTarget, RoomDetailDialog } from "./room-detail-dialog";
@@ -140,6 +142,7 @@ export function MonitorScreen({ access }: { access: MonitorAccess }) {
             void load(date);
             if (!res.ok) return errorText(res.error);
             setOpening(null);
+            if (!hostReady(res.data)) toast(...HOST_NOT_READY, "info");
             setTarget({ id: res.data.room.room_id, courtName: opening.courtName, detail: res.data });
             return null;
           }}
