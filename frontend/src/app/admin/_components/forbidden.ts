@@ -18,6 +18,8 @@ export type AdminPerm =
   | "booking.orders.view"
   | "booking.recurring"
   | "play_rooms.monitor"
+  | "play_rooms.manage"
+  | "member.search"
   | "booking.transactions.view"
   | "booking.config.manage"
   | "booking.prices.manage"

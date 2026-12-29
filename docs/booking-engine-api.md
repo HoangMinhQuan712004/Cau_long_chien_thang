@@ -1854,6 +1854,8 @@ Lỗi chung: 401 · 403 `E-AUTH-2` · 404 `E-NOT-FOUND` · 409 `E-ROOM-1` (đã 
 - **Nhật ký** `room.admin.member_added`, `.kicked`, `.host_transferred`, `.format_set`, `.drawn`, `.lineup_set`, `.started`, `.match_saved`: người làm là Admin / nhân viên, hiện ở Lịch sử thao tác, nhóm **Phòng chơi**. Khách mới có thêm dòng `member.create` hoặc `member.promote`; SĐT trong các dòng này đã che.
 - Không migration.
 
+**Giao diện** (`/admin/theo-doi-san`, `components/play-rooms/monitor/`): người có `play_rooms.manage` thấy thẻ "Chưa có phòng" kèm nút Mở phòng, và trong chi tiết phòng còn ghi được có Thêm người chơi, sân đấu, menu Chuyển Host / Mời ra. Thiếu `member.manage` thì không mở phòng và không nhập khách mới; thiếu `member.search` thì không tìm hội viên. Người chỉ có `play_rooms.monitor` thấy màn như cũ. Sân đấu (`match-board.tsx`, `use-lineup.tsx`) dùng chung với màn Host. `E-ROOM-6`: tự tải lại, giữ chữ đang gõ, bấm lại.
+
 ## 14. Thông báo đẩy, Web Push (T-076, ADR-015, chưa vào `dev`)
 
 > Đối chiếu code backend `be/T-076-web-push` @ `3910a0c` (cục bộ, từ `dev` `22f26c0`) và handoff BACKEND, FRONTEND. BACKEND chạy 28 + 11 test push cùng các nhóm test liên quan (xanh), **chưa chạy cả bộ** (máy thiếu RAM, nhờ CI). Giao diện và service worker **chưa kiểm trên máy thật** (FE chưa `npm run build`, chưa thử iPhone). Quyết định: `board/decisions/ADR-015-web-push.md`; spec: `board/tasks/T-076-thong-bao-day-web-push.md`.

@@ -20,5 +20,6 @@ export default function CourtMonitorPage() {
 async function Loader() {
   const [perms, { adminNav }] = await Promise.all([adminPerms(), getDictionary()]); // đọc cookie trước khi dùng giờ hiện tại
   if (!can(perms, "play_rooms.monitor")) return <Alert variant="error">{adminNav.forbidden}</Alert>;
-  return <MonitorScreen />;
+  // Điều khiển phòng (mục 335): thiếu play_rooms.manage ⇒ màn chỉ xem
+  return <MonitorScreen access={{ manage: can(perms, "play_rooms.manage"), createMember: can(perms, "member.manage"), searchMembers: can(perms, "member.search") }} />;
 }

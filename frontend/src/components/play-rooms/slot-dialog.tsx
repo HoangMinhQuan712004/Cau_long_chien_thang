@@ -5,7 +5,7 @@ import { Avatar } from "@/components/member-area/avatar";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { type Draft, slotsOf, type SlotRef } from "./lineup";
-import type { RoomMember } from "./types";
+import type { BoardMember } from "./types";
 
 // Hộp chọn tay cho điện thoại / bàn phím (T-027 AC3): bấm ô trống → chọn người; bấm ô có người → menu;
 // bấm người ở "Chờ lượt" → chọn ô.
@@ -15,7 +15,7 @@ export type SlotDialogState = { kind: "slot"; ref: SlotRef } | { kind: "member";
 type Props = {
   state: SlotDialogState;
   draft: Draft;
-  members: RoomMember[];
+  members: BoardMember[];
   onClose: () => void;
   onPlace: (id: number, ref: SlotRef) => void;
   onSwitchTeam: (ref: SlotRef) => void;
