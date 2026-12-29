@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import ratelimit
 from app.core.audit import audit, audit_change, audit_detail
 from app.core.privacy import mask_phone
+from app.modules.booking_engine import api as engine
 from app.modules.member_inbox import api as inbox
 from app.modules.members import api as members
 from app.modules.play_rooms import errors, tiers
@@ -37,7 +38,7 @@ from app.modules.play_rooms.common import (
     visible_room,
     writable_room,
 )
-from app.modules.play_rooms.lifecycle import close_room
+from app.modules.play_rooms.lifecycle import close_room, ensure_rooms
 from app.modules.play_rooms.models import PlayRoom, PlayRoomMember, PlayRoomRequest
 
 JOIN_PER_DAY = 10  # yêu cầu xin vào / người / ngày (AC8)
@@ -492,6 +493,46 @@ async def add_guest(
     return await _seat(session, by, room, customer_id, now, phone=phone)
 
 
+async def _room_of_booking(session: AsyncSession, code: str) -> PlayRoom | None:
+    return await session.scalar(select(PlayRoom).where(PlayRoom.booking_code == code))
+
+
+async def open_room(session: AsyncSession, by: Manager, code: str) -> PlayRoom:
+    """Mở phòng cho lượt đặt online mà người đặt chưa là hội viên (KV-15): người đặt thành hội viên
+    có tài khoản rồi làm Host, cùng một transaction. Đã có phòng -> trả phòng đó, không đổi gì.
+
+    Các khối khác của cùng khách có phòng ở lượt job kế tiếp, như khi khách tự đăng ký."""
+    sources = await engine.room_sources(session, [code])  # không gồm booking đã hủy
+    if not sources:
+        if await engine.cancelled_booking_codes(session, [code]):
+            raise errors.booking_cancelled()
+        raise errors.booking_not_found()
+    [src] = sources
+    if src.end_at <= datetime.now(UTC):
+        raise errors.booking_ended()
+    room = await _room_of_booking(session, code)
+    if room is not None:
+        return room
+    if src.customer_ref.startswith(members.PHONE_REF):
+        phone = src.customer_ref.removeprefix(members.PHONE_REF)
+        await members.ensure_booker(session, by.audit_actor, src.customer_name, phone)
+    created = await ensure_rooms(session, sources)
+    room = await _room_of_booking(session, code)
+    if room is None:  # vừa hết giờ trong lúc xử lý
+        raise errors.booking_ended()
+    if not created:  # job / người khác vừa tạo xong
+        return room
+    host = room.host_customer_id
+    people = await members.room_people(session, {host})
+    if await eligible(session, {host}):
+        text = f"Sân đã mở phòng {room_label(room)}, bạn là Host."
+        _notify(session, room, host, "room.host_assigned", text)
+    change = audit_change("Host", None, name_of(people, host))
+    await audit_room(session, by, "room.opened", room, [change], customer_id=host)
+    await session.flush()
+    return room
+
+
 __all__ = [
     "add_guest",
     "add_member",
@@ -501,6 +542,7 @@ __all__ = [
     "invite",
     "kick",
     "leave",
+    "open_room",
     "request_join",
     "transfer_host",
 ]

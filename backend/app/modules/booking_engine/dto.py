@@ -277,6 +277,7 @@ class RoomSource(BaseModel):
     end_at: dt.datetime
     min_tier: str | None = Field(default=None, description="Khoảng hạng của đơn (T-031)")
     max_tier: str | None = None
+    customer_name: str = Field(default="", description="Tên người đặt ghi lúc đặt")
 
 
 class CustomerBookingRow(BaseModel):

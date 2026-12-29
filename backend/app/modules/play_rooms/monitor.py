@@ -29,6 +29,7 @@ from app.modules.play_rooms.common import (
 from app.modules.play_rooms.matches import finished_matches, standings
 from app.modules.play_rooms.models import PlayMatch, PlayRoom, PlayRoomMember
 from app.modules.play_rooms.schemas import (
+    MonitorBooking,
     MonitorCourt,
     MonitorDay,
     MonitorMatch,
@@ -157,9 +158,19 @@ def _ids(rooms: list[PlayRoom], matches: dict[int, list[PlayMatch]]) -> set[int]
     return ids
 
 
+async def _without_room(
+    session: AsyncSession, day: date, now: datetime, have: set[str]
+) -> list[engine.RoomSource]:
+    """Lượt đặt online của ngày chưa có phòng vì người đặt chưa là hội viên. Đã là hội viên thì job
+    tạo phòng trong một phút, không liệt kê."""
+    sources = await engine.room_sources_without_profile(session, day, now)
+    hosts = await members.customer_ids_of_refs(session, {s.customer_ref for s in sources})
+    return [s for s in sources if s.customer_ref not in hosts and s.code not in have]
+
+
 async def day_view(session: AsyncSession, raw_day: str | None) -> MonitorDay:
     """Mỗi sân một hàng (thứ tự sân), phòng của ngày theo giờ. Sân ngừng / đã xóa chỉ hiện khi
-    có phòng trong ngày."""
+    có phòng, hoặc có lượt chưa có phòng, trong ngày."""
     now = datetime.now(UTC)
     day = parse_day(raw_day, now)
     start = datetime.combine(day, time(0), tzinfo=settings.tz)
@@ -197,22 +208,33 @@ async def day_view(session: AsyncSession, raw_day: str | None) -> MonitorDay:
                 people=people,
             )
         )
-    courts = [
-        MonitorCourt(
-            resource_code=c.code,
-            resource_name=c.name,
-            is_active=c.is_active,
-            rooms=by_court.pop(c.code, []),
+    waiting: dict[str, list[MonitorBooking]] = {}
+    without_room = await _without_room(session, day, now, {r.booking_code for r in rooms})
+    for s in without_room:
+        waiting.setdefault(s.resource_code, []).append(
+            MonitorBooking(
+                booking_code=s.code,
+                start_at=s.start_at,
+                end_at=s.end_at,
+                customer_name=s.customer_name,
+            )
         )
-        for c in (await engine.list_resources(session)).items
-    ]
-    courts = [c for c in courts if c.is_active or c.rooms]
+
+    def court(code: str, name: str, is_active: bool) -> MonitorCourt:
+        return MonitorCourt(
+            resource_code=code,
+            resource_name=name,
+            is_active=is_active,
+            rooms=by_court.pop(code, []),
+            bookings_without_room=waiting.pop(code, []),
+        )
+
+    listed = (await engine.list_resources(session)).items
+    courts = [court(c.code, c.name, c.is_active) for c in listed]
+    courts = [c for c in courts if c.is_active or c.rooms or c.bookings_without_room]
     # Sân đã xóa nhưng còn phòng trong ngày: tên chụp trên phòng
-    names = {r.resource_code: r.resource_name for r in rooms}
-    courts += [
-        MonitorCourt(resource_code=code, resource_name=names[code], is_active=False, rooms=items)
-        for code, items in by_court.items()
-    ]
+    names = {s.resource_code: s.resource_name for s in [*rooms, *without_room]}
+    courts += [court(code, names[code], False) for code in dict.fromkeys([*by_court, *waiting])]
     return MonitorDay(date=day, courts=courts)
 
 

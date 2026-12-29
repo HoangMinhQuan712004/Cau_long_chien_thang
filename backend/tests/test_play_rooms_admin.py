@@ -656,5 +656,5 @@ def test_every_admin_room_action_is_in_the_audit_screen():
             if isinstance(node, ast.Call) and getattr(node.func, "id", None) == "audit_room":
                 assert isinstance(node.args[2], ast.Constant), path.name
                 found.add(node.args[2].value.replace("room.", "room.admin.", 1))
-    assert len(found) == 8
+    assert len(found) == 9
     assert found <= set(catalog.BY_ACTION)

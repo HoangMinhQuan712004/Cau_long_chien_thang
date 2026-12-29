@@ -25,6 +25,7 @@ def _query(tenant_id: int) -> Select:
             Booking.end_at,
             BookingOrder.min_tier,
             BookingOrder.max_tier,
+            Booking.customer_name,
         )
         .join(BookingOrder, BookingOrder.id == Booking.order_id)
         .join(Resource, Resource.id == Booking.resource_id)
@@ -45,6 +46,7 @@ def _row(r) -> RoomSource:
         end_at=r[6],
         min_tier=r[7],
         max_tier=r[8],
+        customer_name=r[9],
     )
 
 
@@ -104,6 +106,21 @@ async def codes_owned_by(
             )
         )
     )
+
+
+async def without_profile_on(
+    session: AsyncSession, tenant_id: int, day: dt.date, after: dt.datetime
+) -> list[RoomSource]:
+    """Khối đặt online lúc khách chưa có hồ sơ (``phone:…``), chơi ngày ``day``, chưa kết thúc tại
+    ``after``."""
+    rows = await session.execute(
+        _query(tenant_id).where(
+            Booking.play_date == day,
+            Booking.customer_ref.startswith("phone:"),
+            Booking.end_at > after,
+        )
+    )
+    return [_row(r) for r in rows]
 
 
 async def ending_after(

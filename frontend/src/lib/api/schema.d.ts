@@ -2449,6 +2449,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/play-rooms/admin/bookings/{code}/room": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open Room
+         * @description Mở phòng cho lượt ở ``bookings_without_room``: người đặt thành hội viên có tài khoản (mật
+         *     khẩu ban đầu = SĐT, bắt đổi) và là Host. Đã có phòng -> trả phòng đó. Cần ``member.manage``.
+         *
+         *     404 E-NOT-FOUND (không có booking; vé sự kiện) · 409 E-ROOM-17 (đã hủy / đã kết thúc) /
+         *     E-MEM-10 (hội viên Ngừng).
+         */
+        post: operations["open_room_api_v1_play_rooms_admin_bookings__code__room_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/play-rooms/admin/rooms/{room_id}/members": {
         parameters: {
             query?: never;
@@ -6188,6 +6212,32 @@ export interface components {
             /** Previous */
             previous: number;
         };
+        /**
+         * MonitorBooking
+         * @description Lượt đặt online chưa có phòng vì người đặt chưa là hội viên (KV-15). Không có SĐT.
+         */
+        MonitorBooking: {
+            /**
+             * Booking Code
+             * @description Mã con của khối – dùng để mở phòng
+             */
+            booking_code: string;
+            /**
+             * Start At
+             * Format: date-time
+             */
+            start_at: string;
+            /**
+             * End At
+             * Format: date-time
+             */
+            end_at: string;
+            /**
+             * Customer Name
+             * @description Tên người đặt ghi lúc đặt
+             */
+            customer_name: string;
+        };
         /** MonitorCourt */
         MonitorCourt: {
             /** Resource Code */
@@ -6201,6 +6251,11 @@ export interface components {
              * @description Theo giờ bắt đầu; rỗng = Không có phòng
              */
             rooms: components["schemas"]["MonitorRoom"][];
+            /**
+             * Bookings Without Room
+             * @description Chưa kết thúc, chưa hủy, theo giờ bắt đầu; mở phòng: POST /play-rooms/admin/bookings/{code}/room
+             */
+            bookings_without_room: components["schemas"]["MonitorBooking"][];
         };
         /** MonitorDay */
         MonitorDay: {
@@ -14634,6 +14689,41 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    open_room_api_v1_play_rooms_admin_bookings__code__room_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUID v4 sinh khi người dùng bấm nút; giữ nguyên khi tự thử lại. */
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                /** @description Mã con của khối booking */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonitorRoomDetail"];
+                };
             };
             /** @description Validation Error */
             422: {

@@ -86,6 +86,19 @@ def cannot_be_host() -> AppError:
     )
 
 
+def booking_cancelled() -> AppError:
+    """Mở phòng (KV-15) cho booking đã hủy."""
+    return AppError("E-ROOM-17", "Booking này đã hủy, không mở phòng được.", 409)
+
+
+def booking_ended() -> AppError:
+    return AppError("E-ROOM-17", "Buổi chơi đã kết thúc, không mở phòng được.", 409)
+
+
+def booking_not_found() -> AppError:
+    return AppError("E-NOT-FOUND", "Không tìm thấy booking.", 404)
+
+
 def not_enough_players() -> AppError:
     return AppError("E-ROOM-8", "Chưa đủ người để bốc.", 409)
 

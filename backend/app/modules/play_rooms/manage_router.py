@@ -1,14 +1,15 @@
 """Người quản trị thêm người chơi, điều khiển phòng thay Host (mục 335): ``play_rooms.manage``.
 
 Cùng hàm nghiệp vụ với Host (``actions``, ``matches``) nên cùng luật và mã lỗi; khác ở chỗ vào được
-cả phòng có Host chưa có tài khoản (khách đặt ở quầy). Mọi lệnh cần Origin + ``Idempotency-Key`` +
-``version``, trả ``MonitorRoomDetail`` mới nhất.
+cả phòng có Host chưa có tài khoản (khách đặt ở quầy), và mở được phòng cho khách đặt online chưa
+là hội viên. Mọi lệnh cần Origin + ``Idempotency-Key`` + ``version`` (trừ mở phòng), trả
+``MonitorRoomDetail`` mới nhất.
 """
 
 from collections.abc import Awaitable, Callable
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Path, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import SessionDep
@@ -31,7 +32,7 @@ from app.modules.play_rooms.schemas import (
 )
 
 router = APIRouter(
-    prefix="/play-rooms/admin/rooms/{room_id}",
+    prefix="/play-rooms/admin",
     tags=["admin: play rooms"],
     dependencies=[Depends(require_origin)],
 )
@@ -56,7 +57,26 @@ async def _run(
     )
 
 
-@router.post("/members", response_model=MonitorRoomDetail)
+@router.post(
+    "/bookings/{code}/room",
+    response_model=MonitorRoomDetail,
+    dependencies=[Depends(require(Perm.MEMBER_MANAGE))],
+)
+async def open_room(
+    principal: ManagerPrincipal,
+    code: Annotated[str, Path(max_length=40, description="Mã con của khối booking")],
+    idem: IdempotencyDep,
+    session: SessionDep,
+):
+    """Mở phòng cho lượt ở ``bookings_without_room``: người đặt thành hội viên có tài khoản (mật
+    khẩu ban đầu = SĐT, bắt đổi) và là Host. Đã có phòng -> trả phòng đó. Cần ``member.manage``.
+
+    404 E-NOT-FOUND (không có booking; vé sự kiện) · 409 E-ROOM-17 (đã hủy / đã kết thúc) /
+    E-MEM-10 (hội viên Ngừng)."""
+    return await _run(session, idem, principal, lambda by: actions.open_room(session, by, code))
+
+
+@router.post("/rooms/{room_id}/members", response_model=MonitorRoomDetail)
 async def add_member(
     principal: ManagerPrincipal,
     room_id: RoomId,
@@ -75,7 +95,7 @@ async def add_member(
 
 
 @router.post(
-    "/guests",
+    "/rooms/{room_id}/guests",
     response_model=MonitorRoomDetail,
     dependencies=[Depends(require(Perm.MEMBER_MANAGE))],
 )
@@ -101,7 +121,7 @@ async def add_guest(
     )
 
 
-@router.post("/members/{member_id}/kick", response_model=MonitorRoomDetail)
+@router.post("/rooms/{room_id}/members/{member_id}/kick", response_model=MonitorRoomDetail)
 async def kick(
     principal: ManagerPrincipal,
     room_id: RoomId,
@@ -119,7 +139,7 @@ async def kick(
     )
 
 
-@router.post("/members/{member_id}/transfer-host", response_model=MonitorRoomDetail)
+@router.post("/rooms/{room_id}/members/{member_id}/transfer-host", response_model=MonitorRoomDetail)
 async def transfer_host(
     principal: ManagerPrincipal,
     room_id: RoomId,
@@ -138,7 +158,7 @@ async def transfer_host(
     )
 
 
-@router.put("/format", response_model=MonitorRoomDetail)
+@router.put("/rooms/{room_id}/format", response_model=MonitorRoomDetail)
 async def set_format(
     principal: ManagerPrincipal,
     room_id: RoomId,
@@ -155,7 +175,7 @@ async def set_format(
     )
 
 
-@router.post("/draw", response_model=MonitorRoomDetail)
+@router.post("/rooms/{room_id}/draw", response_model=MonitorRoomDetail)
 async def draw(
     principal: ManagerPrincipal,
     room_id: RoomId,
@@ -169,7 +189,7 @@ async def draw(
     )
 
 
-@router.put("/lineup", response_model=MonitorRoomDetail)
+@router.put("/rooms/{room_id}/lineup", response_model=MonitorRoomDetail)
 async def set_lineup(
     principal: ManagerPrincipal,
     room_id: RoomId,
@@ -186,7 +206,7 @@ async def set_lineup(
     )
 
 
-@router.post("/start", response_model=MonitorRoomDetail)
+@router.post("/rooms/{room_id}/start", response_model=MonitorRoomDetail)
 async def start(
     principal: ManagerPrincipal,
     room_id: RoomId,
@@ -200,7 +220,7 @@ async def start(
     )
 
 
-@router.post("/matches/{no}/result", response_model=MonitorRoomDetail)
+@router.post("/rooms/{room_id}/matches/{no}/result", response_model=MonitorRoomDetail)
 async def save_result(
     principal: ManagerPrincipal,
     room_id: RoomId,

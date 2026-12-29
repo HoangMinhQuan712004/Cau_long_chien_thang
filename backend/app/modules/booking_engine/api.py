@@ -264,6 +264,14 @@ async def room_sources_ending_after(
     return await rooms_feed.ending_after(session, _tid(tenant_id), after, play_dates)
 
 
+async def room_sources_without_profile(
+    session: AsyncSession, day: dt.date, after: dt.datetime, *, tenant_id: int | None = None
+) -> list[RoomSource]:
+    """Khối ``phone:…`` của ngày ``day`` chưa kết thúc tại ``after`` (Theo dõi sân: lượt chưa có
+    phòng). Một câu truy vấn; vé sự kiện không tính."""
+    return await rooms_feed.without_profile_on(session, _tid(tenant_id), day, after)
+
+
 # ------------------------------------------------------------------ khu hội viên (T-018)
 
 

@@ -107,10 +107,10 @@ async def temp_phone_taken(session: AsyncSession, temp: Customer) -> AppError:
 
 
 def inactive_member(member_code: str | None, full_name: str) -> AppError:
-    """Hội viên Ngừng không được thêm vào phòng chơi."""
+    """Hội viên Ngừng không được thêm vào phòng chơi / làm Host phòng mới mở."""
     return AppError(
         "E-MEM-10",
-        f"Hội viên {member_code} – {full_name} đang Ngừng. Chuyển sang Hoạt động rồi thêm lại.",
+        f"Hội viên {member_code} – {full_name} đang Ngừng. Chuyển sang Hoạt động rồi thử lại.",
         409,
     )
 

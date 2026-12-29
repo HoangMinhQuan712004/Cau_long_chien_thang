@@ -49,6 +49,7 @@ __all__ = [
     "MemberCreateIn",
     "MemberEnsured",
     "add_guest",
+    "ensure_booker",
     "inactive_member",
     "ensure_member_for_phone",
     "member_of_phone",
@@ -184,6 +185,14 @@ async def add_guest(session: AsyncSession, actor: AuditActor, data: MemberCreate
     """Người quản trị thêm khách mới vào phòng (mục 335): tạo hội viên có tài khoản, hoặc nâng hồ sơ
     tạm cùng tên. Trả id hồ sơ. 409 E-018 / E-MEM-1 / E-MEM-10. Không commit."""
     return await manage.add_guest(session, actor, data)
+
+
+async def ensure_booker(
+    session: AsyncSession, actor: AuditActor, full_name: str, phone: str
+) -> int:
+    """Người đặt online thành hội viên có tài khoản (KV-15): tạo mới / nâng hồ sơ tạm cùng số / dùng
+    hội viên đang có. Trả id hồ sơ. 409 E-MEM-10 (Ngừng). Không commit."""
+    return await manage.ensure_booker(session, actor, full_name, phone)
 
 
 async def room_people(session: AsyncSession, ids: set[int] | list[int]) -> dict[int, RoomPerson]:

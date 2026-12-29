@@ -1787,7 +1787,8 @@ Người xem luôn là khách lạ: ẩn danh như bảng trên, `is_me` luôn `
 
 `date` mặc định hôm nay theo giờ VN. Sai định dạng hoặc ngoài ±1 năm (366 ngày) → 422 `E-001`. Trả `MonitorDay {date, courts[]}`:
 
-- `courts`: theo thứ tự sân. Mỗi phần tử `{resource_code, resource_name, is_active, rooms[]}`; `rooms` rỗng nghĩa là "Không có phòng" (giao diện vẫn hiện hàng).
+- `courts`: theo thứ tự sân. Mỗi phần tử `{resource_code, resource_name, is_active, rooms[], bookings_without_room[]}`; `rooms` rỗng nghĩa là "Không có phòng" (giao diện vẫn hiện hàng).
+- `bookings_without_room` (KV-15): lượt đặt online chưa có phòng vì người đặt chưa là hội viên, `{booking_code, start_at, end_at, customer_name}`, theo giờ. Chỉ booking chưa hủy, chưa kết thúc; không có vé sự kiện, không SĐT. Mở phòng: mục 13.10. Người đặt đã là hội viên thì không liệt kê, job tạo phòng trong khoảng một phút.
 - **Sân ngừng hoạt động** chỉ có trong danh sách khi có phòng trong ngày. **Sân đã xóa** mà còn phòng thì hiện với tên chụp trên phòng, `is_active = false`.
 - `rooms` theo giờ bắt đầu. `MonitorRoom`:
 
@@ -1843,6 +1844,8 @@ Tiền tố `/api/v1/play-rooms/admin/rooms/{room_id}`, quyền `play_rooms.mana
 | `POST /matches/{no}/result` | `{score_a, score_b}` | 422 `E-ROOM-9` |
 
 Lỗi chung: 401 · 403 `E-AUTH-2` · 404 `E-NOT-FOUND` · 409 `E-ROOM-1` (đã đóng, hết ân hạn hoặc booking hủy) · 409 `E-ROOM-6` (`version` cũ).
+
+**Mở phòng cho lượt đặt online (KV-15):** `POST /api/v1/play-rooms/admin/bookings/{code}/room` (`code` = `booking_code` ở `bookings_without_room`; không thân, không `version`; cần `play_rooms.manage` và `member.manage`). Người đặt thành hội viên có tài khoản theo tên và SĐT trên booking, hoặc hồ sơ tạm cùng số được nâng trên cùng dòng và giữ Họ tên của hồ sơ (không so tên), rồi phòng được tạo với người đặt là Host; tất cả trong một transaction. Trả `MonitorRoomDetail`. Phòng đã có (khách vừa đăng ký, job hoặc người khác vừa tạo) → trả phòng đó, không đổi gì. Các khối khác của cùng khách có phòng ở lượt job kế tiếp (khoảng một phút). Lỗi: 404 `E-NOT-FOUND` (không có booking, hoặc là vé) · 409 `E-ROOM-17` (đã hủy / đã kết thúc) · 409 `E-MEM-10` (hội viên Ngừng). Nhật ký `room.admin.opened`; người đặt nhận thông báo `room.host_assigned`.
 
 - **Vào phòng ngay**, cuối Hàng chờ. Yêu cầu / lời mời đang chờ của người đó thành `accepted`; không có thì ghi một dòng `invite` `accepted` với `invited_by` trống, để người đã rời hoặc bị mời ra vẫn mở lại được phòng (T-054).
 - **Khách mới** theo luật Thêm hội viên (12.3): có tài khoản ngay, mật khẩu ban đầu là SĐT, bắt đổi. SĐT của hội viên → `E-018` kèm `member_code`, `full_name` để gợi ý "Thêm người này". SĐT của hồ sơ tạm: tên khớp (bỏ dấu, hoa thường, khoảng trắng) thì nâng thành hội viên trên cùng dòng, giữ Họ tên của hồ sơ; tên khác → `E-MEM-1`. Màn Hội viên vẫn không nâng hồ sơ tạm. Hồ sơ, tài khoản và chỗ trong phòng cùng một transaction.

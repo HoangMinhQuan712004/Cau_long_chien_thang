@@ -292,11 +292,24 @@ class MonitorRoom(BaseModel):
     last_match: MonitorMatch | None = Field(description="Trận đã xong gần nhất, kèm tỉ số")
 
 
+class MonitorBooking(BaseModel):
+    """Lượt đặt online chưa có phòng vì người đặt chưa là hội viên (KV-15). Không có SĐT."""
+
+    booking_code: str = Field(description="Mã con của khối – dùng để mở phòng")
+    start_at: dt.datetime
+    end_at: dt.datetime
+    customer_name: str = Field(description="Tên người đặt ghi lúc đặt")
+
+
 class MonitorCourt(BaseModel):
     resource_code: str
     resource_name: str
     is_active: bool
     rooms: list[MonitorRoom] = Field(description="Theo giờ bắt đầu; rỗng = Không có phòng")
+    bookings_without_room: list[MonitorBooking] = Field(
+        description="Chưa kết thúc, chưa hủy, theo giờ bắt đầu; mở phòng: "
+        "POST /play-rooms/admin/bookings/{code}/room"
+    )
 
 
 class MonitorDay(BaseModel):
