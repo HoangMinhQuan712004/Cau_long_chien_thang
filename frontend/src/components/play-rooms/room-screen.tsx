@@ -279,6 +279,7 @@ export function RoomScreen({ id, initialTab = "play" }: { id: number; initialTab
               room={room}
               lineup={lineup}
               canControl={isHost}
+              byDesk={open && room.is_hidden}
               busy={busy}
               nowMs={nowMs}
               onFormat={(f) => void inline((v) => roomsApi.setFormat(id, f, v))}
@@ -483,7 +484,7 @@ function MemberTile({ m, isMe, canManage, onKick, onTransfer, onDragStart }: { m
           ) : null}
           {m.is_guest ? <span className="rounded-full bg-background px-2 py-0.5 text-xs font-semibold ring-1 ring-border">Khách</span> : null}
           {isMe ? <span className="rounded-full bg-surface px-2 py-0.5 text-xs font-semibold ring-1 ring-border">Bạn</span> : null}
-          {m.queue_state === "playing" ? <span className="text-xs text-muted">Đang chơi</span> : null}
+          {m.queue_state === "playing" ? <span className="text-xs whitespace-nowrap text-muted">Đang chơi</span> : null}
         </span>
       </span>
       {canManage ? (

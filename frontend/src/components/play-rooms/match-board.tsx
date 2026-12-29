@@ -13,6 +13,8 @@ type Props = {
   lineup: Lineup;
   /** Được điều khiển: Host, hoặc người quản trị (mục 335). */
   canControl: boolean;
+  /** Người chỉ xem: phòng đang do quầy điều khiển, không phải Host. */
+  byDesk?: boolean;
   busy: boolean;
   /** Lúc tải gần nhất, để so với giờ cho phép bắt đầu trận (không đọc đồng hồ khi render). */
   nowMs: number;
@@ -23,7 +25,7 @@ type Props = {
 };
 
 /** Thể thức, Bốc, Bắt đầu / Kết thúc trận và sân vẽ: dùng chung cho màn Host và Theo dõi sân của Admin. */
-export function MatchBoard({ room, lineup, canControl, busy, nowMs, onFormat, onDraw, onStart, onFinish }: Props) {
+export function MatchBoard({ room, lineup, canControl, byDesk = false, busy, nowMs, onFormat, onDraw, onStart, onFinish }: Props) {
   const cur = room.current_match;
   const playing = cur?.status === "playing";
   const drawn = cur?.status === "drawn";
@@ -131,7 +133,7 @@ export function MatchBoard({ room, lineup, canControl, busy, nowMs, onFormat, on
         hostId={hostMemberId}
         state={playing ? "playing" : drawn || (editor && placedCount > 0) ? "drawn" : "idle"}
         matchNo={cur?.no}
-        hint={!MATCHES_READY ? "Bốc cặp và ghi kết quả trận sẽ có ở bản cập nhật sau" : canControl ? "Bấm “Bốc ngẫu nhiên” hoặc kéo / chọn người vào sân" : "Host sẽ bốc ngẫu nhiên để xếp người chơi vào sân"}
+        hint={!MATCHES_READY ? "Bốc cặp và ghi kết quả trận sẽ có ở bản cập nhật sau" : canControl ? "Bấm “Bốc ngẫu nhiên” hoặc kéo / chọn người vào sân" : byDesk ? "Quầy sẽ xếp người chơi vào sân" : "Host sẽ bốc ngẫu nhiên để xếp người chơi vào sân"}
         waiting={editWaiting}
         editor={editor}
         onWaitingDrag={editor ? (e, m) => lineup.dragMember(m)?.(e) : undefined}
