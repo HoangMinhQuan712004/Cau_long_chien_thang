@@ -384,7 +384,7 @@ export function RoomDetailDialog({ target, live, access, onClose, onChanged }: P
       {dialog?.kind === "account" && room ? (
         <ConfirmDialog
           title={`Tạo tài khoản cho ${personName(room.host)}?`}
-          body={`${personName(room.host)} sẽ thành hội viên; mật khẩu ban đầu là số điện thoại đã đặt sân, đăng nhập lần đầu phải đổi.`}
+          body={`${personName(room.host)} sẽ thành hội viên; mật khẩu ban đầu là số điện thoại đã đặt sân, đăng nhập lần đầu phải đổi. Chỉ tạo khi khách đang ở quầy là chủ số này.`}
           confirmLabel="Tạo tài khoản"
           onClose={() => setDialog(null)}
           onConfirm={async () => {
