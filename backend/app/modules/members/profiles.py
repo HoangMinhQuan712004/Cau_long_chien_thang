@@ -90,8 +90,13 @@ async def ensure_phone_free(session: AsyncSession, phone: str, own_id: int | Non
     if other is None or other.id == own_id:
         return
     if other.kind == "member":
-        raise member_phone_taken(other, hint="")
+        raise member_taken(other)
     raise await temp_phone_taken(session, other)
+
+
+def member_taken(c: Customer) -> AppError:
+    """E-018 kèm ``member_code``, ``full_name`` để màn thêm người gợi ý dùng hội viên đó."""
+    return member_phone_taken(c, hint="", member_code=c.member_code, full_name=c.full_name)
 
 
 async def temp_phone_taken(session: AsyncSession, temp: Customer) -> AppError:

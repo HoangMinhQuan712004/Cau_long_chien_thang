@@ -138,13 +138,14 @@ def clean_phone(raw: str) -> str:
     return phone
 
 
-def member_phone_taken(member: Customer, hint: str = " Vui lòng chọn Hồ sơ hội viên.") -> AppError:
+def member_phone_taken(
+    member: Customer, hint: str = " Vui lòng chọn Hồ sơ hội viên.", **extra: str | None
+) -> AppError:
     return AppError(
         "E-018",
         f"Số điện thoại này đã là của hội viên {member.member_code} – {member.full_name}.{hint}",
         409,
-        member_code=member.member_code,
-        full_name=member.full_name,
+        **extra,
     )
 
 

@@ -22,6 +22,7 @@ from app.modules.members.profiles import (
     ensure_phone_free,
     forbidden,
     inactive_member,
+    member_taken,
     next_code,
     not_found,
     ref_of,
@@ -43,7 +44,6 @@ from app.modules.members.service import (
     check_birth_date,
     clean_name,
     clean_phone,
-    member_phone_taken,
     name_key,
 )
 
@@ -118,7 +118,7 @@ async def add_guest(session: AsyncSession, actor: AuditActor, data: MemberCreate
     if c.kind == "member":
         if not c.is_active:
             raise inactive_member(c.member_code, c.full_name)
-        raise member_phone_taken(c, hint="")
+        raise member_taken(c)
     if name_key(c.full_name) != name_key(full_name):
         raise await temp_phone_taken(session, c)
     await _promote(session, actor, c, gender=data.gender, tier=data.tier)
