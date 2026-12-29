@@ -6,7 +6,7 @@ Phòng chơi (module ``play_rooms``) không query bảng ``booking``: lấy kh�
 
 import datetime as dt
 
-from sqlalchemy import Select, select
+from sqlalchemy import Select, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.booking_engine.dto import RoomSource
@@ -109,8 +109,13 @@ async def codes_owned_by(
 async def ending_after(
     session: AsyncSession, tenant_id: int, after: dt.datetime, play_dates: list[dt.date]
 ) -> list[RoomSource]:
-    """Khối booking của các ngày ``play_dates`` còn chưa kết thúc tại ``after``."""
+    """Khối booking còn chưa kết thúc tại ``after``: các ngày ``play_dates``, và **mọi ngày sau đó**
+    với lượt đặt online lúc khách chưa có hồ sơ (``phone:…``) – khách đăng ký lúc nào cũng được."""
     rows = await session.execute(
-        _query(tenant_id).where(Booking.play_date.in_(play_dates), Booking.end_at > after)
+        _query(tenant_id).where(
+            Booking.play_date >= min(play_dates),
+            or_(Booking.play_date.in_(play_dates), Booking.customer_ref.startswith("phone:")),
+            Booking.end_at > after,
+        )
     )
     return [_row(r) for r in rows]

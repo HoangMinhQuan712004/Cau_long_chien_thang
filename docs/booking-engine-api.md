@@ -612,7 +612,7 @@ Chạy bằng `arq app.workers.worker.WorkerSettings`.
 | `purge_audit_log` | hằng ngày 03:15 | Xóa dòng nhật ký quá 12 tháng |
 | `purge_idempotency_keys` | mỗi giờ (phút 5) | Xóa key quá 24 giờ |
 | `purge_otp_codes` (T-013) | mỗi giờ (phút 35) | Xóa mã OTP quá 24 giờ |
-| `play_rooms_tick` (T-017) | mỗi phút (giây thứ 10) | Tạo phòng chơi còn thiếu cho booking hôm nay và ngày mai chưa kết thúc (backfill lúc deploy, lưới an toàn khi lỡ sự kiện; idempotent theo mã booking); đóng phòng quá giờ. Mục 13.2 |
+| `play_rooms_tick` (T-017) | mỗi phút (giây thứ 10) | Tạo phòng chơi còn thiếu cho booking hôm nay và ngày mai chưa kết thúc, và cho lượt `phone:` (đặt online lúc chưa có hồ sơ) của mọi ngày tới mà số đó nay đã là hội viên (backfill lúc deploy, lưới an toàn khi lỡ sự kiện; idempotent theo mã booking); đóng phòng quá giờ. Mục 13.2 |
 | `purge_member_notifications` (T-017) | hằng ngày 03:40 | Xóa thông báo hội viên quá 90 ngày |
 | `send_zalo_otp` (T-013) | theo yêu cầu | Gửi OTP qua Zalo ZNS. **Hiện là stub, chưa gửi thật** |
 | `send_email_otp` | theo yêu cầu | Gửi mã qua email (SMTP). Lỗi tạm thời thử lại 2 lần; sai mật khẩu ứng dụng thì không thử lại, log rõ. Log không có mã, địa chỉ, mật khẩu |
@@ -1430,7 +1430,7 @@ Tiền tố `/api/v1/member-area`. Chung cho mọi endpoint:
 **Khái niệm.**
 
 - Một **phòng** cho mỗi khối booking (mã con). Host = hồ sơ khách của booking, đứng sẵn trong Hàng chờ. Sức chứa 8 người, tính cả Host.
-- Booking `phone:` (khách chưa có hồ sơ) **không** tạo phòng. Điều kiện "Host là hội viên **Hoạt động** có tài khoản liên kết" xét lúc đọc và lúc ghi; không đủ thì phòng bị ẩn (404). Hồ sơ tạm được nâng lên hội viên (T-021, cùng id) thì phòng tự hiện.
+- Booking `phone:` (đặt online lúc chưa có hồ sơ) **chưa** tạo phòng khi khách chưa đăng ký, kể cả khi đã có hồ sơ tạm (nếu tạo sẵn, màn Theo dõi sân của Admin sẽ hiện phòng). Khách đăng ký bằng đúng số đó thì `play_rooms_tick` tạo phòng trong khoảng một phút cho mọi khối chưa kết thúc, chưa hủy, bất kể ngày nào; Host = hội viên đang giữ số (cùng nghĩa với `booking_refs`). Buổi đã kết thúc trước lúc đăng ký không có phòng; `customer_ref` của booking không đổi. Điều kiện "Host là hội viên **Hoạt động** có tài khoản liên kết" xét lúc đọc và lúc ghi; không đủ thì phòng bị ẩn (404). Hồ sơ tạm được nâng lên hội viên (T-021, cùng id) thì phòng tự hiện.
 - Phòng tạo từ sự kiện outbox `booking.created` (có thêm `resource_code`, `resource_name`, `resource_type_name`, `start_at`, `end_at`; **không** có tham chiếu khách hay SĐT). Worker job `play_rooms_tick` là lưới an toàn và là backfill lúc deploy (mục 7).
 - Phòng đóng sau giờ kết thúc + 10 phút: ghi bị chặn ngay (`E-ROOM-1`) kể cả khi job chưa chạy; job đổi `status = closed`, yêu cầu và lời mời đang chờ thành `expired`, trận đang chơi thành `abandoned`.
 - Danh sách chỉ có phòng **hôm nay** còn mở. Xem một phòng đã đóng bằng `GET /rooms/{id}` vẫn được.

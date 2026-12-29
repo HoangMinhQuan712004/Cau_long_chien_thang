@@ -2,10 +2,12 @@
 
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.members.models import Customer, CustomerAvatar
+
+PHONE_REF = "phone:"
 
 
 @dataclass(frozen=True)
@@ -47,8 +49,27 @@ async def people(session: AsyncSession, ids: set[int] | list[int]) -> dict[int, 
     }
 
 
-async def id_of_ref(session: AsyncSession, ref: str) -> int | None:
-    """``customer_ref`` của booking -> id hồ sơ (``phone:…`` = khách chưa có hồ sơ -> None)."""
-    if not ref.isdigit():
-        return None
-    return await session.scalar(select(Customer.id).where(Customer.id == int(ref)))
+async def ids_of_refs(session: AsyncSession, refs: set[str]) -> dict[str, int]:
+    """``customer_ref`` của booking -> id hồ sơ; ref không tìm ra thì không có trong kết quả.
+
+    ``phone:<sđt>`` (đặt online lúc chưa có hồ sơ) -> **hội viên** đang giữ số, cùng nghĩa với
+    ``profiles.booking_refs``. Hồ sơ tạm không tính: khách chưa đăng ký thì lượt đó chưa có phòng.
+    """
+    ids = {int(r) for r in refs if r.isdigit()}
+    phones = {r.removeprefix(PHONE_REF) for r in refs if r.startswith(PHONE_REF)}
+    if not ids and not phones:
+        return {}
+    rows = await session.execute(
+        select(Customer.id, Customer.phone, Customer.kind).where(
+            or_(
+                Customer.id.in_(sorted(ids)),
+                and_(Customer.phone.in_(sorted(phones)), Customer.kind == "member"),
+            )
+        )
+    )
+    found: dict[str, int] = {}
+    for cid, phone, kind in rows:
+        found[str(cid)] = cid
+        if kind == "member":
+            found[f"{PHONE_REF}{phone}"] = cid
+    return {r: found[r] for r in refs if r in found}
