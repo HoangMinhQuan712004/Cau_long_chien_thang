@@ -575,6 +575,7 @@ export function WebBookingFlow({ initialDate, initialCalendar, today, venue, tex
     <div className={cn("space-y-4", cells.length > 0 && "pb-24 sm:pb-0")}>
       <Step1Layout
         dayStrip={<DayStrip date={date} today={today} onPick={onDateInput} flat />}
+        date={date}
         dateLabel={formatLongDate(date)}
         legendItems={<LegendItems member={Boolean(member)} />}
         alert={onlineOff ? `Đặt online đang tạm ngưng. Vui lòng gọi hotline ${venue.phone}.` : null}

@@ -73,7 +73,7 @@ export function Modal({ open, onClose, title, subtitle, children, footer, size =
         sheet && (size === "large" ? "max-w-none sm:max-w-lg md:max-w-4xl" : size === "medium" ? `
           max-w-none
           sm:max-w-lg
-        ` : `max-w-none sm:max-w-md`),
+        ` : size === "wide" ? "max-w-none sm:max-w-2xl" : `max-w-none sm:max-w-md`),
         full && `
           max-md:m-0 max-md:h-dvh max-md:max-h-none max-md:w-full max-md:max-w-none
           max-md:rounded-none max-md:border-0

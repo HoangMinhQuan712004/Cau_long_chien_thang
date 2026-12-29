@@ -163,9 +163,11 @@ async def update_price_table(
     return await config_service.update_price_table(session, _tid(tenant_id), actor, data)
 
 
-async def public_prices(session: AsyncSession, *, tenant_id: int | None = None) -> PublicPrices:
-    """Bảng giá rút gọn cho trang public (không cần đăng nhập)."""
-    return await config_service.public_prices(session, _tid(tenant_id))
+async def public_prices(
+    session: AsyncSession, day: dt.date | None = None, *, tenant_id: int | None = None
+) -> PublicPrices:
+    """Bảng giá rút gọn cho trang public (không cần đăng nhập); ``day`` mặc định hôm nay."""
+    return await config_service.public_prices(session, _tid(tenant_id), day)
 
 
 # ---- Ngày Lễ / Tết

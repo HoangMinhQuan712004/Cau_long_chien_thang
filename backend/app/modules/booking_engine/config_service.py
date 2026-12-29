@@ -565,10 +565,35 @@ def _merge(bands: list[tuple[int, int]]) -> list[tuple[int, int]]:
     return [(a, b) for a, b in merged]
 
 
-async def public_prices(session: AsyncSession, tenant_id: int) -> PublicPrices:
-    """Bảng giá cho trang chủ: chỉ loại có sân đang hoạt động; giờ / cao điểm theo lịch hôm nay."""
+def _earliest_open(hours: list[Hours]) -> str | None:
+    return to_hhmm(min(h.open_minute for h in hours)) if hours else None
+
+
+def _latest_close(hours: list[Hours]) -> str | None:
+    return to_hhmm(max(h.close_minute for h in hours)) if hours else None
+
+
+def _public_type(rtype: ResourceType, count: int, hours: list[Hours]) -> PublicResourceType:
+    """Một loại sân kèm giờ trong ngày; hai khung cao điểm liền nhau tính như một khung."""
+    distinct = {(h.open_minute, h.close_minute, *_merge(list(h.peak_bands))) for h in hours}
+    return PublicResourceType(
+        code=rtype.code,
+        name=rtype.name,
+        resource_count=count,
+        open_time=_earliest_open(hours),
+        close_time=_latest_close(hours),
+        hours_vary=len(distinct) > 1,
+    )
+
+
+async def public_prices(
+    session: AsyncSession, tenant_id: int, day: date | None = None
+) -> PublicPrices:
+    """Bảng giá công khai: chỉ loại có sân đang hoạt động; giờ / cao điểm / loại ngày theo ``day``
+    (mặc định hôm nay). Danh sách Lễ/Tết luôn tính từ hôm nay tới hết năm."""
     tenant = await get_tenant(session, tenant_id)
     today = today_of(tenant)
+    day = day or today
     types = await _types(session, tenant_id)
     active = list(
         await session.scalars(
@@ -582,16 +607,12 @@ async def public_prices(session: AsyncSession, tenant_id: int) -> PublicPrices:
     shown_ids = {t.id: t for t in shown}
 
     schedules = await schedules_of(session, tenant_id, [r.id for r in active])
-    opens, closes = [], []
-    bands_by_type: dict[int, list[tuple[int, int]]] = {}
+    hours_by_type: dict[int, list[Hours]] = {}
     for r in active:
-        sched = effective_on(schedules.get(r.id, []), today)
-        if sched is None:
-            continue
-        hours = Hours.of(sched)
-        opens.append(hours.open_minute)
-        closes.append(hours.close_minute)
-        bands_by_type.setdefault(r.resource_type_id, []).extend(hours.peak_bands)
+        sched = effective_on(schedules.get(r.id, []), day)
+        if sched is not None:
+            hours_by_type.setdefault(r.resource_type_id, []).append(Hours.of(sched))
+    all_hours = list(chain.from_iterable(hours_by_type.values()))
 
     rows = await session.scalars(
         select(PriceRule).where(
@@ -612,11 +633,11 @@ async def public_prices(session: AsyncSession, tenant_id: int) -> PublicPrices:
         )
         .order_by(SpecialDay.date_from)
     )
+    special = await special_day_on(session, tenant_id, day)
     return PublicPrices(
         updated_at=tenant.prices_updated_at,
         resource_types=[
-            PublicResourceType(code=t.code, name=t.name, resource_count=count_by_type[t.id])
-            for t in shown
+            _public_type(t, count_by_type[t.id], hours_by_type.get(t.id, [])) for t in shown
         ],
         prices=[
             PriceCellOut(
@@ -628,13 +649,18 @@ async def public_prices(session: AsyncSession, tenant_id: int) -> PublicPrices:
             for p in prices
         ],
         opening_hours=PublicOpeningHours(
-            earliest_open=to_hhmm(min(opens)) if opens else None,
-            latest_close=to_hhmm(max(closes)) if closes else None,
+            earliest_open=_earliest_open(all_hours),
+            latest_close=_latest_close(all_hours),
         ),
         peak_bands=[
             PublicPeakBands(
                 resource_type_code=t.code,
-                bands=[(to_hhmm(a), to_hhmm(b)) for a, b in _merge(bands_by_type.get(t.id, []))],
+                bands=[
+                    (to_hhmm(a), to_hhmm(b))
+                    for a, b in _merge(
+                        [band for h in hours_by_type.get(t.id, []) for band in h.peak_bands]
+                    )
+                ],
             )
             for t in shown
         ],
@@ -642,6 +668,7 @@ async def public_prices(session: AsyncSession, tenant_id: int) -> PublicPrices:
             PublicSpecialDay(date_from=d.date_from, date_to=d.date_to, name=d.name)
             for d in specials
         ],
+        day_type=day_type_of(day, special is not None),
     )
 
 
