@@ -1174,9 +1174,9 @@ export interface paths {
         };
         /**
          * Public Prices
-         * @description Bảng giá công khai cho trang chủ – **không cần đăng nhập**, cache 5 phút.
+         * @description Bảng giá công khai cho trang chủ, trang Đặt sân – **không cần đăng nhập**, cache 5 phút.
          *
-         *     Chỉ loại sân có sân đang hoạt động; giờ mở cửa / cao điểm theo lịch hôm nay;
+         *     Chỉ loại sân có sân đang hoạt động; giờ mở cửa / cao điểm và ``day_type`` theo ``date``;
          *     Lễ/Tết từ hôm nay tới hết năm.
          */
         get: operations["public_prices_api_v1_booking_prices_public_get"];
@@ -7451,6 +7451,12 @@ export interface components {
             peak_bands: components["schemas"]["PublicPeakBands"][];
             /** Special Days */
             special_days: components["schemas"]["PublicSpecialDay"][];
+            /**
+             * Day Type
+             * @description Loại ngày của ``date`` (mặc định hôm nay); Lễ/Tết tính theo danh mục mọi năm, không giới hạn tới hết năm như ``special_days``
+             * @enum {string}
+             */
+            day_type: "weekday" | "weekend" | "holiday";
         };
         /** PublicResourceType */
         PublicResourceType: {
@@ -7460,6 +7466,21 @@ export interface components {
             name: string;
             /** Resource Count */
             resource_count: number;
+            /**
+             * Open Time
+             * @description Giờ mở cửa sớm nhất của các sân cùng loại trong ngày, "HH:MM"; null khi chưa sân nào có lịch giờ cho ngày đó
+             */
+            open_time: string | null;
+            /**
+             * Close Time
+             * @description Giờ đóng cửa muộn nhất của các sân cùng loại, "HH:MM" (tối đa "24:00")
+             */
+            close_time: string | null;
+            /**
+             * Hours Vary
+             * @description true khi các sân cùng loại có giờ mở, giờ đóng hoặc khung cao điểm khác nhau trong ngày
+             */
+            hours_vary: boolean;
         };
         /** PublicSlot */
         PublicSlot: {
@@ -11984,7 +12005,10 @@ export interface operations {
     };
     public_prices_api_v1_booking_prices_public_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Mặc định hôm nay */
+                date?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -11998,6 +12022,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicPrices"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

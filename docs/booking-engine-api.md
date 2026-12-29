@@ -171,16 +171,17 @@ Quy ước dữ liệu:
 
 ### 4.1 Bảng giá công khai (trang chủ)
 
-`GET /api/v1/booking/prices/public` – không cần đăng nhập, header `Cache-Control: public, max-age=300`. Không lộ `version`, người sửa hay id nội bộ.
-Trả `{currency, unit, updated_at, resource_types[], prices[], opening_hours, peak_bands[], special_days[]}`:
+`GET /api/v1/booking/prices/public?date=YYYY-MM-DD` – không cần đăng nhập, header `Cache-Control: public, max-age=300`. Không lộ `version`, người sửa hay id nội bộ. `date` tùy chọn, mặc định hôm nay; sai dạng → 422.
+Trả `{currency, unit, updated_at, resource_types[], prices[], opening_hours, peak_bands[], special_days[], day_type}`:
 
 | Trường | Ý nghĩa |
 |---|---|
-| `resource_types[]` | `{code, name, resource_count}` – chỉ loại có sân đang hoạt động |
+| `resource_types[]` | `{code, name, resource_count, open_time, close_time, hours_vary}` – chỉ loại có sân đang hoạt động. `open_time` / `close_time`: giờ mở sớm nhất, đóng muộn nhất của loại đó trong ngày (`null` khi chưa có lịch giờ); `hours_vary`: các sân cùng loại khác giờ mở, giờ đóng hoặc cao điểm |
 | `prices[]` | `{resource_type_code, day_type, band, price_per_hour}` |
-| `opening_hours` | `{earliest_open, latest_close}` theo lịch hiệu lực hôm nay của sân đang hoạt động; từng trường có thể `null` khi chưa có sân hoạt động |
-| `peak_bands[]` | `{resource_type_code, bands}` – hợp các khung cao điểm hôm nay theo loại |
-| `special_days[]` | `{date_from, date_to, name}` – Lễ/Tết từ hôm nay đến hết năm |
+| `opening_hours` | `{earliest_open, latest_close}` theo lịch hiệu lực ngày `date` của sân đang hoạt động; từng trường có thể `null` khi chưa có sân hoạt động |
+| `peak_bands[]` | `{resource_type_code, bands}` – hợp các khung cao điểm ngày `date` theo loại |
+| `special_days[]` | `{date_from, date_to, name}` – Lễ/Tết từ hôm nay đến hết năm (không theo `date`) |
+| `day_type` | Loại ngày của `date`: `weekday`, `weekend`, `holiday`; đúng cả với Lễ của năm sau |
 
 ## 5. Lịch, đặt tại quầy, sự kiện, thu tiền (T-006)
 
