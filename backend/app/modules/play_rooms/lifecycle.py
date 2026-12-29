@@ -2,7 +2,8 @@
 
 - Sự kiện ``booking.created`` (outbox, worker) -> tạo phòng cho khối booking đó.
 - Job mỗi phút: tạo phòng còn thiếu cho booking hôm nay + ngày mai (backfill lúc deploy và lưới an
-  toàn khi lỡ sự kiện – idempotent theo ``booking_code``), rồi đóng phòng quá giờ + 10 phút.
+  toàn khi lỡ sự kiện – idempotent theo ``booking_code``) và cho lượt đặt online lúc khách chưa có
+  hồ sơ mà nay khách đã đăng ký (mọi ngày), rồi đóng phòng quá giờ + 10 phút.
 """
 
 import logging
@@ -25,12 +26,13 @@ logger = logging.getLogger(__name__)
 async def ensure_rooms(session: AsyncSession, sources: list[engine.RoomSource]) -> int:
     """Tạo phòng (Host = khách của booking, vào Hàng chờ) – đã có thì bỏ qua. Không commit.
 
-    Booking của khách chưa có hồ sơ (``phone:…``) không tạo phòng. Điều kiện "Host là hội viên có
-    liên kết" xét lúc đọc / thao tác, không xét ở đây (chốt 31/10).
+    Booking ``phone:…`` chỉ có phòng khi số đó đã là hội viên; chưa thì job mỗi phút xét lại. Điều
+    kiện "Host là hội viên có liên kết" xét lúc đọc / thao tác, không xét ở đây (chốt 31/10).
     """
+    hosts = await members.customer_ids_of_refs(session, {s.customer_ref for s in sources})
     created = 0
     for src in sources:
-        host = await members.customer_id_of_ref(session, src.customer_ref)
+        host = hosts.get(src.customer_ref)
         if host is None:
             continue
         room_id = await session.scalar(
@@ -62,7 +64,8 @@ async def ensure_for_codes(session: AsyncSession, codes: list[str]) -> int:
 
 
 async def backfill(session: AsyncSession, now: datetime) -> int:
-    """Booking hôm nay + ngày mai (giờ VN) chưa kết thúc mà chưa có phòng. Không commit."""
+    """Booking hôm nay + ngày mai (giờ VN), và mọi lượt ``phone:…``, chưa kết thúc mà chưa có phòng.
+    Không commit."""
     today = now.astimezone(settings.tz).date()
     sources = await engine.room_sources_ending_after(
         session, now, [today, today + timedelta(days=1)]
