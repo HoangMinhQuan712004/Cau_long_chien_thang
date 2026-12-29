@@ -648,6 +648,17 @@ class PublicResourceType(BaseModel):
     code: str
     name: str
     resource_count: int
+    open_time: str | None = Field(
+        description='Giờ mở cửa sớm nhất của các sân cùng loại trong ngày, "HH:MM"; null khi chưa '
+        "sân nào có lịch giờ cho ngày đó"
+    )
+    close_time: str | None = Field(
+        description='Giờ đóng cửa muộn nhất của các sân cùng loại, "HH:MM" (tối đa "24:00")'
+    )
+    hours_vary: bool = Field(
+        description="true khi các sân cùng loại có giờ mở, giờ đóng hoặc khung cao điểm khác nhau "
+        "trong ngày"
+    )
 
 
 class PublicPeakBands(BaseModel):
@@ -677,6 +688,10 @@ class PublicPrices(BaseModel):
     opening_hours: PublicOpeningHours
     peak_bands: list[PublicPeakBands]
     special_days: list[PublicSpecialDay]
+    day_type: Literal["weekday", "weekend", "holiday"] = Field(
+        description="Loại ngày của ``date`` (mặc định hôm nay); Lễ/Tết tính theo danh mục mọi năm, "
+        "không giới hạn tới hết năm như ``special_days``"
+    )
 
 
 # ---------- Đặt online (T-008, ADR-007) ----------

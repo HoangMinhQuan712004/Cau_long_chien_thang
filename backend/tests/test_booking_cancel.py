@@ -1165,7 +1165,10 @@ async def test_cancel_and_save_result_race_stays_consistent(admin, staff, people
         ),
     )
     assert cancelled.status_code == 200, cancelled.text
-    assert saved.status_code in (200, 409), saved.text
+    # Hủy commit trước khi yêu cầu lưu đọc phòng: chưa có trận đã xong nên phòng đã ẩn (T-051)
+    assert saved.status_code in (200, 404, 409), saved.text
+    if saved.status_code == 404:
+        assert code_of(saved) == "E-NOT-FOUND", saved.text
     await events.publish(
         events.BOOKING_CANCELLED, {"tenant_id": 1, **await outbox_payload(b["code"])}
     )

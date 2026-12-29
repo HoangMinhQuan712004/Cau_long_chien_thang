@@ -545,10 +545,10 @@ async def test_d7_price_table_optimistic_lock_and_validation(adm):
 
 
 async def test_d8_special_day_overlap_year_and_delete(adm):
-    base = vn_today() + timedelta(days=3)
-    if base.year != (base + timedelta(days=4)).year:
-        pytest.skip("range crosses a year boundary")
-    day, sid = await free_holiday(adm, lambda d: d.year == (d + timedelta(days=4)).year)
+    # the ranges below start at day - 1: keep the whole window in one year, or they get 422, not 409
+    day, sid = await free_holiday(
+        adm, lambda d: (d - timedelta(days=1)).year == (d + timedelta(days=4)).year
+    )
     try:
         r = await add_holiday(adm, day, "QA trùng")
         assert r.status_code == 409 and _code(r) == "E-CFG-8", r.text
