@@ -2142,6 +2142,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/member-area/rooms/{room_id}/guests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Guest
+         * @description Host thêm khách vãng lai, vào phòng ngay (mục 335). Khách thành hội viên **không có tài
+         *     khoản**; tự đăng ký bằng số này thì nhận lại lịch sử chơi.
+         *
+         *     422 E-001/E-002 · 403 E-ROOM-7 · 409 E-MEM-11 (đã có tài khoản: dùng lời mời) / E-MEM-12 (nhờ
+         *     quầy, một câu cho mọi lý do) / E-ROOM-13 (chọn trình độ trong khoảng) / E-ROOM-1/2/4/6 · 429
+         *     E-ROOM-18 (> 15 lần / ngày, tính cả lần lỗi).
+         */
+        post: operations["add_guest_api_v1_member_area_rooms__room_id__guests_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/member-area/invites/{invite_id}/accept": {
         parameters: {
             query?: never;
@@ -2443,6 +2468,219 @@ export interface paths {
         get: operations["monitor_room_api_v1_play_rooms_admin_rooms__room_id__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/play-rooms/admin/bookings/{code}/room": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open Room
+         * @description Mở phòng cho lượt ở ``bookings_without_room``: người đặt thành hội viên có tài khoản (mật
+         *     khẩu ban đầu = SĐT, bắt đổi) và là Host. Cần ``member.manage``. Đã có phòng -> trả phòng đó;
+         *     Host là người đặt sân mà chưa có tài khoản (``host_needs_account``) thì cũng tạo như vậy; Host
+         *     không phải người đặt sân thì không tạo gì, phòng giữ nguyên.
+         *
+         *     404 E-NOT-FOUND (không có booking; vé sự kiện) · 409 E-ROOM-17 (đã hủy / đã kết thúc) /
+         *     E-MEM-10 (hội viên Ngừng).
+         */
+        post: operations["open_room_api_v1_play_rooms_admin_bookings__code__room_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/play-rooms/admin/rooms/{room_id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Member
+         * @description Thêm hội viên có sẵn, vào phòng ngay, cuối Hàng chờ. 422 E-014 (không có mã) · 409 E-MEM-10
+         *     (Ngừng) / E-ROOM-1/2/4/6/13.
+         */
+        post: operations["add_member_api_v1_play_rooms_admin_rooms__room_id__members_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/play-rooms/admin/rooms/{room_id}/guests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Guest
+         * @description Thêm khách mới: tạo hội viên có tài khoản (mật khẩu ban đầu = SĐT, bắt đổi) và vào phòng
+         *     ngay. Tạo tài khoản nên cần thêm quyền ``member.manage``. Hồ sơ tạm cùng SĐT, cùng tên thì nâng
+         *     thành hội viên. Không vào được phòng thì không tạo gì.
+         *
+         *     422 E-001/E-002 · 409 E-018 (đã là hội viên: ``member_code``, ``full_name`` để gợi ý thêm người
+         *     này) / E-MEM-1 (hồ sơ tạm khác tên) / E-MEM-10 (Ngừng) / E-ROOM-1/2/4/6/13.
+         */
+        post: operations["add_guest_api_v1_play_rooms_admin_rooms__room_id__guests_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/play-rooms/admin/rooms/{room_id}/members/{member_id}/kick": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Kick
+         * @description Mời ra. 404 · 409 E-ROOM-15 (đang là Host, chuyển Host trước) / E-ROOM-1/5/6.
+         */
+        post: operations["kick_api_v1_play_rooms_admin_rooms__room_id__members__member_id__kick_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/play-rooms/admin/rooms/{room_id}/members/{member_id}/transfer-host": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Transfer Host
+         * @description Chuyển Host cho người có ``can_be_host``. 404 · 409 E-ROOM-16 (chưa có tài khoản) /
+         *     E-ROOM-15 (đang là Host) / E-ROOM-1/6.
+         */
+        post: operations["transfer_host_api_v1_play_rooms_admin_rooms__room_id__members__member_id__transfer_host_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/play-rooms/admin/rooms/{room_id}/format": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Format
+         * @description Đổi thể thức; đã bốc thì xóa kết quả bốc. 409 E-ROOM-11 (đang chơi) / E-ROOM-1/6.
+         */
+        put: operations["set_format_api_v1_play_rooms_admin_rooms__room_id__format_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/play-rooms/admin/rooms/{room_id}/draw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Draw
+         * @description Bốc ngẫu nhiên / bốc lại. 409 E-ROOM-8 (chưa đủ người) / E-ROOM-11 / E-ROOM-1/6.
+         */
+        post: operations["draw_api_v1_play_rooms_admin_rooms__room_id__draw_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/play-rooms/admin/rooms/{room_id}/lineup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Lineup
+         * @description Xếp đội bằng ``members[].id``. 422 E-ROOM-12 · 409 E-ROOM-11 / E-ROOM-1/6.
+         */
+        put: operations["set_lineup_api_v1_play_rooms_admin_rooms__room_id__lineup_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/play-rooms/admin/rooms/{room_id}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start
+         * @description Bắt đầu trận vừa bốc / xếp, từ ``can_start_from``. 409 E-ROOM-8 / E-ROOM-10 / E-ROOM-1/6.
+         */
+        post: operations["start_api_v1_play_rooms_admin_rooms__room_id__start_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/play-rooms/admin/rooms/{room_id}/matches/{no}/result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save Result
+         * @description Lưu tỉ số trận đang chơi, một lần, không sửa. 422 E-ROOM-9 · 409 E-ROOM-1/6.
+         */
+        post: operations["save_result_api_v1_play_rooms_admin_rooms__room_id__matches__no__result_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3705,6 +3943,36 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AddGuestIn
+         * @description Khách mới (người quản trị hoặc Host thêm): độ dài, định dạng kiểm như Thêm hội viên (E-001,
+         *     E-002).
+         */
+        AddGuestIn: {
+            /** Full Name */
+            full_name: string;
+            /** Phone */
+            phone: string;
+            /** Gender */
+            gender?: ("male" | "female") | null;
+            /**
+             * Tier
+             * @description Trình độ; null = chưa xếp hạng
+             */
+            tier?: ("Yếu" | "Trung bình yếu" | "Trung bình -" | "Trung bình" | "Trung bình +" | "Khá" | "Bán chuyên" | "Chuyên nghiệp") | null;
+            /** Version */
+            version: number;
+        };
+        /** AddMemberIn */
+        AddMemberIn: {
+            /**
+             * Member Code
+             * @description Mã HV, không phân biệt hoa thường
+             */
+            member_code: string;
+            /** Version */
+            version: number;
+        };
         /**
          * AdminAccountOut
          * @description Thẻ tài khoản khu quản trị.
@@ -5589,10 +5857,10 @@ export interface components {
             version: number;
             /**
              * Source
-             * @description Người tạo: ``counter`` = quầy / Admin, ``self_register`` = Tự đăng ký online (T-021; hồ sơ tạm luôn ``counter``)
+             * @description Người tạo: ``counter`` = quầy / Admin, ``self_register`` = Tự đăng ký online (T-021; hồ sơ tạm luôn ``counter``), ``room_host`` = Host thêm vào phòng chơi, chưa có tài khoản (mục 335)
              * @enum {string}
              */
-            source: "counter" | "self_register";
+            source: "counter" | "self_register" | "room_host";
             /**
              * Avatar Url
              * @description Đã gồm ?v={etag}; null -> hiện chữ cái
@@ -5649,10 +5917,10 @@ export interface components {
             version: number;
             /**
              * Source
-             * @description Người tạo: ``counter`` = quầy / Admin, ``self_register`` = Tự đăng ký online (T-021; hồ sơ tạm luôn ``counter``)
+             * @description Người tạo: ``counter`` = quầy / Admin, ``self_register`` = Tự đăng ký online (T-021; hồ sơ tạm luôn ``counter``), ``room_host`` = Host thêm vào phòng chơi, chưa có tài khoản (mục 335)
              * @enum {string}
              */
-            source: "counter" | "self_register";
+            source: "counter" | "self_register" | "room_host";
             /**
              * Avatar Url
              * @description Đã gồm ?v={etag}; null -> hiện chữ cái
@@ -5941,10 +6209,10 @@ export interface components {
             version: number;
             /**
              * Source
-             * @description Người tạo: ``counter`` = quầy / Admin, ``self_register`` = Tự đăng ký online (T-021; hồ sơ tạm luôn ``counter``)
+             * @description Người tạo: ``counter`` = quầy / Admin, ``self_register`` = Tự đăng ký online (T-021; hồ sơ tạm luôn ``counter``), ``room_host`` = Host thêm vào phòng chơi, chưa có tài khoản (mục 335)
              * @enum {string}
              */
-            source: "counter" | "self_register";
+            source: "counter" | "self_register" | "room_host";
             /**
              * Avatar Url
              * @description Đã gồm ?v={etag}; null -> hiện chữ cái
@@ -6076,6 +6344,32 @@ export interface components {
             /** Previous */
             previous: number;
         };
+        /**
+         * MonitorBooking
+         * @description Lượt đặt online chưa có phòng vì người đặt chưa là hội viên (KV-15). Không có SĐT.
+         */
+        MonitorBooking: {
+            /**
+             * Booking Code
+             * @description Mã con của khối – dùng để mở phòng
+             */
+            booking_code: string;
+            /**
+             * Start At
+             * Format: date-time
+             */
+            start_at: string;
+            /**
+             * End At
+             * Format: date-time
+             */
+            end_at: string;
+            /**
+             * Customer Name
+             * @description Tên người đặt ghi lúc đặt
+             */
+            customer_name: string;
+        };
         /** MonitorCourt */
         MonitorCourt: {
             /** Resource Code */
@@ -6089,6 +6383,11 @@ export interface components {
              * @description Theo giờ bắt đầu; rỗng = Không có phòng
              */
             rooms: components["schemas"]["MonitorRoom"][];
+            /**
+             * Bookings Without Room
+             * @description Chưa kết thúc, chưa hủy, theo giờ bắt đầu; mở phòng: POST /play-rooms/admin/bookings/{code}/room
+             */
+            bookings_without_room: components["schemas"]["MonitorBooking"][];
         };
         /** MonitorDay */
         MonitorDay: {
@@ -6153,6 +6452,16 @@ export interface components {
             tier: string | null;
             /** Avatar Url */
             avatar_url: string | null;
+            /**
+             * Id
+             * @description Id dòng thành viên phòng – dùng cho mời ra / chuyển Host / xếp đội
+             */
+            id: number;
+            /**
+             * Can Be Host
+             * @description Hội viên Hoạt động có tài khoản: chuyển Host được. Host mà false (khách đặt ở quầy) thì phòng đang ẩn với hội viên
+             */
+            can_be_host: boolean;
             /**
              * Role
              * @enum {string}
@@ -6265,6 +6574,32 @@ export interface components {
         /** MonitorRoomDetail */
         MonitorRoomDetail: {
             room: components["schemas"]["MonitorRoom"];
+            /**
+             * Version
+             * @description Gửi lại khi thao tác; cũ -> 409 E-ROOM-6
+             */
+            version: number;
+            /**
+             * Writable
+             * @description false: phòng đã đóng / hết ân hạn / booking hủy, chỉ xem
+             */
+            writable: boolean;
+            /**
+             * Can Start From
+             * Format: date-time
+             * @description Bắt đầu trận được từ 15 phút trước giờ
+             */
+            can_start_from: string;
+            /**
+             * Host Needs Account
+             * @description Host là người đặt sân mà chưa có tài khoản nên phòng đang ẩn với hội viên. Tạo tài khoản: POST /play-rooms/admin/bookings/{booking_code}/room. Buổi đã kết thúc / hủy: false
+             */
+            host_needs_account: boolean;
+            /**
+             * Host Without Account
+             * @description Host chưa có tài khoản nào. Kèm host_needs_account = false: không tạo được tài khoản (Host không phải người đặt sân, hoặc buổi đã kết thúc), chỉ chuyển Host
+             */
+            host_without_account: boolean;
             /** Members */
             members: components["schemas"]["MonitorMember"][];
             /**
@@ -6465,7 +6800,7 @@ export interface components {
             id: number;
             /**
              * Kind
-             * @description room.invited · room.join_requested · room.join_approved · room.join_rejected · room.kicked · room.host_assigned · record.approved · record.rejected (T-047) · booking.cancelled · room.cancelled (T-051) · booking.reminder · booking.moved · booking.paid (T-076)
+             * @description room.invited · room.join_requested · room.join_approved · room.join_rejected · room.kicked · room.host_assigned · room.added (mục 335) · record.approved · record.rejected (T-047) · booking.cancelled · room.cancelled (T-051) · booking.reminder · booking.moved · booking.paid (T-076)
              */
             kind: string;
             /**
@@ -8702,6 +9037,11 @@ export interface components {
             /** Version */
             version: number;
             /**
+             * Is Hidden
+             * @description Host chưa có tài khoản: phòng ẩn, người từng ở phòng chỉ xem; mọi lệnh ghi trả 404
+             */
+            is_hidden: boolean;
+            /**
              * My Role
              * @enum {string}
              */
@@ -8797,6 +9137,11 @@ export interface components {
             waiting_since: string;
             /** Is Me */
             is_me: boolean;
+            /**
+             * Is Guest
+             * @description Khách chưa có tài khoản (nhãn “Khách”, không chuyển Host được). Chỉ Host thấy; người khác luôn nhận false
+             */
+            is_guest: boolean;
         };
         /** RoomRef */
         RoomRef: {
@@ -13916,6 +14261,44 @@ export interface operations {
             };
         };
     };
+    add_guest_api_v1_member_area_rooms__room_id__guests_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUID v4 sinh khi người dùng bấm nút; giữ nguyên khi tự thử lại. */
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                room_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddGuestIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     accept_invite_api_v1_member_area_invites__invite_id__accept_post: {
         parameters: {
             query?: never;
@@ -14496,6 +14879,388 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    open_room_api_v1_play_rooms_admin_bookings__code__room_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUID v4 sinh khi người dùng bấm nút; giữ nguyên khi tự thử lại. */
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                /** @description Mã con của khối booking */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonitorRoomDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_member_api_v1_play_rooms_admin_rooms__room_id__members_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUID v4 sinh khi người dùng bấm nút; giữ nguyên khi tự thử lại. */
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                room_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddMemberIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonitorRoomDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_guest_api_v1_play_rooms_admin_rooms__room_id__guests_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUID v4 sinh khi người dùng bấm nút; giữ nguyên khi tự thử lại. */
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                room_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddGuestIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonitorRoomDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    kick_api_v1_play_rooms_admin_rooms__room_id__members__member_id__kick_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUID v4 sinh khi người dùng bấm nút; giữ nguyên khi tự thử lại. */
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                room_id: number;
+                /** @description Id dòng thành viên phòng */
+                member_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonitorRoomDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    transfer_host_api_v1_play_rooms_admin_rooms__room_id__members__member_id__transfer_host_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUID v4 sinh khi người dùng bấm nút; giữ nguyên khi tự thử lại. */
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                room_id: number;
+                /** @description Id dòng thành viên phòng */
+                member_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonitorRoomDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_format_api_v1_play_rooms_admin_rooms__room_id__format_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUID v4 sinh khi người dùng bấm nút; giữ nguyên khi tự thử lại. */
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                room_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FormatIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonitorRoomDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    draw_api_v1_play_rooms_admin_rooms__room_id__draw_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUID v4 sinh khi người dùng bấm nút; giữ nguyên khi tự thử lại. */
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                room_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonitorRoomDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_lineup_api_v1_play_rooms_admin_rooms__room_id__lineup_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUID v4 sinh khi người dùng bấm nút; giữ nguyên khi tự thử lại. */
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                room_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LineupIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonitorRoomDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_api_v1_play_rooms_admin_rooms__room_id__start_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUID v4 sinh khi người dùng bấm nút; giữ nguyên khi tự thử lại. */
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                room_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonitorRoomDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_result_api_v1_play_rooms_admin_rooms__room_id__matches__no__result_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description UUID v4 sinh khi người dùng bấm nút; giữ nguyên khi tự thử lại. */
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                room_id: number;
+                no: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResultIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonitorRoomDetail"];
+                };
             };
             /** @description Validation Error */
             422: {

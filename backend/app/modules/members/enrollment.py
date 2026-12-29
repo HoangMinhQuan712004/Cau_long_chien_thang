@@ -6,10 +6,12 @@
   nguồn "Tự đăng ký online");
 - có **hồ sơ tạm** -> nâng lên hội viên trên **cùng dòng** (giữ lịch sử đặt sân), giữ Họ tên của
   hồ sơ, ngày tạo hội viên = hôm nay;
-- đã là hội viên -> chỉ liên kết, không đổi gì (kể cả đang Ngừng – lớp gọi khóa tài khoản).
+- đã là hội viên -> chỉ liên kết, không đổi gì (kể cả đang Ngừng – lớp gọi khóa tài khoản). Trừ
+  người do Host thêm: lần đầu tự đăng ký thì Họ tên lấy theo khách tự nhập (KV-19).
 
 Chỉ gọi **sau khi** chính chủ SĐT nhập đúng OTP (SEC4). Màn quản trị không gọi hàm này: Thêm hội
-viên trùng hồ sơ tạm vẫn báo E-MEM-1 (R2). Không commit.
+viên trùng hồ sơ tạm vẫn báo E-MEM-1 (R2); thêm khách vào phòng chơi có luật riêng
+(``manage.add_guest``). Không commit.
 """
 
 from dataclasses import dataclass
@@ -25,8 +27,12 @@ from app.modules.members.models import Customer
 from app.modules.members.profiles import next_code
 from app.modules.members.service import NAME_MAX, PHONE_RE, collapse_spaces
 
-SELF_REGISTER = "self_register"
-SOURCE_LABELS = {"counter": "Quầy", SELF_REGISTER: "Tự đăng ký online"}
+COUNTER, SELF_REGISTER, ROOM_HOST = "counter", "self_register", "room_host"
+SOURCE_LABELS = {
+    COUNTER: "Quầy",
+    SELF_REGISTER: "Tự đăng ký online",
+    ROOM_HOST: "Host thêm",
+}
 DEFAULT_NAME = "Hội viên"
 
 Outcome = Literal["created", "upgraded", "linked"]
@@ -52,18 +58,44 @@ def _masked(phone: str) -> str:
     return mask_phone(phone)
 
 
-async def _lock_codes(session: AsyncSession) -> None:
+async def lock_codes(session: AsyncSession) -> None:
     """Cùng khóa với màn quản trị (cấp Mã HV) – hai luồng cùng lúc không trùng mã."""
     await session.execute(text("SELECT pg_advisory_xact_lock(hashtext('member_code'))"))
 
 
-async def _by_phone(session: AsyncSession, phone: str) -> Customer | None:
+async def lock_by_phone(session: AsyncSession, phone: str) -> Customer | None:
     return await session.scalar(
         select(Customer)
         .where(Customer.phone == phone)
         .with_for_update()
         .execution_options(populate_existing=True)
     )
+
+
+def promote_temp(c: Customer, code: str, source: str) -> None:
+    """Hồ sơ tạm -> hội viên trên cùng dòng (giữ lịch sử đặt sân, Họ tên của hồ sơ)."""
+    c.kind, c.member_code = "member", code
+    c.source = source
+    c.created_at = datetime.now(UTC)  # ngày tạo hội viên = hôm nay
+    c.is_active = True
+    c.version += 1
+
+
+async def _claim_from_host(
+    session: AsyncSession, c: Customer, full_name: str, actor: AuditActor
+) -> None:
+    """Chính chủ nhận hồ sơ Host đã thêm (KV-19): Host có thể gõ sai tên. Nguồn đổi sang tự đăng ký
+    nên chỉ xảy ra một lần."""
+    before = c.full_name
+    c.full_name = collapse_spaces(full_name)[:NAME_MAX] or before
+    c.source = SELF_REGISTER
+    c.version += 1
+    await session.flush()
+    changes = [audit_change("Nguồn", SOURCE_LABELS[ROOM_HOST], SOURCE_LABELS[SELF_REGISTER])]
+    if c.full_name != before:
+        changes.append(audit_change("Họ tên", before, c.full_name))
+    detail = audit_detail(c.member_code, c.full_name, changes, source=SELF_REGISTER)
+    audit(session, actor, "member.self_register", "customer", c.member_code, detail)
 
 
 def _ensured(c: Customer, outcome: Outcome) -> MemberEnsured:
@@ -78,18 +110,16 @@ async def ensure_member_for_phone(
     """R1. ``phone`` đã chuẩn hóa (``0xxxxxxxxx``); ``full_name`` = họ tên tài khoản."""
     if not PHONE_RE.match(phone):
         raise ValueError("phone must be normalized")
-    await _lock_codes(session)
-    existing = await _by_phone(session, phone)
+    await lock_codes(session)
+    existing = await lock_by_phone(session, phone)
     if existing is not None and existing.kind == "member":
+        if existing.source == ROOM_HOST and existing.is_active:
+            await _claim_from_host(session, existing, full_name, actor)
         return _ensured(existing, "linked")
 
     code = await next_code(session)
     if existing is not None:  # hồ sơ tạm -> hội viên, cùng dòng
-        existing.kind, existing.member_code = "member", code
-        existing.source = SELF_REGISTER
-        existing.created_at = datetime.now(UTC)  # ngày tạo hội viên = hôm nay
-        existing.is_active = True
-        existing.version += 1
+        promote_temp(existing, code, SELF_REGISTER)
         await session.flush()
         # Đổi dữ liệu đã có (hồ sơ quầy tạo) -> người làm là Hệ thống, hiện ở Lịch sử thao tác
         audit(
@@ -126,7 +156,7 @@ async def ensure_member_for_phone(
         .on_conflict_do_nothing(index_elements=[Customer.phone])
         .returning(Customer.id)
     )
-    created = await _by_phone(session, phone)
+    created = await lock_by_phone(session, phone)
     if created is None:  # không xảy ra: vừa chèn hoặc dòng đã có
         raise RuntimeError("customer vanished")
     if created_id is None:

@@ -94,6 +94,11 @@ _GROUPS: tuple[tuple[str, str, tuple[tuple[Perm, str, str | None], ...]], ...] =
                 "Theo dõi phòng chơi, người chơi, tỉ số",
                 "Thấy tên thật, biệt danh, mã HV (không có SĐT); xem cả phòng đã kết thúc",
             ),
+            (
+                Perm.PLAY_ROOMS_MANAGE,
+                "Thêm người chơi, điều khiển phòng thay Host",
+                "Cần kèm quyền Theo dõi phòng chơi; thêm khách mới cần thêm quyền Hội viên",
+            ),
         ),
     ),
     ("report", "Báo cáo", ((Perm.REPORTS_VIEW, "Xem báo cáo & phân tích", None),)),

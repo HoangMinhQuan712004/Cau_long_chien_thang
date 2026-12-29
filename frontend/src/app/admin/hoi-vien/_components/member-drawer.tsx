@@ -126,7 +126,7 @@ function DetailBody({ detail, t }: { detail: MemberDetail; t: Dictionary["member
     [d.created, formatDayMonthYear(vnDate(detail.created_at)), <CalendarIcon key="i" size={16} />],
     // T-021: hội viên tự đăng ký trên web (AC9)
     ...(isMember
-      ? [[d.createdBy, detail.source === "self_register" ? d.sourceSelf : d.sourceCounter, <UserIcon key="i" size={16} />] as Row]
+      ? [[d.createdBy, d.sources[detail.source], <UserIcon key="i" size={16} />] as Row]
       : []),
   ];
   const hours = Math.round((detail.total_minutes / 60) * 10) / 10;

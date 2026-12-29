@@ -68,7 +68,7 @@ Tier = Literal[
     "Chuyên nghiệp",
 ]
 Gender = Literal["male", "female"]
-Source = Literal["counter", "self_register"]
+Source = Literal["counter", "self_register", "room_host"]
 
 
 class MemberRow(BaseModel):
@@ -88,7 +88,8 @@ class MemberRow(BaseModel):
     version: int = Field(description="Gửi lại khi sửa (PATCH) – khóa lạc quan, T-020 AC4")
     source: Source = Field(
         description="Người tạo: ``counter`` = quầy / Admin, ``self_register`` = Tự đăng ký online "
-        "(T-021; hồ sơ tạm luôn ``counter``)"
+        "(T-021; hồ sơ tạm luôn ``counter``), ``room_host`` = Host thêm vào phòng chơi, chưa có "
+        "tài khoản (mục 335)"
     )
     avatar_url: str | None = Field(description="Đã gồm ?v={etag}; null -> hiện chữ cái")
 

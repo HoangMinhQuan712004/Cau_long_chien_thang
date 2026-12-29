@@ -5,26 +5,32 @@ Thêm hội viên / tạo hồ sơ tạm / đặt mật khẩu **không commit**
 Sửa hồ sơ tự commit.
 """
 
-from sqlalchemy import text
+from datetime import datetime
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import AuditActor, audit, audit_change, audit_detail
 from app.core.errors import AppError
 from app.modules.auth import api as auth
-from app.modules.members import rackets
+from app.modules.members import enrollment, rackets
 from app.modules.members.audit_fields import member_detail, snapshot, temp_detail
 from app.modules.members.models import Customer
 from app.modules.members.profiles import (
     CODE_RE,
+    ask_desk,
     by_ref,
     commit_or_conflict,
     ensure_phone_free,
     forbidden,
+    inactive_member,
+    member_taken,
     next_code,
     not_found,
     ref_of,
     row_of,
     stale,
+    temp_phone_taken,
+    use_invite,
 )
 from app.modules.members.schemas import (
     MemberCan,
@@ -36,22 +42,30 @@ from app.modules.members.schemas import (
     TempCreateIn,
 )
 from app.modules.members.self_service import mask_email
-from app.modules.members.service import check_birth_date, clean_name, clean_phone
+from app.modules.members.service import (
+    check_birth_date,
+    clean_name,
+    clean_phone,
+    name_key,
+)
 
 
 async def _new_code(session: AsyncSession) -> str:
     """Cấp mã HV dưới khóa advisory (transaction) – hai máy lưu cùng lúc không trùng mã."""
-    await session.execute(text("SELECT pg_advisory_xact_lock(hashtext('member_code'))"))
+    await enrollment.lock_codes(session)
     return await next_code(session)
 
 
-async def create_member(
-    session: AsyncSession, actor: AuditActor, data: MemberCreateIn
-) -> MemberCreatedOut:
-    """Thêm hội viên. SĐT đã thuộc hội viên -> E-018; đã có hồ sơ tạm -> E-MEM-1 (SRS E-004,
-    T-020 AC1 – không nâng hồ sơ tạm). Không commit.
-
-    Kèm ``account_created`` + hạn đổi mật khẩu ban đầu (T-026) – không bao giờ trả mật khẩu."""
+async def _insert_member(
+    session: AsyncSession,
+    actor: AuditActor,
+    data: MemberCreateIn,
+    *,
+    hide_phone: bool = False,
+    source: str = enrollment.COUNTER,
+) -> tuple[Customer, datetime | None]:
+    """Hồ sơ hội viên mới + tài khoản đăng nhập (trừ người Host thêm) + nhật ký. Trả (hồ sơ, hạn đổi
+    mật khẩu ban đầu – None khi không tạo tài khoản / SĐT đã có tài khoản)."""
     full_name, phone = clean_name(data.full_name), clean_phone(data.phone)
     await ensure_phone_free(session, phone)
     code = await _new_code(session)
@@ -65,14 +79,29 @@ async def create_member(
         tier=data.tier,
         racket=rackets.clean_racket(data.racket),
         is_active=True,
+        source=source,
     )
     # Hội viên = khách có tài khoản đăng nhập (T-015), cùng transaction. Gọi TRƯỚC ``add``: câu
     # SELECT bên trong autoflush hồ sơ -> trùng SĐT nổ ngoài ``commit_or_conflict`` (500)
-    expires_at = await auth.create_member_account(session, phone, full_name)
+    expires_at = None
+    if source != enrollment.ROOM_HOST:
+        expires_at = await auth.create_member_account(session, phone, full_name)
     session.add(c)
-    audit(session, actor, "member.create", "customer", code, member_detail(c))
+    detail = member_detail(c, hide_phone=hide_phone)
+    audit(session, actor, "member.create", "customer", code, detail)
     # Hai máy lưu cùng SĐT: UNIQUE bắt ở flush -> báo trùng như kiểm trước
     await commit_or_conflict(session, phone, flush_only=True)
+    return c, expires_at
+
+
+async def create_member(
+    session: AsyncSession, actor: AuditActor, data: MemberCreateIn
+) -> MemberCreatedOut:
+    """Thêm hội viên. SĐT đã thuộc hội viên -> E-018; đã có hồ sơ tạm -> E-MEM-1 (SRS E-004,
+    T-020 AC1 – không nâng hồ sơ tạm). Không commit.
+
+    Kèm ``account_created`` + hạn đổi mật khẩu ban đầu (T-026) – không bao giờ trả mật khẩu."""
+    c, expires_at = await _insert_member(session, actor, data)
     await session.refresh(c)
     row = await row_of(session, c)
     return MemberCreatedOut(
@@ -80,6 +109,117 @@ async def create_member(
         account_created=expires_at is not None,
         initial_password_expires_at=expires_at,
     )
+
+
+async def add_guest(session: AsyncSession, actor: AuditActor, data: MemberCreateIn) -> int:
+    """Khách mới người quản trị nhập vào phòng chơi (mục 335) -> id hồ sơ hội viên, có tài khoản
+    ngay. Không commit.
+
+    - SĐT mới: như ``create_member``.
+    - Hồ sơ tạm cùng tên (bỏ dấu, hoa thường, khoảng trắng): nâng trên cùng dòng, giữ lịch sử đặt
+      sân và Họ tên của hồ sơ. Khác tên -> E-MEM-1.
+    - Đã là hội viên -> E-018 kèm ``member_code``; đang Ngừng -> E-MEM-10.
+    """
+    full_name, phone = clean_name(data.full_name), clean_phone(data.phone)
+    c = await _claim_phone(session, phone)
+    if c is None:
+        c, _ = await _insert_member(session, actor, data, hide_phone=True)
+        return c.id
+    if c.kind == "member":
+        if not c.is_active:
+            raise inactive_member(c.member_code, c.full_name)
+        raise member_taken(c)
+    if name_key(c.full_name) != name_key(full_name):
+        raise await temp_phone_taken(session, c)
+    await _promote(session, actor, c, gender=data.gender, tier=data.tier)
+    return c.id
+
+
+async def add_guest_by_host(session: AsyncSession, actor: AuditActor, data: MemberCreateIn) -> int:
+    """Host thêm khách vãng lai (mục 335) -> id hồ sơ. Không commit.
+
+    **Không bao giờ tạo tài khoản**: mật khẩu ban đầu của sân là SĐT, Host gõ số người khác là vào
+    được. SĐT mới -> hội viên nguồn ``room_host``. Hồ sơ tạm / hội viên chưa có tài khoản, cùng tên
+    -> dùng hồ sơ đó (tạm thì nâng), không ghi đè gì. Hội viên có tài khoản -> E-MEM-11. Còn lại ->
+    E-MEM-12, một câu cho mọi lý do; các nhánh này tra như nhau rồi mới xét."""
+    full_name, phone = clean_name(data.full_name), clean_phone(data.phone)
+    c = await _claim_phone(session, phone)
+    has_account = phone in await auth.phones_with_account(session, {phone})
+    linked = phone in await auth.linked_phones(session, {phone})
+    is_member = c is not None and c.kind == "member"
+    if is_member and c.is_active and linked:
+        raise use_invite()
+    if has_account:
+        raise ask_desk()
+    if c is None:
+        try:
+            c, _ = await _insert_member(
+                session, actor, data, hide_phone=True, source=enrollment.ROOM_HOST
+            )
+        except AppError:  # quầy vừa lưu cùng SĐT: E-018 / E-MEM-1 có tên, mã HV
+            raise ask_desk() from None
+        return c.id
+    if not c.is_active or name_key(c.full_name) != name_key(full_name):
+        raise ask_desk()
+    if not is_member:
+        await _promote(
+            session,
+            actor,
+            c,
+            gender=c.gender or data.gender,
+            tier=data.tier,
+            source=enrollment.ROOM_HOST,
+        )
+    return c.id
+
+
+async def ensure_booker(
+    session: AsyncSession, actor: AuditActor, full_name: str, phone: str
+) -> int:
+    """Người đặt online thành hội viên có tài khoản để làm Host (KV-15) -> id hồ sơ. Không commit.
+
+    Như ``add_guest`` nhưng SĐT đã gắn với booking nên không so tên: hồ sơ tạm cùng số thì nâng, giữ
+    Họ tên của hồ sơ; hội viên chưa có tài khoản nào (Host khác thêm – KV-20) thì tạo tài khoản; đã
+    có tài khoản thì không đổi gì. Hội viên Ngừng -> E-MEM-10."""
+    c = await _claim_phone(session, phone)
+    if c is None:
+        data = MemberCreateIn(full_name=full_name, phone=phone)
+        c, _ = await _insert_member(session, actor, data, hide_phone=True)
+    elif c.kind == "temp":
+        await _promote(session, actor, c)
+    elif not c.is_active:
+        raise inactive_member(c.member_code, c.full_name)
+    elif await auth.create_member_account(session, phone, c.full_name) is not None:
+        change = audit_change("Tài khoản web", None, "Đã tạo")
+        detail = audit_detail(c.member_code, c.full_name, [change])
+        audit(session, actor, "member.update", "customer", c.member_code, detail)
+    return c.id
+
+
+async def _claim_phone(session: AsyncSession, phone: str) -> Customer | None:
+    """Hồ sơ đang giữ SĐT, đã khóa. Khóa SĐT -> mã HV -> dòng hồ sơ, cùng thứ tự với đăng ký
+    (``ensure_member_for_phone``)."""
+    await auth.lock_phone(session, phone)
+    await enrollment.lock_codes(session)
+    return await enrollment.lock_by_phone(session, phone)
+
+
+async def _promote(
+    session: AsyncSession,
+    actor: AuditActor,
+    c: Customer,
+    gender: str | None = None,
+    tier: str | None = None,
+    source: str = enrollment.COUNTER,
+) -> None:
+    """Hồ sơ tạm -> hội viên trên cùng dòng, có tài khoản (trừ người Host thêm), ghi nhật ký."""
+    before = snapshot(c)
+    enrollment.promote_temp(c, await next_code(session), source)
+    c.gender, c.tier = gender or c.gender, tier
+    await session.flush()
+    if source != enrollment.ROOM_HOST:
+        await auth.create_member_account(session, c.phone, c.full_name)
+    audit(session, actor, "member.promote", "customer", c.member_code, member_detail(c, before))
 
 
 TEMP_FIELDS = {"full_name", "gender"}

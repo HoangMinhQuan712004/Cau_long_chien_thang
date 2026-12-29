@@ -13,14 +13,30 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import images
 from app.core.audit import AuditActor
 from app.core.images import Crop, StoredImage
-from app.modules.members import avatar, demo, enrollment, profiles, self_service, service
+from app.modules.members import (
+    avatar,
+    demo,
+    enrollment,
+    manage,
+    profiles,
+    self_service,
+    service,
+)
 from app.modules.members import room_people as room_people_mod
 from app.modules.members.audit_fields import GENDERS
 from app.modules.members.avatar import avatar_url
 from app.modules.members.enrollment import MemberEnsured
 from app.modules.members.models import TIERS, Customer
+from app.modules.members.profiles import ask_desk, inactive_member
 from app.modules.members.room_people import PHONE_REF, RoomPerson
-from app.modules.members.schemas import CustomerIn, CustomerProfile, Gender, MemberSearchItem, Tier
+from app.modules.members.schemas import (
+    CustomerIn,
+    CustomerProfile,
+    Gender,
+    MemberCreateIn,
+    MemberSearchItem,
+    Tier,
+)
 from app.modules.members.self_service import SelfProfile, SelfUpdate, not_member
 from app.modules.members.service import PHONE_RE, normalize_phone
 
@@ -30,7 +46,13 @@ __all__ = [
     "Gender",
     "Tier",
     "tier_rank",
+    "MemberCreateIn",
     "MemberEnsured",
+    "add_guest",
+    "add_guest_by_host",
+    "ask_desk",
+    "ensure_booker",
+    "inactive_member",
     "ensure_member_for_phone",
     "member_of_phone",
     "AdminContact",
@@ -159,6 +181,26 @@ async def load_avatar(session: AsyncSession, customer_id: int) -> StoredImage | 
 
 
 # ------------------------------------------------------------------ phòng chơi (T-017)
+
+
+async def add_guest(session: AsyncSession, actor: AuditActor, data: MemberCreateIn) -> int:
+    """Người quản trị thêm khách mới vào phòng (mục 335): tạo hội viên có tài khoản, hoặc nâng hồ sơ
+    tạm cùng tên. Trả id hồ sơ. 409 E-018 / E-MEM-1 / E-MEM-10. Không commit."""
+    return await manage.add_guest(session, actor, data)
+
+
+async def add_guest_by_host(session: AsyncSession, actor: AuditActor, data: MemberCreateIn) -> int:
+    """Host thêm khách vãng lai: hội viên **không** có tài khoản, hoặc dùng hồ sơ cùng tên chưa có
+    tài khoản. Trả id hồ sơ. 409 E-MEM-11 (dùng lời mời) / E-MEM-12 (nhờ quầy). Không commit."""
+    return await manage.add_guest_by_host(session, actor, data)
+
+
+async def ensure_booker(
+    session: AsyncSession, actor: AuditActor, full_name: str, phone: str
+) -> int:
+    """Người đặt online thành hội viên có tài khoản (KV-15): tạo mới / nâng hồ sơ tạm cùng số / dùng
+    hội viên đang có. Trả id hồ sơ. 409 E-MEM-10 (Ngừng). Không commit."""
+    return await manage.ensure_booker(session, actor, full_name, phone)
 
 
 async def room_people(session: AsyncSession, ids: set[int] | list[int]) -> dict[int, RoomPerson]:

@@ -1,7 +1,5 @@
 "use client";
 
-/* eslint-disable react-hooks/refs -- các hàm xử lý sự kiện (kéo thả, ghi lệnh) đọc `versionRef`; chỉ chạy khi có sự kiện, không chạy lúc render */
-
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -14,42 +12,23 @@ import { UserPlusIcon } from "@/components/ui/icons";
 import { errorText, type WriteResult } from "@/lib/api/write";
 import { cn } from "@/lib/cn";
 import { toast } from "@/lib/feedback";
-import { formatTime } from "@/lib/format";
 import { type LiveRecord, useLiveRecords } from "@/lib/live-records";
 import { usePolling } from "@/hooks/use-polling";
 import { useLiveRooms } from "@/lib/live-rooms";
+import { type AddOutcome, AddPlayerDialog } from "./add-player-dialog";
 import { ConfirmDialog } from "./confirm-dialog";
-import { Court, type CourtEditor, type EditorPlayer } from "./court";
-import { type Draft, fromMatch, idsOf, isFull, place, remove, sameLineup, type SlotRef, swap, switchTeam } from "./lineup";
-import { type DragSource, type DropTarget, useLineupDrag } from "./lineup-drag";
 import { JoinRequests } from "./join-requests";
-import { InviteDialog, ResultDialog } from "./room-dialogs";
+import { MatchBoard } from "./match-board";
+import { InviteForm, ResultDialog } from "./room-dialogs";
 import { RoomHistory } from "./room-history";
 import { roomsApi } from "./requests";
-import { SlotDialog, type SlotDialogState } from "./slot-dialog";
-import { type Format, FORMAT_LABEL, FORMAT_NEED, MAX_MEMBERS, type RoomDetail, type RoomMember } from "./types";
+import { MAX_MEMBERS, type RoomDetail, type RoomMember } from "./types";
+import { useLineup } from "./use-lineup";
 import { hourRange, joinBlockText, MATCHES_READY, tierRangeText } from "./utils";
 
 // /hoi-vien/phong/[id] (T-017 AC8–AC20): sân vẽ, hàng chờ, nút theo vai, popup xác nhận, Lịch sử trận / Xếp hạng.
 
-type Dialog = null | { kind: "kick" | "transfer"; m: RoomMember } | { kind: "invite" } | { kind: "result" } | { kind: "leave" };
-
-/** Đội hình đang hiển thị cho Host: bản nháp (nếu còn hợp lệ) hoặc đội hình đã lưu trên server (trận `drawn`). */
-function deriveLineup(room: RoomDetail | null, draft: Draft | null) {
-  if (!room) return null;
-  const cur = room.current_match;
-  const playing = cur?.status === "playing";
-  const memberIds = new Set(room.members.map((m) => m.id));
-  const server = fromMatch(room.format, cur);
-  // Bỏ bản nháp khi đổi thể thức, có người rời phòng hoặc trận đã bắt đầu
-  const valid = draft !== null && draft.format === room.format && !playing && idsOf(draft).every((id) => memberIds.has(id));
-  return {
-    server,
-    base: valid && draft ? draft : server,
-    hasDraft: valid,
-    editable: room.my_role === "host" && room.status === "open" && !playing && MATCHES_READY,
-  };
-}
+type Dialog = null | { kind: "kick" | "transfer"; m: RoomMember } | { kind: "add" } | { kind: "result" } | { kind: "leave" };
 
 function Crown({ className }: { className?: string }) {
   return (
@@ -67,9 +46,6 @@ export function RoomScreen({ id, initialTab = "play" }: { id: number; initialTab
   const [dialog, setDialog] = useState<Dialog>(null);
   const [busy, setBusy] = useState(false);
   const versionRef = useRef(0);
-  // Đội hình Host đang xếp (T-027): bản nháp trên máy; đủ người mới gửi lên server
-  const [draft, setDraft] = useState<Draft | null>(null);
-  const [slotDlg, setSlotDlg] = useState<SlotDialogState | null>(null);
   // Kỷ lục mới đánh ở đúng sân của phòng ⇒ màn "Kỷ lục mới" toàn màn hình, video về thì phát video (người dùng 27/11).
   // So theo tên sân: tin trực tiếp và phòng cùng lấy tên từ danh mục sân, tên sân không trùng.
   const [cheer, setCheer] = useState<LiveRecord | null>(null);
@@ -142,36 +118,15 @@ export function RoomScreen({ id, initialTab = "play" }: { id: number; initialTab
     return { done: true, error: null };
   }
 
-  /** Sửa đội hình: đủ người thì gửi lên server (tạo / thay trận `drawn`), chưa đủ thì giữ bản nháp. */
-  function editLineup(fn: (d: Draft) => Draft) {
-    const lu = deriveLineup(room, draft);
-    if (!lu || !lu.editable || busy) return;
-    const next = fn(lu.base);
-    if (!isFull(next)) return setDraft(next);
-    if (!lu.hasDraft && sameLineup(next, lu.server)) return;
-    void sendLineup(next);
+  /** Thêm khách trong hộp: phòng vừa đổi thì báo ngay trong hộp và giữ chữ đang gõ, không dùng toast. */
+  async function addGuest(guest: Parameters<typeof roomsApi.addGuest>[1]): Promise<AddOutcome> {
+    const res = await roomsApi.addGuest(id, guest, versionRef.current);
+    const code = res.ok ? null : res.error.code;
+    if (res.ok || code === "E-ROOM-6" || code === "E-ROOM-1") await load();
+    if (res.ok) return { ok: true };
+    if (code === "E-ROOM-6") return { ok: false, error: null, note: `${res.error.message} Bấm thêm lần nữa.` };
+    return { ok: false, error: code === "E-ROOM-1" ? null : res.error, note: res.error.message };
   }
-
-  async function sendLineup(next: Draft) {
-    setDraft(next);
-    setBusy(true);
-    const a = next.a as number[];
-    const b = next.b as number[];
-    let r = await write((v) => roomsApi.setLineup(id, a, b, v));
-    // Phòng vừa đổi (E-ROOM-6): `write` đã tải lại, gửi lại đúng đội hình một lần với version mới
-    if (!r.done && !r.error) r = await write((v) => roomsApi.setLineup(id, a, b, v));
-    setBusy(false);
-    if (r.done) setDraft(null);
-    else if (r.error) toast(r.error, undefined, "error");
-  }
-
-  function handleDrop(src: DragSource, target: DropTarget, inCourt: boolean) {
-    if (src.kind === "member") {
-      if (target) editLineup((d) => place(d, src.id, target));
-    } else if (target) editLineup((d) => swap(d, src.ref, target));
-    else if (!inCourt) editLineup((d) => remove(d, src.ref)); // kéo ra ngoài sân = bỏ khỏi ô
-  }
-  const drag = useLineupDrag(handleDrop);
 
   /** Nút nằm ngoài hộp thoại: lỗi hiện bằng toast. */
   async function inline(fn: (version: number) => Promise<WriteResult<unknown>>, ok?: [string, string?]) {
@@ -182,6 +137,14 @@ export function RoomScreen({ id, initialTab = "play" }: { id: number; initialTab
     if (r.error) toast(r.error, undefined, "error");
     else if (r.done && ok) toast(ok[0], ok[1]);
   }
+
+  const lineup = useLineup({
+    room,
+    canControl: room?.my_role === "host" && room.status === "open" && !room.is_hidden,
+    busy,
+    setBusy,
+    save: (a, b) => write((v) => roomsApi.setLineup(id, a, b, v)),
+  });
 
   if (problem === "notfound" || (problem === "error" && !room)) {
     return (
@@ -205,42 +168,15 @@ export function RoomScreen({ id, initialTab = "play" }: { id: number; initialTab
   }
 
   const open = room.status === "open";
-  const isHost = room.my_role === "host" && open;
+  // Host chưa có tài khoản: phòng ẩn, người từng ở phòng mở từ Lịch sử chỉ xem (mọi lệnh ghi đều 404)
+  const writable = open && !room.is_hidden;
+  const isHost = room.my_role === "host" && writable;
   const isMember = room.my_role !== "outsider";
-  const hostMemberId = room.members.find((m) => m.role === "host")?.id ?? -1;
   const hostName = room.members.find((m) => m.role === "host")?.display_name ?? "";
   const cur = room.current_match;
-  const playing = cur?.status === "playing";
-  const drawn = cur?.status === "drawn";
-  const need = FORMAT_NEED[room.format];
-  const waitingAll = room.members.filter((m) => m.queue_state === "waiting");
-  const onCourt = new Set([...(cur?.team_a ?? []), ...(cur?.team_b ?? [])].map((p) => p.member_id));
-  const waitingShown = waitingAll.filter((m) => !onCourt.has(m.id));
-  const lu = deriveLineup(room, draft);
-  const lineupIds = new Set(lu ? idsOf(lu.base) : []);
-  const editor: CourtEditor | undefined =
-    lu?.editable
-      ? (() => {
-          const person = (mid: number | null): EditorPlayer | null => {
-            const m = room.members.find((x) => x.id === mid);
-            return m ? { member_id: m.id, display_name: m.display_name, avatar_url: m.avatar_url } : null;
-          };
-          return {
-            a: lu.base.a.map(person),
-            b: lu.base.b.map(person),
-            over: drag.over,
-            onSlot: (ref: SlotRef) => setSlotDlg({ kind: "slot", ref }),
-            onRemove: (ref: SlotRef) => editLineup((d) => remove(d, ref)),
-            onDragStart: (e, ref, label) => drag.begin(e, { kind: "slot", ref }, label),
-          };
-        })()
-      : undefined;
-  const editWaiting = editor ? waitingAll.filter((m) => !lineupIds.has(m.id)) : waitingShown;
-  const placedCount = lu ? idsOf(lu.base).length : 0;
+  const others = room.members.filter((m) => !m.is_me);
+  const leavingGuestsOnly = room.my_role === "host" && others.length > 0 && others.every((m) => m.is_guest);
   const roomName = room.resource_name.replace(/^Sân (\d+)/, "Sân số $1");
-  const beforeStart = nowMs < Date.parse(room.can_start_from);
-  // E-ROOM-10: Host chỉ bắt đầu trận từ 15 phút trước giờ chơi – nói rõ giờ thay vì để nút mờ không lý do
-  const startHint = `Bắt đầu trận được từ ${formatTime(room.can_start_from)} (15 phút trước giờ chơi)`;
 
   async function leave(): Promise<string | null> {
     const r = await write((v) => roomsApi.leave(id, v));
@@ -259,7 +195,7 @@ export function RoomScreen({ id, initialTab = "play" }: { id: number; initialTab
         subtitle={`${room.members.length}/${MAX_MEMBERS} thành viên · Host: ${hostName} · ${hourRange(room.start_at, room.end_at)}${tierRangeText(room.tier_range) ? ` · ${tierRangeText(room.tier_range)}` : ""}`}
         aside={
           // Máy tính: "Rời phòng" ở banner; điện thoại: ở cuối trang
-          isMember && open ? (
+          isMember && writable ? (
             <button type="button" onClick={() => setDialog({ kind: "leave" })} className="h-10 rounded-lg bg-surface px-4 text-sm font-semibold text-danger hover:bg-primary-softer focus-ring max-lg:hidden">
               Rời phòng
             </button>
@@ -293,7 +229,9 @@ export function RoomScreen({ id, initialTab = "play" }: { id: number; initialTab
       <div className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:py-8">
         {!open ? <Alert variant="info">Phòng đã đóng. Bạn chỉ xem được thành viên và kết quả các trận.</Alert> : null}
 
-        {!isMember && open ? (
+        {open && room.is_hidden ? <Alert variant="info">Host chưa có tài khoản, phòng do quầy điều khiển.</Alert> : null}
+
+        {!isMember && writable ? (
           <section className="flex flex-wrap items-center justify-between gap-3 rounded-card bg-surface p-4 shadow-card" aria-label="Vào phòng">
             <p className="text-sm">
               {room.my_invite_id !== null
@@ -337,104 +275,18 @@ export function RoomScreen({ id, initialTab = "play" }: { id: number; initialTab
           <RoomHistory roomId={id} />
         ) : (
           <div className="space-y-4">
-            <section className="overflow-hidden rounded-card bg-surface shadow-card" aria-label="Điều khiển trận">
-              {/* Điện thoại: hàng 1 Thể thức … Bắt đầu trận (phải), hàng 2 Bốc · trạng thái.
-                  Máy tính: hai hàng bỏ khung (lg:contents) thành một hàng Thể thức · trạng thái · Bốc · Bắt đầu */}
-              <div className="flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:gap-4" hidden={!MATCHES_READY}>
-                <div className="flex items-center justify-between gap-3 lg:contents">
-                  <div className="flex min-w-0 items-center gap-3 lg:order-1">
-                    <span className="text-sm font-semibold text-muted max-sm:sr-only" id="fmt-label">
-                      Thể thức
-                    </span>
-                    <div role="group" aria-labelledby="fmt-label" className="flex rounded-lg border border-border-strong p-0.5">
-                      {(["2v2", "1v1"] as Format[]).map((f) => (
-                        <button
-                          key={f}
-                          type="button"
-                          aria-pressed={room.format === f}
-                          disabled={!isHost || playing || busy}
-                          onClick={() => room.format !== f && void inline((v) => roomsApi.setFormat(id, f, v))}
-                          className={cn(
-                            "h-8 rounded-md px-3 text-sm font-semibold focus-ring disabled:cursor-not-allowed sm:px-3.5",
-                            room.format === f ? "bg-primary-hover text-surface" : "text-muted enabled:hover:bg-primary-softer",
-                            playing && "opacity-50",
-                          )}
-                        >
-                          {FORMAT_LABEL[f]}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  {isHost ? (
-                    playing ? (
-                      <Button variant="cta" onClick={() => setDialog({ kind: "result" })} className="h-11 shrink-0 px-4 sm:h-11 sm:px-5 sm:text-sm lg:order-4">
-                        Kết thúc trận
-                      </Button>
-                    ) : (
-                      <Button
-                        variant="cta"
-                        className="h-11 shrink-0 px-4 sm:h-11 sm:px-5 sm:text-sm lg:order-4"
-                        onClick={() => void inline((v) => roomsApi.start(id, v))}
-                        loading={busy}
-                        disabled={!drawn || Boolean(lu?.hasDraft) || beforeStart}
-                        title={!drawn || lu?.hasDraft ? `Cần đủ ${need} người` : beforeStart ? startHint : undefined}
-                      >
-                        Bắt đầu trận
-                      </Button>
-                    )
-                  ) : null}
-                </div>
-                <div className="flex items-center gap-3 lg:contents">
-                  {isHost && !playing ? (
-                    <Button
-                      variant="secondary"
-                      className="h-11 shrink-0 sm:h-11 lg:order-3"
-                      onClick={() => void inline((v) => roomsApi.draw(id, v)).then(() => setDraft(null))}
-                      loading={busy}
-                      disabled={waitingAll.length < need}
-                    >
-                      {drawn ? "Bốc lại" : "Bốc ngẫu nhiên"}
-                    </Button>
-                  ) : null}
-                  {/* Điện thoại: bỏ câu hướng dẫn dài khi đã có đội hình; vẫn giữ giờ được bắt đầu trận */}
-                  <p className={cn("min-w-0 flex-1 text-sm text-muted lg:order-2", drawn && !(isHost && beforeStart) && "max-lg:hidden")} role="status">
-                    {playing && cur ? (
-                      <span className="inline-flex items-center gap-2 font-medium text-foreground">
-                        <span aria-hidden className="size-2 rounded-full bg-danger" />
-                        Trận #{cur.no} đang chơi{cur.started_at ? ` · bắt đầu ${formatTime(cur.started_at)}` : ""}
-                      </span>
-                    ) : isHost && lu?.hasDraft && placedCount < need ? (
-                      `Cần đủ ${need} người · đã xếp ${placedCount}/${need} · bản nháp trên máy bạn, chưa lưu`
-                    ) : isHost && drawn && beforeStart ? (
-                      `Đội hình đã lưu · ${startHint}`
-                    ) : isHost && drawn ? (
-                      "Đội hình đã lưu · bấm “Bắt đầu trận” khi sẵn sàng · đổi thể thức sẽ xóa đội hình"
-                    ) : drawn ? (
-                      "Đổi thể thức sẽ xóa kết quả bốc · chỉ chốt khi bấm “Bắt đầu trận”"
-                    ) : isHost && placedCount > 0 ? (
-                      `Cần đủ ${need} người · đã xếp ${placedCount}/${need} · bản nháp trên máy bạn, chưa lưu`
-                    ) : waitingAll.length >= need ? (
-                      `Đủ người · ${Math.min(waitingAll.length, need)}/${need} cho ${FORMAT_LABEL[room.format]}`
-                    ) : (
-                      `Chưa đủ người · cần ${need} (đang có ${waitingAll.length})`
-                    )}
-                  </p>
-                </div>
-              </div>
-              <Court
-                format={cur?.format ?? room.format}
-                teamA={cur?.team_a ?? []}
-                teamB={cur?.team_b ?? []}
-                hostId={hostMemberId}
-                state={playing ? "playing" : drawn || (editor && placedCount > 0) ? "drawn" : "idle"}
-                matchNo={cur?.no}
-                hint={!MATCHES_READY ? "Bốc cặp và ghi kết quả trận sẽ có ở bản cập nhật sau" : isHost ? "Bấm “Bốc ngẫu nhiên” hoặc kéo / chọn người vào sân" : "Host sẽ bốc ngẫu nhiên để xếp người chơi vào sân"}
-                waiting={editWaiting}
-                editor={editor}
-                onWaitingDrag={editor ? (e, m) => drag.begin(e, { kind: "member", id: m.id }, m.display_name) : undefined}
-                onWaitingPick={editor ? (m) => setSlotDlg({ kind: "member", id: m.id }) : undefined}
-              />
-            </section>
+            <MatchBoard
+              room={room}
+              lineup={lineup}
+              canControl={isHost}
+              byDesk={open && room.is_hidden}
+              busy={busy}
+              nowMs={nowMs}
+              onFormat={(f) => void inline((v) => roomsApi.setFormat(id, f, v))}
+              onDraw={() => void inline((v) => roomsApi.draw(id, v)).then(lineup.reset)}
+              onStart={() => void inline((v) => roomsApi.start(id, v))}
+              onFinish={() => setDialog({ kind: "result" })}
+            />
 
             {isHost && room.invites.length > 0 ? (
               <section className="rounded-card bg-surface p-4 shadow-card sm:p-5" aria-labelledby="inv-title">
@@ -468,9 +320,9 @@ export function RoomScreen({ id, initialTab = "play" }: { id: number; initialTab
                     />
                     <button
                       type="button"
-                      aria-label="Mời người chơi"
-                      title={room.members.length >= MAX_MEMBERS ? `Phòng đã đủ ${MAX_MEMBERS} người.` : "Mời người chơi"}
-                      onClick={() => setDialog({ kind: "invite" })}
+                      aria-label="Thêm người chơi"
+                      title={room.members.length >= MAX_MEMBERS ? `Phòng đã đủ ${MAX_MEMBERS} người.` : "Thêm người chơi"}
+                      onClick={() => setDialog({ kind: "add" })}
                       disabled={room.members.length >= MAX_MEMBERS}
                       className="grid size-11 place-items-center rounded-lg border border-primary bg-surface text-primary hover:bg-primary-softer focus-ring disabled:cursor-not-allowed disabled:opacity-50 sm:size-10"
                     >
@@ -488,7 +340,7 @@ export function RoomScreen({ id, initialTab = "play" }: { id: number; initialTab
                     canManage={isHost && !m.is_me}
                     onKick={() => setDialog({ kind: "kick", m })}
                     onTransfer={() => setDialog({ kind: "transfer", m })}
-                    onDragStart={editor && !lineupIds.has(m.id) ? (e) => drag.begin(e, { kind: "member", id: m.id }, m.display_name) : undefined}
+                    onDragStart={lineup.dragMember(m)}
                   />
                 ))}
                 {Array.from({ length: Math.max(0, MAX_MEMBERS - room.members.length) }, (_, i) => (
@@ -502,7 +354,7 @@ export function RoomScreen({ id, initialTab = "play" }: { id: number; initialTab
           </div>
         )}
 
-        {isMember && open ? (
+        {isMember && writable ? (
           <div className="flex justify-end pt-2 lg:hidden">
             <button
               type="button"
@@ -515,32 +367,11 @@ export function RoomScreen({ id, initialTab = "play" }: { id: number; initialTab
         ) : null}
       </div>
 
-      {drag.ghost}
-      {slotDlg && lu?.editable ? (
-        <SlotDialog
-          key={JSON.stringify(slotDlg)}
-          state={slotDlg}
-          draft={lu.base}
-          members={room.members}
-          onClose={() => setSlotDlg(null)}
-          onPlace={(mid, ref) => {
-            setSlotDlg(null);
-            editLineup((d) => place(d, mid, ref));
-          }}
-          onSwitchTeam={(ref) => {
-            setSlotDlg(null);
-            editLineup((d) => switchTeam(d, ref));
-          }}
-          onRemove={(ref) => {
-            setSlotDlg(null);
-            editLineup((d) => remove(d, ref));
-          }}
-        />
-      ) : null}
-      {dialog?.kind === "leave" ? (
+      {lineup.overlays}
+      {dialog?.kind === "leave" && writable ? (
         <ConfirmDialog
           title="Rời phòng?"
-          body={room.my_role === "host" ? "Bạn là Host. Rời phòng sẽ chuyển quyền Host cho một thành viên còn lại (chọn ngẫu nhiên); không còn ai thì phòng đóng." : "Bạn sẽ không còn trong phòng này. Muốn vào lại, bạn cần xin vào hoặc được mời."}
+          body={leavingGuestsOnly ? "Trong phòng chỉ còn khách chưa có tài khoản. Bạn rời đi thì phòng không còn hiện trên web, quầy vẫn điều khiển được." : room.my_role === "host" ? "Bạn là Host. Rời phòng sẽ chuyển quyền Host cho một thành viên còn lại (chọn ngẫu nhiên); không còn ai thì phòng đóng." : "Bạn sẽ không còn trong phòng này. Muốn vào lại, bạn cần xin vào hoặc được mời."}
           confirmLabel="Rời phòng"
           danger
           onClose={() => setDialog(null)}
@@ -580,16 +411,36 @@ export function RoomScreen({ id, initialTab = "play" }: { id: number; initialTab
           }}
         />
       ) : null}
-      {dialog?.kind === "invite" ? (
-        <InviteDialog
-          onClose={() => setDialog(null)}
-          onSend={async (phone) => {
-            const r = await write((v) => roomsApi.invite(id, phone, v));
-            if (r.error) return r.error;
-            if (r.done) toast("Đã gửi lời mời", "Người chơi sẽ nhận thông báo");
-            setDialog(null);
-            return null;
+      {dialog?.kind === "add" ? (
+        <AddPlayerDialog
+          count={room.members.length}
+          writable={writable}
+          tierText={tierRangeText(room.tier_range)}
+          guest={{
+            label: "Khách vãng lai",
+            note: "Khách vào phòng ngay và được lưu thành hội viên của sân. Khách đăng ký bằng số này thì nhận lại lịch sử chơi.",
+            tierRequired: Boolean(room.tier_range),
+            submit: addGuest,
+            place: (e, kit) => (e.code === "E-MEM-11" ? { offer: { text: "Số này đã có tài khoản hội viên.", label: "Mời hội viên", onPick: kit.showOther } } : undefined),
           }}
+          other={{
+            label: "Mời hội viên",
+            submitLabel: "Gửi lời mời",
+            render: (kit, inputRef) => (
+              <InviteForm
+                kit={kit}
+                inputRef={inputRef}
+                onSend={async (phone) => {
+                  const r = await write((v) => roomsApi.invite(id, phone, v));
+                  if (r.error) return r.error;
+                  if (r.done) toast("Đã gửi lời mời", "Người chơi sẽ nhận thông báo");
+                  setDialog(null);
+                  return null;
+                }}
+              />
+            ),
+          }}
+          onClose={() => setDialog(null)}
         />
       ) : null}
       {dialog?.kind === "result" && cur?.status === "playing" ? (
@@ -618,24 +469,26 @@ function MemberTile({ m, isMe, canManage, onKick, onTransfer, onDragStart }: { m
   return (
     <li
       onPointerDown={onDragStart}
-      className={cn("relative flex min-h-14 items-center gap-2.5 rounded-lg border px-3 py-1.5", isMe ? "border-primary/25 bg-primary-softer" : "border-border", onDragStart && "cursor-grab select-none")}
+      className={cn("group/tile relative flex min-h-14 items-center gap-2.5 rounded-lg border px-3 py-1.5", isMe ? "border-primary/25 bg-primary-softer" : "border-border", onDragStart && "cursor-grab select-none")}
     >
       <Avatar url={m.avatar_url} name={m.display_name} size={32} />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-semibold">{m.display_name}</span>
-        <span className="mt-0.5 flex flex-wrap items-center gap-1">
+        {/* Điện thoại: ô hẹp nên tên được hai dòng và chiếm hết bề ngang, nút ··· nằm ở góc dưới, ngang hàng nhãn */}
+        <span className="block truncate text-sm font-semibold max-sm:line-clamp-2 max-sm:wrap-break-word max-sm:whitespace-normal">{m.display_name}</span>
+        <span className={cn("mt-0.5 flex flex-wrap items-center gap-1", canManage && "max-sm:min-h-8 max-sm:pr-7")}>
           {m.role === "host" ? (
             <span className="inline-flex items-center gap-1 rounded-full bg-accent/25 px-2 py-0.5 text-xs font-semibold">
               <Crown className="size-3" />
               Host
             </span>
           ) : null}
+          {m.is_guest ? <span className="rounded-full bg-background px-2 py-0.5 text-xs font-semibold ring-1 ring-border">Khách</span> : null}
           {isMe ? <span className="rounded-full bg-surface px-2 py-0.5 text-xs font-semibold ring-1 ring-border">Bạn</span> : null}
-          {m.queue_state === "playing" ? <span className="text-xs text-muted">Đang chơi</span> : null}
+          {m.queue_state === "playing" ? <span className="text-xs whitespace-nowrap text-muted">Đang chơi</span> : null}
         </span>
       </span>
       {canManage ? (
-        <div className="relative" onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setMenu(false)}>
+        <div className="relative max-sm:absolute max-sm:right-1.5 max-sm:bottom-1.5" onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setMenu(false)}>
           <button
             type="button"
             aria-label={`Tùy chọn cho ${m.display_name}`}
@@ -648,19 +501,23 @@ function MemberTile({ m, isMe, canManage, onKick, onTransfer, onDragStart }: { m
             <span aria-hidden>···</span>
           </button>
           {menu ? (
-            <div role="menu" className="absolute top-full right-0 z-20 mt-1 w-52 rounded-card bg-surface p-1.5 text-sm shadow-card ring-1 ring-border">
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setMenu(false);
-                  onTransfer();
-                }}
-                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left hover:bg-primary-softer focus-ring"
-              >
-                <Crown className="size-4" />
-                Chuyển quyền host
-              </button>
+            // Điện thoại, ô cột trái: canh mép phải với nút thì menu tràn mép trái màn hình
+            <div role="menu" className="absolute top-full right-0 z-20 mt-1 w-52 max-sm:group-odd/tile:right-auto max-sm:group-odd/tile:-left-20 rounded-card bg-surface p-1.5 text-sm shadow-card ring-1 ring-border">
+              {/* Khách chưa có tài khoản không làm Host được */}
+              {m.is_guest ? null : (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenu(false);
+                    onTransfer();
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left hover:bg-primary-softer focus-ring"
+                >
+                  <Crown className="size-4" />
+                  Chuyển quyền host
+                </button>
+              )}
               <button
                 type="button"
                 role="menuitem"

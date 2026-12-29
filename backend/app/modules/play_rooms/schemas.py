@@ -7,6 +7,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 from pydantic_core import PydanticCustomError
 
 from app.modules.auth import api as auth
+from app.modules.members import api as members
 
 Format = Literal["2v2", "1v1"]
 Phase = Literal["upcoming", "ongoing", "closed"]
@@ -100,6 +101,10 @@ class RoomMemberOut(BaseModel):
     queue_state: Literal["waiting", "playing"] = Field(description="Hàng chờ / Đang chơi")
     waiting_since: dt.datetime
     is_me: bool
+    is_guest: bool = Field(
+        description="Khách chưa có tài khoản (nhãn “Khách”, không chuyển Host được). Chỉ Host "
+        "thấy; người khác luôn nhận false"
+    )
 
 
 class PendingPersonOut(BaseModel):
@@ -140,6 +145,10 @@ class RoomDetail(BaseModel):
     can_start_from: dt.datetime = Field(description="Bắt đầu trận được từ 15 phút trước giờ")
     capacity: int
     version: int
+    is_hidden: bool = Field(
+        description="Host chưa có tài khoản: phòng ẩn, người từng ở phòng chỉ xem; mọi lệnh ghi "
+        "trả 404"
+    )
     my_role: Role
     my_join_pending: bool
     my_invite_id: int | None
@@ -291,11 +300,24 @@ class MonitorRoom(BaseModel):
     last_match: MonitorMatch | None = Field(description="Trận đã xong gần nhất, kèm tỉ số")
 
 
+class MonitorBooking(BaseModel):
+    """Lượt đặt online chưa có phòng vì người đặt chưa là hội viên (KV-15). Không có SĐT."""
+
+    booking_code: str = Field(description="Mã con của khối – dùng để mở phòng")
+    start_at: dt.datetime
+    end_at: dt.datetime
+    customer_name: str = Field(description="Tên người đặt ghi lúc đặt")
+
+
 class MonitorCourt(BaseModel):
     resource_code: str
     resource_name: str
     is_active: bool
     rooms: list[MonitorRoom] = Field(description="Theo giờ bắt đầu; rỗng = Không có phòng")
+    bookings_without_room: list[MonitorBooking] = Field(
+        description="Chưa kết thúc, chưa hủy, theo giờ bắt đầu; mở phòng: "
+        "POST /play-rooms/admin/bookings/{code}/room"
+    )
 
 
 class MonitorDay(BaseModel):
@@ -306,6 +328,13 @@ class MonitorDay(BaseModel):
 
 
 class MonitorMember(MonitorPerson):
+    id: int = Field(
+        description="Id dòng thành viên phòng – dùng cho mời ra / chuyển Host / xếp đội"
+    )
+    can_be_host: bool = Field(
+        description="Hội viên Hoạt động có tài khoản: chuyển Host được. Host mà false (khách đặt ở "
+        "quầy) thì phòng đang ẩn với hội viên"
+    )
     role: Literal["host", "member"]
     queue_state: Literal["waiting", "playing"] = Field(description="Hàng chờ / Đang chơi")
 
@@ -320,6 +349,37 @@ class MonitorRankingRow(MonitorPerson):
 
 class MonitorRoomDetail(BaseModel):
     room: MonitorRoom
+    version: int = Field(description="Gửi lại khi thao tác; cũ -> 409 E-ROOM-6")
+    writable: bool = Field(description="false: phòng đã đóng / hết ân hạn / booking hủy, chỉ xem")
+    can_start_from: dt.datetime = Field(description="Bắt đầu trận được từ 15 phút trước giờ")
+    host_needs_account: bool = Field(
+        description="Host là người đặt sân mà chưa có tài khoản nên phòng đang ẩn với hội viên. "
+        "Tạo tài khoản: POST /play-rooms/admin/bookings/{booking_code}/room. Buổi đã kết thúc / "
+        "hủy: false"
+    )
+    host_without_account: bool = Field(
+        description="Host chưa có tài khoản nào. Kèm host_needs_account = false: không tạo được "
+        "tài khoản (Host không phải người đặt sân, hoặc buổi đã kết thúc), chỉ chuyển Host"
+    )
     members: list[MonitorMember]
     matches: list[MonitorMatch] = Field(description="Mọi trận, mới nhất trên cùng")
     ranking: list[MonitorRankingRow]
+
+
+# ------------------------------------------------------------------ Thêm người vào phòng (335)
+
+
+class AddMemberIn(_In):
+    member_code: str = Field(max_length=10, description="Mã HV, không phân biệt hoa thường")
+    version: int
+
+
+class AddGuestIn(_In):
+    """Khách mới (người quản trị hoặc Host thêm): độ dài, định dạng kiểm như Thêm hội viên (E-001,
+    E-002)."""
+
+    full_name: str = Field(max_length=200)
+    phone: str = Field(max_length=20)
+    gender: members.Gender | None = None
+    tier: members.Tier | None = Field(default=None, description="Trình độ; null = chưa xếp hạng")
+    version: int

@@ -46,8 +46,8 @@ export function MemberTable({ rows, sortDir, onSort, onAction, empty, t }: Props
           <Avatar name={r.full_name} url={r.avatar_url} size="sm" />
           <button type="button" className={NAME} onClick={() => onAction("detail", r)}>
             {r.full_name}
-            {r.kind === "member" && r.source === "self_register" ? (
-              <span className="ml-2 align-middle text-xs font-normal text-muted">{t.drawer.sourceSelf}</span>
+            {r.kind === "member" && r.source !== "counter" ? (
+              <span className="ml-2 align-middle text-xs font-normal text-muted">{t.drawer.sources[r.source]}</span>
             ) : null}
           </button>
         </span>

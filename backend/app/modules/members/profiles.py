@@ -90,8 +90,13 @@ async def ensure_phone_free(session: AsyncSession, phone: str, own_id: int | Non
     if other is None or other.id == own_id:
         return
     if other.kind == "member":
-        raise member_phone_taken(other, hint="")
+        raise member_taken(other)
     raise await temp_phone_taken(session, other)
+
+
+def member_taken(c: Customer) -> AppError:
+    """E-018 kèm ``member_code``, ``full_name`` để màn thêm người gợi ý dùng hội viên đó."""
+    return member_phone_taken(c, hint="", member_code=c.member_code, full_name=c.full_name)
 
 
 async def temp_phone_taken(session: AsyncSession, temp: Customer) -> AppError:
@@ -104,6 +109,28 @@ async def temp_phone_taken(session: AsyncSession, temp: Customer) -> AppError:
         ref=str(temp.public_id),
         full_name=temp.full_name,
     )
+
+
+def inactive_member(member_code: str | None, full_name: str) -> AppError:
+    """Hội viên Ngừng không được thêm vào phòng chơi / làm Host phòng mới mở."""
+    return AppError(
+        "E-MEM-10",
+        f"Hội viên {member_code} – {full_name} đang Ngừng. Chuyển sang Hoạt động rồi thử lại.",
+        409,
+    )
+
+
+def use_invite() -> AppError:
+    """Host thêm khách bằng SĐT của hội viên đã có tài khoản: người đó tự nhận lời mời."""
+    return AppError(
+        "E-MEM-11", "Số này đã có tài khoản hội viên. Dùng “Mời hội viên” để mời người này.", 409
+    )
+
+
+def ask_desk() -> AppError:
+    """**Một câu cho mọi lý do** Host không thêm được theo SĐT (tên không khớp, Ngừng, số của Admin
+    / NV, tài khoản khóa…): không để Host dò ra hồ sơ của người khác."""
+    return AppError("E-MEM-12", "Chưa thêm được người này. Nhờ quầy hỗ trợ.", 409)
 
 
 def stale() -> AppError:

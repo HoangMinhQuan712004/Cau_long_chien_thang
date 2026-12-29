@@ -59,6 +59,8 @@ class Perm(enum.StrEnum):
     RECORDS_VIDEO_MANAGE = "records.video.manage"  # gắn / gỡ video kỷ lục (chỉ Admin, T-046)
     # Theo dõi sân (T-069): xem mọi phòng chơi, tên thật – NV mặc định tắt, Admin cấp được
     PLAY_ROOMS_MONITOR = "play_rooms.monitor"
+    # Thêm người chơi, điều khiển phòng thay Host (mục 335) – NV mặc định tắt, Admin cấp được
+    PLAY_ROOMS_MANAGE = "play_rooms.manage"
     REPORTS_VIEW = "reports.view"  # Báo cáo & phân tích (chỉ Admin, SRS Báo cáo BR-001)
     ROLES_MANAGE = "roles.manage"  # tab Phân quyền: chỉ Admin, không gán được cho NV
     SETTINGS_MENU = "settings.menu"  # sắp thứ tự menu khu quản trị: chỉ Admin

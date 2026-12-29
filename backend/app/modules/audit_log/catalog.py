@@ -137,6 +137,23 @@ GROUPS: tuple[ActionGroup, ...] = (
         ),
     ),
     ActionGroup(
+        "Phòng chơi",
+        (
+            # Mục 335: người quản trị làm thay Host. Host tự làm ghi ``room.…``, không hiện, trừ
+            # thêm khách vãng lai (tạo hồ sơ hội viên)
+            _t("room.guest_added", "Host thêm khách"),
+            _t("room.admin.opened", "Mở phòng cho khách đặt online"),
+            _t("room.admin.member_added", "Thêm người vào phòng"),
+            _t("room.admin.kicked", "Mời người ra khỏi phòng"),
+            _t("room.admin.host_transferred", "Chuyển Host"),
+            _t("room.admin.format_set", "Đổi thể thức"),
+            _t("room.admin.drawn", "Bốc đội"),
+            _t("room.admin.lineup_set", "Xếp đội"),
+            _t("room.admin.started", "Bắt đầu trận"),
+            _t("room.admin.match_saved", "Lưu tỉ số"),
+        ),
+    ),
+    ActionGroup(
         "Kỷ lục",
         (
             # T-046: Admin gắn / gỡ link video cho số đo tốc độ

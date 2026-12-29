@@ -69,12 +69,14 @@ def _measured_between(first: date, last: date) -> tuple:
 
 
 async def eligible(session: AsyncSession, ids: set[int]) -> dict[int, members.RoomPerson]:
-    """Hội viên Hoạt động có tài khoản liên kết (cùng điều kiện phòng chơi) – Ngừng / không còn
-    liên kết thì không vào bảng."""
+    """Hội viên Hoạt động có tài khoản liên kết, hoặc chưa có tài khoản nào (khách Host thêm – mục
+    335 KV-4). Ngừng, tài khoản bị khóa / chưa xác minh thì không vào bảng."""
     people = await members.room_people(session, ids)
     active = {cid: p for cid, p in people.items() if p.is_active_member}
-    linked = await auth.linked_phones(session, {p.phone for p in active.values()})
-    return {cid: p for cid, p in active.items() if p.phone in linked}
+    phones = {p.phone for p in active.values()}
+    linked = await auth.linked_phones(session, phones)
+    unusable = await auth.phones_with_account(session, phones - linked)
+    return {cid: p for cid, p in active.items() if p.phone not in unusable}
 
 
 def _avatar_url(person: members.RoomPerson) -> str | None:
@@ -273,7 +275,7 @@ async def club_record_breaks(
     ``viewer_id`` None = khách lạ (màn hình TV): không ai là "mình".
 
     Đi theo thời gian, mỗi số đo vượt mức cao nhất trước đó của cả cụm là một lần phá. Chỉ tính số
-    đo của hội viên đủ điều kiện như Bảng xếp hạng (Hoạt động, có liên kết). Ẩn danh như T-030.
+    đo của hội viên đủ điều kiện như Bảng xếp hạng (``eligible``). Ẩn danh như T-030.
     ``bounds`` (ngày đầu, ngày cuối): chuỗi **riêng của kỳ đó**, tính lại từ đầu.
     """
     ids = set(await session.scalars(select(SpeedRecord.customer_id).where(APPROVED).distinct()))

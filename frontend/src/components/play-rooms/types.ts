@@ -22,6 +22,9 @@ export type Player = S["PlayerOut"];
 export type CurrentMatch = S["CurrentMatchOut"];
 export type NotificationItem = S["NotificationOut"];
 export type NotificationList = S["NotificationList"];
+/** Phần của phòng mà sân đấu cần: màn Host (`RoomDetail`) và Theo dõi sân của Admin cùng dùng. */
+export type BoardMember = Pick<RoomMember, "id" | "display_name" | "avatar_url" | "role" | "queue_state">;
+export type BoardRoom = Pick<RoomDetail, "format" | "current_match" | "can_start_from"> & { members: BoardMember[] };
 export type MyRole = RoomDetail["my_role"];
 
 export type MatchRow = S["MatchRow"];

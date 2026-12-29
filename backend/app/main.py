@@ -32,6 +32,7 @@ from app.modules.members import racket_router
 from app.modules.members import router as members
 from app.modules.payments import router as payments
 from app.modules.play_rooms import live as play_rooms_live
+from app.modules.play_rooms import manage_router as play_rooms_manage
 from app.modules.play_rooms import monitor_router as play_rooms_monitor
 from app.modules.play_rooms import router as play_rooms
 from app.modules.records import admin_router as records_admin
@@ -94,6 +95,7 @@ for r in (
     play_rooms.router,
     play_rooms_live.router,
     play_rooms_monitor.router,
+    play_rooms_manage.router,
     member_inbox.router,
     records.router,
     records_live.router,

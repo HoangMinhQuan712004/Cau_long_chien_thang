@@ -2,6 +2,7 @@ import "client-only";
 import { looseApi } from "@/lib/api/client";
 import { toApiError, type WriteResult, write } from "@/lib/api/write";
 import type { Read } from "@/components/member-area/requests";
+import type { GuestInput } from "./add-player-dialog";
 import type { Format, MatchList, NotificationList, Ranking, RoomDetail, RoomList } from "./types";
 
 // Lời gọi API phòng chơi (T-017). Đọc → `Read<T>`; ghi → `write()` (Idempotency-Key). Ghi kèm `version` phòng.
@@ -32,6 +33,8 @@ export type RoomsApi = {
   cancelRequest(id: number): Promise<WriteResult<unknown>>;
   decide(id: number, requestId: number, approve: boolean, version: number): Promise<WriteResult<unknown>>;
   invite(id: number, phone: string, version: number): Promise<WriteResult<unknown>>;
+  /** Host thêm khách vãng lai (mục 335). Hết lượt trong ngày thì báo ngay, không tự thử lại. */
+  addGuest(id: number, guest: GuestInput, version: number): Promise<WriteResult<unknown>>;
   answerInvite(inviteId: number, accept: boolean): Promise<WriteResult<unknown>>;
   leave(id: number, version: number): Promise<WriteResult<unknown>>;
   kick(id: number, memberId: number, version: number): Promise<WriteResult<unknown>>;
@@ -58,6 +61,8 @@ const real: RoomsApi = {
   cancelRequest: (id) => write((key) => looseApi.DELETE(`${P}/rooms/${id}/join-requests/mine`, { headers: { "Idempotency-Key": key } })),
   decide: (id, rid, approve, version) => post(`/rooms/${id}/join-requests/${rid}/${approve ? "approve" : "reject"}`, { version }),
   invite: (id, phone, version) => post(`/rooms/${id}/invites`, { phone, version }),
+  addGuest: (id, guest, version) =>
+    write((key) => looseApi.POST(`${P}/rooms/${id}/guests`, { body: { ...guest, version }, headers: { "Idempotency-Key": key } }), { retryRateLimit: false }),
   answerInvite: (iid, accept) => post(`/invites/${iid}/${accept ? "accept" : "decline"}`),
   leave: (id, version) => post(`/rooms/${id}/leave`, { version }),
   kick: (id, mid, version) => post(`/rooms/${id}/members/${mid}/kick`, { version }),

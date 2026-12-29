@@ -315,6 +315,14 @@ async def linked_phones(session: AsyncSession, phones: set[str]) -> set[str]:
     return {u.phone for u in users if u.phone and member_accounts.can_view_member_card(u)}
 
 
+async def phones_with_account(session: AsyncSession, phones: set[str]) -> set[str]:
+    """SĐT (trong ``phones``) đang gắn với **bất kỳ** tài khoản nào: khách (kể cả khóa / chưa xác
+    minh), Admin, NV. Chỉ đọc."""
+    if not phones:
+        return set()
+    return set(await session.scalars(select(User.phone).where(User.phone.in_(sorted(phones)))))
+
+
 async def is_member(session: AsyncSession, user: User) -> bool:
     return await membership.member_profile_id(session, user) is not None
 

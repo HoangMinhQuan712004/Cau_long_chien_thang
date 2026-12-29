@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { cn } from "@/lib/cn";
 import type { SlotRef } from "./lineup";
 
 // Kéo thả bằng pointer events. Chuột / bút: kéo ngay. Cảm ứng: giữ ~0,3 giây rồi kéo (vuốt ngay = cuộn trang,
@@ -24,7 +25,13 @@ function slotAt(x: number, y: number): { ref: SlotRef | null; inCourt: boolean }
   return { ref: { team: team as SlotRef["team"], idx: Number(idx) }, inCourt };
 }
 
-export function useLineupDrag(onDrop: (source: DragSource, target: DropTarget, inCourt: boolean) => void) {
+/** Đưa bóng kéo lên top layer: trong <dialog>, `fixed` thường tính theo hộp và nằm dưới hộp khác. */
+const toTopLayer = (el: HTMLElement | null) => {
+  if (el && !el.matches(":popover-open")) el.showPopover?.();
+};
+
+/** `topLayer`: sân nằm trong hộp thoại (Theo dõi sân của Admin). */
+export function useLineupDrag(onDrop: (source: DragSource, target: DropTarget, inCourt: boolean) => void, topLayer = false) {
   const [ghost, setGhost] = useState<{ label: string; x: number; y: number } | null>(null);
   const [over, setOver] = useState("");
   // Giữ handler mới nhất cho listener gắn lúc nhấn chuột
@@ -108,8 +115,13 @@ export function useLineupDrag(onDrop: (source: DragSource, target: DropTarget, i
   const ghostEl = ghost ? (
     <span
       aria-hidden
+      ref={topLayer ? toTopLayer : undefined}
+      popover={topLayer ? "manual" : undefined}
       style={{ left: ghost.x, top: ghost.y }}
-      className="pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-1/2 rounded-full bg-surface px-3 py-1 text-sm font-semibold text-foreground shadow-card ring-2 ring-primary"
+      className={cn(
+        "pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-1/2 rounded-full bg-surface px-3 py-1 text-sm font-semibold text-foreground shadow-card ring-2 ring-primary",
+        topLayer && "right-auto bottom-auto m-0 overflow-visible border-0",
+      )}
     >
       {ghost.label}
     </span>

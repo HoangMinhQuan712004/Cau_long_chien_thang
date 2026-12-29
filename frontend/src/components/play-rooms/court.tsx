@@ -1,7 +1,7 @@
 import { Avatar } from "@/components/member-area/avatar";
 import { cn } from "@/lib/cn";
 import type { SlotRef } from "./lineup";
-import type { Format, Person, Player, RoomMember } from "./types";
+import type { BoardMember, Format, Person, Player } from "./types";
 
 export type EditorPlayer = Person & { member_id: number };
 
@@ -26,13 +26,16 @@ type Props = {
   state: "idle" | "drawn" | "playing";
   matchNo?: number;
   hint: string;
-  waiting: RoomMember[];
+  waiting: BoardMember[];
   editor?: CourtEditor;
   /** Chip "Chờ lượt" kéo được (Host): trả `onPointerDown` cho từng người. */
-  onWaitingDrag?: (e: React.PointerEvent, m: RoomMember) => void;
+  onWaitingDrag?: (e: React.PointerEvent, m: BoardMember) => void;
   /** Bấm chip "Chờ lượt" (Host): mở hộp chọn ô. */
-  onWaitingPick?: (m: RoomMember) => void;
+  onWaitingPick?: (m: BoardMember) => void;
 };
+
+/** Vùng chạm vô hình ≥ 44px cho nút cao 32px, như `Button`. */
+export const TOUCH = "relative before:absolute before:inset-x-0 before:-inset-y-1.5";
 
 // Vị trí (%) của chip trên sân, theo thể thức
 const POS: Record<Format, { a: [number, number][]; b: [number, number][] }> = {
@@ -93,7 +96,7 @@ function Slot({ team, idx, p, host, left, top, editor }: { team: "a" | "b"; idx:
             aria-haspopup="dialog"
             onClick={(e) => editor.onSlot(ref, e.currentTarget)}
             onPointerDown={(e) => editor.onDragStart(e, ref, p.display_name)}
-            className="flex min-h-8 min-w-0 cursor-grab items-center gap-1 rounded-full py-0.5 pr-1.5 pl-0.5 text-[11px] font-semibold text-foreground select-none focus-ring sm:gap-1.5 sm:pr-1 sm:text-sm"
+            className={cn("flex min-h-8 min-w-0 cursor-grab items-center gap-1 rounded-full py-0.5 pr-1.5 pl-0.5 text-[11px] font-semibold text-foreground select-none focus-ring sm:gap-1.5 sm:pr-1 sm:text-sm", TOUCH)}
           >
             <Avatar url={p.avatar_url} name={p.display_name} size={22} />
             <span className="min-w-0 truncate">{p.display_name}</span>
@@ -115,7 +118,7 @@ function Slot({ team, idx, p, host, left, top, editor }: { team: "a" | "b"; idx:
           aria-label={`${name} trống. Thêm người`}
           aria-haspopup="dialog"
           onClick={(e) => editor.onSlot(ref, e.currentTarget)}
-          className="min-h-8 rounded-full border-2 border-dashed border-surface/85 bg-primary-hover/40 px-2.5 text-xs font-semibold whitespace-nowrap text-surface hover:bg-primary-hover/70 focus-ring sm:text-sm"
+          className={cn("min-h-8 rounded-full border-2 border-dashed border-surface/85 bg-primary-hover/40 px-2.5 text-xs font-semibold whitespace-nowrap text-surface hover:bg-primary-hover/70 focus-ring sm:text-sm", TOUCH, "before:-inset-y-2")}
         >
           + Thêm người
         </button>
@@ -166,7 +169,7 @@ export function Court({ format, teamA, teamB, hostId, state, matchNo, hint, wait
       {state === "idle" ? (
         <p className="mx-auto mt-3 w-fit max-w-full rounded-full bg-primary-hover/85 px-4 py-1.5 text-center text-xs sm:text-sm">{hint}</p>
       ) : null}
-      <div className="mx-auto mt-3 flex max-w-4xl flex-wrap items-center gap-2 text-sm">
+      <div className="mx-auto mt-3 flex max-w-4xl flex-wrap items-center gap-2 gap-y-3 text-sm sm:gap-y-2">
         <span className="text-xs font-semibold tracking-wide text-surface/70 uppercase">Chờ lượt</span>
         {waiting.length === 0 ? (
           <span className="text-surface/85">Không ai phải chờ</span>
@@ -180,7 +183,7 @@ export function Court({ format, teamA, teamB, hostId, state, matchNo, hint, wait
                   aria-haspopup="dialog"
                   onClick={() => onWaitingPick(p)}
                   onPointerDown={(e) => onWaitingDrag?.(e, p)}
-                  className="inline-flex min-h-8 cursor-grab items-center gap-1.5 rounded-full py-0.5 pr-2.5 pl-0.5 select-none hover:bg-surface/25 focus-ring"
+                  className={cn("inline-flex min-h-8 cursor-grab items-center gap-1.5 rounded-full py-0.5 pr-2.5 pl-0.5 select-none hover:bg-surface/25 focus-ring", TOUCH)}
                 >
                   <Avatar url={p.avatar_url} name={p.display_name} size={20} />
                   {p.display_name}

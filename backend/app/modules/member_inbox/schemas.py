@@ -7,7 +7,7 @@ class NotificationOut(BaseModel):
     id: int
     kind: str = Field(
         description="room.invited · room.join_requested · room.join_approved · "
-        "room.join_rejected · room.kicked · room.host_assigned · "
+        "room.join_rejected · room.kicked · room.host_assigned · room.added (mục 335) · "
         "record.approved · record.rejected (T-047) · booking.cancelled · room.cancelled (T-051) · "
         "booking.reminder · booking.moved · booking.paid (T-076)"
     )

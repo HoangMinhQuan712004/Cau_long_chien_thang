@@ -24,12 +24,14 @@ from app.core.middleware import require_origin
 from app.core.params import SMALLINT_MAX, path_id
 from app.modules.auth import api as auth
 from app.modules.member_inbox import api as inbox
+from app.modules.members import api as members
 from app.modules.play_rooms import actions, history, live, matches, views
 from app.modules.play_rooms import api as rooms_api
 from app.modules.play_rooms import errors as room_errors
 from app.modules.play_rooms.common import Me
 from app.modules.play_rooms.models import PlayRoom
 from app.modules.play_rooms.schemas import (
+    AddGuestIn,
     Format,
     FormatIn,
     InviteIn,
@@ -81,15 +83,29 @@ async def _run(
     me: Me,
     action: Callable[[], Awaitable[PlayRoom]],
 ) -> Response:
+    return await run_write(
+        session, idem, me.idem_key, action, lambda room: views.detail_of(session, me, room)
+    )
+
+
+async def run_write(
+    session: AsyncSession,
+    idem: IdempotencyDep,
+    actor_key: str,
+    action: Callable[[], Awaitable[PlayRoom]],
+    view: Callable[[PlayRoom], Awaitable[BaseModel]],
+) -> Response:
+    """Lệnh ghi trên phòng (Host và người quản trị): một transaction, xong mới phát live + báo tin.
+    ``view``: phòng sau khi đổi, theo người xem."""
     changed: set[int] = set()
 
-    async def fn() -> RoomDetail:
+    async def fn() -> BaseModel:
         room = await action()
         changed.add(room.id)
-        return await views.detail_of(session, me, room)
+        return await view(room)
 
     try:
-        response = await idem.run(session, me.idem_key, fn)
+        response = await idem.run(session, actor_key, fn)
     except BaseException:
         inbox.discard_pending(session)
         raise
@@ -251,6 +267,30 @@ async def invite(
     me = _me(member)
     return await _run(
         session, idem, me, lambda: actions.invite(session, me, room_id, data.phone, data.version)
+    )
+
+
+@router.post("/rooms/{room_id}/guests", response_model=RoomDetail, dependencies=WRITE)
+async def add_guest(
+    room_id: RoomId,
+    data: AddGuestIn,
+    member: auth.CurrentMember,
+    idem: IdempotencyDep,
+    session: SessionDep,
+):
+    """Host thêm khách vãng lai, vào phòng ngay (mục 335). Khách thành hội viên **không có tài
+    khoản**; tự đăng ký bằng số này thì nhận lại lịch sử chơi.
+
+    422 E-001/E-002 · 403 E-ROOM-7 · 409 E-MEM-11 (đã có tài khoản: dùng lời mời) / E-MEM-12 (nhờ
+    quầy, một câu cho mọi lý do) / E-ROOM-13 (chọn trình độ trong khoảng) / E-ROOM-1/2/4/6 · 429
+    E-ROOM-18 (> 15 lần / ngày, tính cả lần lỗi)."""
+    me = _me(member)
+    guest = members.MemberCreateIn(**data.model_dump(exclude={"version"}))
+    return await _run(
+        session,
+        idem,
+        me,
+        lambda: actions.add_guest_by_host(session, me, room_id, guest, data.version),
     )
 
 

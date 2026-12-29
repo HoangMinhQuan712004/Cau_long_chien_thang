@@ -54,6 +54,13 @@ def tier_blocked(range_text: str, unranked: bool) -> AppError:
     return AppError("E-ROOM-13", message, 409)
 
 
+def guest_tier(range_text: str) -> AppError:
+    """Host thêm khách vào phòng có khoảng hạng: thiếu trình độ hoặc ngoài khoảng (KV-7)."""
+    return AppError(
+        "E-ROOM-13", f"Phòng chỉ dành cho hạng {range_text}. Chọn trình độ của khách.", 409
+    )
+
+
 def bad_tier_range(message: str = "Khoảng hạng không hợp lệ.") -> AppError:
     return AppError("E-ROOM-14", message, 422)
 
@@ -61,6 +68,54 @@ def bad_tier_range(message: str = "Khoảng hạng không hợp lệ.") -> AppEr
 def tier_range_members_only() -> AppError:
     """Đặt công khai gửi khoảng hạng (T-031) – báo rõ để bắt lỗi phía client."""
     return bad_tier_range("Khoảng hạng chỉ dùng khi đặt trong khu hội viên.")
+
+
+def member_not_found() -> AppError:
+    """Người quản trị thêm hội viên theo mã HV không có."""
+    return AppError("E-014", "Không tìm thấy hội viên. Kiểm tra lại mã hội viên.", 422)
+
+
+def is_host() -> AppError:
+    """Người quản trị mời Host ra: phòng luôn phải có Host."""
+    return AppError(
+        "E-ROOM-15",
+        "Người này đang là Host. Chuyển Host cho người khác trước khi mời ra.",
+        409,
+    )
+
+
+def cannot_be_host(by_manager: bool) -> AppError:
+    """Chuyển cho người không đủ điều kiện làm Host thì phòng bị ẩn với mọi hội viên. Host trong app
+    không được biết lý do (chuyện tài khoản của người khác)."""
+    if by_manager:
+        message = "Người này chưa có tài khoản hội viên đang hoạt động, không làm Host được."
+    else:
+        message = "Người này chưa làm Host được. Chọn người khác hoặc nhờ quầy hỗ trợ."
+    return AppError("E-ROOM-16", message, 409)
+
+
+def booking_cancelled() -> AppError:
+    """Mở phòng (KV-15) cho booking đã hủy."""
+    return AppError("E-ROOM-17", "Booking này đã hủy, không mở phòng được.", 409)
+
+
+def booking_ended() -> AppError:
+    return AppError("E-ROOM-17", "Buổi chơi đã kết thúc, không mở phòng được.", 409)
+
+
+def booking_not_found() -> AppError:
+    return AppError("E-NOT-FOUND", "Không tìm thấy booking.", 404)
+
+
+def guest_limit(per_day: int, retry_after: int) -> AppError:
+    """Host hết lượt thêm khách trong ngày (KV-5). Mã riêng, không lẫn với "thao tác quá nhanh"."""
+    return AppError(
+        "E-ROOM-18",
+        f"Bạn đã dùng hết {per_day} lượt thêm khách hôm nay. "
+        "Mai thêm tiếp, hoặc nhờ quầy thêm giúp.",
+        429,
+        headers={"Retry-After": str(retry_after)},
+    )
 
 
 def not_enough_players() -> AppError:

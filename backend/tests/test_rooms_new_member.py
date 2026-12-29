@@ -236,14 +236,16 @@ async def test_event_and_jobs_together_make_one_room(anon, admin, sign_up):
 
 
 async def test_guest_who_never_registers_has_no_room(anon, admin):
-    """Hồ sơ tạm (tạo khi tiền về) chưa đủ: Theo dõi sân của Admin hiện mọi phòng có trong DB."""
+    """Hồ sơ tạm (tạo khi tiền về) chưa đủ, trừ khi Admin bấm mở phòng."""
     phone, day = unique_phone(), today() + timedelta(days=1)
     codes = await guest_books(anon, admin, phone, day)
     assert await customer_id(phone) is not None
     await tick()
     assert await rooms_of(codes) == []
     r = await admin.get(f"{API}/play-rooms/admin/day", params={"date": day.isoformat()})
-    assert r.status_code == 200 and codes[0] not in r.text
+    assert r.status_code == 200
+    shown = [m["booking_code"] for c in r.json()["courts"] for m in c["rooms"]]
+    assert codes[0] not in shown  # chỉ nằm ở ``bookings_without_room`` để mở phòng (KV-15)
 
 
 async def test_registering_while_payment_is_pending_gets_room_from_the_event(anon, admin, sign_up):

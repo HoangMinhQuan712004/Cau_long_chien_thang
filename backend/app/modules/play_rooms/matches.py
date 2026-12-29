@@ -11,32 +11,28 @@ from datetime import UTC, datetime
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.audit import audit, audit_change, audit_detail
+from app.core.audit import audit_change
 from app.modules.members import api as members
 from app.modules.play_rooms import errors
 from app.modules.play_rooms.common import (
     START_EARLY,
+    Manager,
     Me,
+    Operator,
     active_match,
-    actor,
+    audit_room,
     avatar_url,
     member_rows,
     name_of,
+    operated_room,
     readable_room,
-    room_label,
     touch,
-    writable_room,
 )
 from app.modules.play_rooms.models import PlayMatch, PlayRoom
 from app.modules.play_rooms.schemas import MatchList, MatchRow, Ranking, RankingRow
 
 PLAYERS = {"2v2": 4, "1v1": 2}
 _rng = secrets.SystemRandom()  # CSPRNG (AC15)
-
-
-def _require_host(room: PlayRoom, me: Me) -> None:
-    if room.host_customer_id != me.customer_id:
-        raise errors.host_only()
 
 
 # ------------------------------------------------------------------ thuật toán bốc (AC15)
@@ -93,12 +89,11 @@ async def _next_no(session: AsyncSession, room_id: int) -> int:
 
 
 async def set_format(
-    session: AsyncSession, me: Me, room_id: int, fmt: str, version: int
+    session: AsyncSession, by: Operator, room_id: int, fmt: str, version: int
 ) -> PlayRoom:
     """Đổi thể thức (Host). Đã bốc -> xóa kết quả bốc; đang chơi -> E-ROOM-11 (thể thức khóa)."""
     now = datetime.now(UTC)
-    room = await writable_room(session, room_id, version, now)
-    _require_host(room, me)
+    room = await operated_room(session, by, room_id, version, now)
     if fmt == room.format:
         return room
     match = await active_match(session, room.id)
@@ -106,17 +101,19 @@ async def set_format(
         if match.status == "playing":
             raise errors.match_in_progress(match.no)
         await session.delete(match)
+    if isinstance(by, Manager):
+        change = audit_change("Thể thức", room.format, fmt)
+        await audit_room(session, by, "room.format_set", room, [change])
     room.format = fmt
     touch(room)
     await session.flush()
     return room
 
 
-async def draw(session: AsyncSession, me: Me, room_id: int, version: int) -> PlayRoom:
+async def draw(session: AsyncSession, by: Operator, room_id: int, version: int) -> PlayRoom:
     """Bốc ngẫu nhiên / Bốc lại (Host, bất cứ lúc nào phòng mở – chốt Q7)."""
     now = datetime.now(UTC)
-    room = await writable_room(session, room_id, version, now)
-    _require_host(room, me)
+    room = await operated_room(session, by, room_id, version, now)
     match = await active_match(session, room.id)
     if match is not None and match.status == "playing":
         raise errors.match_in_progress(match.no)
@@ -126,7 +123,12 @@ async def draw(session: AsyncSession, me: Me, room_id: int, version: int) -> Pla
         if m.queue_state == "waiting"
     ]
     chosen = pick(waiting, PLAYERS[room.format], fresh=not await _ever_started(session, room.id))
-    await _set_drawn(session, room, match, *split_teams(chosen), now)
+    match = await _set_drawn(session, room, match, *split_teams(chosen), now)
+    if isinstance(by, Manager):
+        await audit_room(
+            session, by, "room.drawn", room, [_lineup_change(match)], match_no=match.no
+        )
+        await session.flush()
     return room
 
 
@@ -153,7 +155,7 @@ async def _set_drawn(
 
 async def set_lineup(
     session: AsyncSession,
-    me: Me,
+    by: Operator,
     room_id: int,
     team_a: list[int],
     team_b: list[int],
@@ -166,8 +168,7 @@ async def set_lineup(
     ``waiting_since`` của ai – thuật toán chờ lâu chỉ áp khi bốc.
     """
     now = datetime.now(UTC)
-    room = await writable_room(session, room_id, version, now)
-    _require_host(room, me)
+    room = await operated_room(session, by, room_id, version, now)
     match = await active_match(session, room.id)
     if match is not None and match.status == "playing":
         raise errors.match_in_progress(match.no)
@@ -184,30 +185,16 @@ async def set_lineup(
     match = await _set_drawn(
         session, room, match, [by_id[m] for m in team_a], [by_id[m] for m in team_b], now
     )
-    people = await members.room_people(session, {me.customer_id})
-    audit(
+    await audit_room(
         session,
-        actor(me, people),
+        by,
         "room.lineup_set",
-        "play_room",
-        str(room.id),
-        audit_detail(
-            room.booking_code,
-            room_label(room),
-            [
-                audit_change(
-                    f"Trận #{match.no}",
-                    None,
-                    f"Đội A {_team_text(match, match.team_a)} – Đội B "
-                    f"{_team_text(match, match.team_b)}",
-                )
-            ],
-            room_id=room.id,
-            match_no=match.no,
-            format=match.format,
-            team_a=list(match.team_a),
-            team_b=list(match.team_b),
-        ),
+        room,
+        [_lineup_change(match)],
+        match_no=match.no,
+        format=match.format,
+        team_a=list(match.team_a),
+        team_b=list(match.team_b),
     )
     await session.flush()
     return room
@@ -217,11 +204,15 @@ def _team_text(match: PlayMatch, ids: list[int]) -> str:
     return ", ".join(str(match.names.get(str(c), "Hội viên")) for c in ids)
 
 
-async def start(session: AsyncSession, me: Me, room_id: int, version: int) -> PlayRoom:
+def _lineup_change(match: PlayMatch) -> dict:
+    teams = f"Đội A {_team_text(match, match.team_a)} – Đội B {_team_text(match, match.team_b)}"
+    return audit_change(f"Trận #{match.no}", None, teams)
+
+
+async def start(session: AsyncSession, by: Operator, room_id: int, version: int) -> PlayRoom:
     """Bắt đầu trận #n (Host): từ 15 phút trước giờ chơi; người được bốc sang Đang chơi."""
     now = datetime.now(UTC)
-    room = await writable_room(session, room_id, version, now)
-    _require_host(room, me)
+    room = await operated_room(session, by, room_id, version, now)
     match = await active_match(session, room.id)
     if match is None:
         raise errors.not_enough_players()  # chưa bốc
@@ -234,12 +225,21 @@ async def start(session: AsyncSession, me: Me, room_id: int, version: int) -> Pl
         if m.customer_id in (*match.team_a, *match.team_b):
             m.queue_state = "playing"
     touch(room)
+    if isinstance(by, Manager):
+        change = audit_change(f"Trận #{match.no}", "Chờ bắt đầu", "Đang chơi")
+        await audit_room(session, by, "room.started", room, [change], match_no=match.no)
     await session.flush()
     return room
 
 
 async def save_result(
-    session: AsyncSession, me: Me, room_id: int, no: int, score_a: int, score_b: int, version: int
+    session: AsyncSession,
+    by: Operator,
+    room_id: int,
+    no: int,
+    score_a: int,
+    score_b: int,
+    version: int,
 ) -> PlayRoom:
     """Lưu tỉ số trận đang chơi (Host, một lần – không có đường sửa). Người chơi về cuối Hàng chờ.
 
@@ -249,8 +249,7 @@ async def save_result(
     if not (0 <= score_a <= 99 and 0 <= score_b <= 99) or score_a == score_b:
         raise errors.bad_score()
     now = datetime.now(UTC)
-    room = await writable_room(session, room_id, version, now)
-    _require_host(room, me)
+    room = await operated_room(session, by, room_id, version, now)
     match = await active_match(session, room.id)
     if match is None or match.no != no or match.status != "playing":
         raise errors.stale()
@@ -262,26 +261,19 @@ async def save_result(
         if m.customer_id in players:
             m.queue_state, m.waiting_since = "waiting", now  # về cuối Hàng chờ (AC17)
     touch(room)
-    people = await members.room_people(session, {me.customer_id})
-    audit(
+    await audit_room(
         session,
-        actor(me, people),
+        by,
         "room.match_saved",
-        "play_room",
-        str(room.id),
-        audit_detail(
-            room.booking_code,
-            room_label(room),
-            [audit_change(f"Trận #{match.no}", None, f"Đội A {score_a} – {score_b} Đội B")],
-            room_id=room.id,
-            match_no=match.no,
-            format=match.format,
-            score_a=score_a,
-            score_b=score_b,
-            winner=match.winner,
-            team_a=_team_text(match, match.team_a),
-            team_b=_team_text(match, match.team_b),
-        ),
+        room,
+        [audit_change(f"Trận #{match.no}", None, f"Đội A {score_a} – {score_b} Đội B")],
+        match_no=match.no,
+        format=match.format,
+        score_a=score_a,
+        score_b=score_b,
+        winner=match.winner,
+        team_a=_team_text(match, match.team_a),
+        team_b=_team_text(match, match.team_b),
     )
     await session.flush()
     return room

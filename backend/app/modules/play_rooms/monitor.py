@@ -1,6 +1,6 @@
 """Theo dõi sân (T-069): Admin / người có ``play_rooms.monitor`` xem mọi phòng chơi của một ngày.
 
-**Chỉ đọc.** Khác màn hội viên:
+**Chỉ đọc** (thao tác thay Host: ``manage_router``). Khác màn hội viên:
 - tên thật + biệt danh + mã HV, kể cả hội viên chọn ẩn danh (T-030 không áp cho quyền này);
   không SĐT;
 - xem được mọi phòng – kể cả phòng đã kết thúc mà mình không ở trong (T-054 không áp), phòng của
@@ -19,10 +19,19 @@ from app.core.errors import AppError
 from app.modules.booking_engine import api as engine
 from app.modules.members import api as members
 from app.modules.play_rooms import errors
-from app.modules.play_rooms.common import avatar_url, is_closed
+from app.modules.play_rooms.common import (
+    START_EARLY,
+    avatar_url,
+    booked_by,
+    eligible,
+    is_closed,
+    is_writable,
+    without_account,
+)
 from app.modules.play_rooms.matches import finished_matches, standings
 from app.modules.play_rooms.models import PlayMatch, PlayRoom, PlayRoomMember
 from app.modules.play_rooms.schemas import (
+    MonitorBooking,
     MonitorCourt,
     MonitorDay,
     MonitorMatch,
@@ -151,9 +160,19 @@ def _ids(rooms: list[PlayRoom], matches: dict[int, list[PlayMatch]]) -> set[int]
     return ids
 
 
+async def _without_room(
+    session: AsyncSession, day: date, now: datetime, have: set[str]
+) -> list[engine.RoomSource]:
+    """Lượt đặt online của ngày chưa có phòng vì người đặt chưa là hội viên. Đã là hội viên thì job
+    tạo phòng trong một phút, không liệt kê."""
+    sources = await engine.room_sources_without_profile(session, day, now)
+    hosts = await members.customer_ids_of_refs(session, {s.customer_ref for s in sources})
+    return [s for s in sources if s.customer_ref not in hosts and s.code not in have]
+
+
 async def day_view(session: AsyncSession, raw_day: str | None) -> MonitorDay:
     """Mỗi sân một hàng (thứ tự sân), phòng của ngày theo giờ. Sân ngừng / đã xóa chỉ hiện khi
-    có phòng trong ngày."""
+    có phòng, hoặc có lượt chưa có phòng, trong ngày."""
     now = datetime.now(UTC)
     day = parse_day(raw_day, now)
     start = datetime.combine(day, time(0), tzinfo=settings.tz)
@@ -191,27 +210,38 @@ async def day_view(session: AsyncSession, raw_day: str | None) -> MonitorDay:
                 people=people,
             )
         )
-    courts = [
-        MonitorCourt(
-            resource_code=c.code,
-            resource_name=c.name,
-            is_active=c.is_active,
-            rooms=by_court.pop(c.code, []),
+    waiting: dict[str, list[MonitorBooking]] = {}
+    without_room = await _without_room(session, day, now, {r.booking_code for r in rooms})
+    for s in without_room:
+        waiting.setdefault(s.resource_code, []).append(
+            MonitorBooking(
+                booking_code=s.code,
+                start_at=s.start_at,
+                end_at=s.end_at,
+                customer_name=s.customer_name,
+            )
         )
-        for c in (await engine.list_resources(session)).items
-    ]
-    courts = [c for c in courts if c.is_active or c.rooms]
+
+    def court(code: str, name: str, is_active: bool) -> MonitorCourt:
+        return MonitorCourt(
+            resource_code=code,
+            resource_name=name,
+            is_active=is_active,
+            rooms=by_court.pop(code, []),
+            bookings_without_room=waiting.pop(code, []),
+        )
+
+    listed = (await engine.list_resources(session)).items
+    courts = [court(c.code, c.name, c.is_active) for c in listed]
+    courts = [c for c in courts if c.is_active or c.rooms or c.bookings_without_room]
     # Sân đã xóa nhưng còn phòng trong ngày: tên chụp trên phòng
-    names = {r.resource_code: r.resource_name for r in rooms}
-    courts += [
-        MonitorCourt(resource_code=code, resource_name=names[code], is_active=False, rooms=items)
-        for code, items in by_court.items()
-    ]
+    names = {s.resource_code: s.resource_name for s in [*rooms, *without_room]}
+    courts += [court(code, names[code], False) for code in dict.fromkeys([*by_court, *waiting])]
     return MonitorDay(date=day, courts=courts)
 
 
 async def room_view(session: AsyncSession, room_id: int) -> MonitorRoomDetail:
-    """Chi tiết chỉ đọc: thành viên, mọi trận, bảng xếp hạng. Không có phòng -> 404."""
+    """Chi tiết: thành viên, mọi trận, bảng xếp hạng. Không có phòng -> 404."""
     room = await session.get(PlayRoom, room_id)
     if room is None:
         raise errors.not_found()
@@ -229,7 +259,11 @@ async def room_view(session: AsyncSession, room_id: int) -> MonitorRoomDetail:
     ids = _ids([room], {room.id: room_matches}) | {m.customer_id for m in rows}
     ids |= {s.customer_id for s in table}
     people = await members.room_people(session, ids)
+    hosts = await eligible(session, {m.customer_id for m in rows})
     cancelled = await engine.cancelled_booking_codes(session, [room.booking_code])
+    host = people.get(room.host_customer_id)
+    no_account = host is not None and bool(await without_account(session, [host]))
+    writable = await is_writable(session, room, now)
     return MonitorRoomDetail(
         room=_room(
             room,
@@ -238,9 +272,21 @@ async def room_view(session: AsyncSession, room_id: int) -> MonitorRoomDetail:
             room_matches=room_matches,
             people=people,
         ),
+        version=room.version,
+        writable=writable,
+        can_start_from=room.start_at - START_EARLY,
+        host_needs_account=(
+            writable
+            and now < room.end_at
+            and no_account
+            and bool(await booked_by(session, [room], room.host_customer_id))
+        ),
+        host_without_account=no_account,
         members=[
             MonitorMember(
                 **_person(people, m.customer_id).model_dump(),
+                id=m.id,
+                can_be_host=m.customer_id in hosts,
                 role="host" if m.customer_id == room.host_customer_id else "member",
                 queue_state=m.queue_state,  # type: ignore[arg-type]
             )
