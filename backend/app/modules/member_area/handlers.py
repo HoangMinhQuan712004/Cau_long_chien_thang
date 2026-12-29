@@ -19,7 +19,6 @@ from app.modules.members import api as members
 
 logger = logging.getLogger(__name__)
 
-PHONE_REF = "phone:"
 HISTORY_LINK = "/hoi-vien/lich-su-choi"  # Lịch sử đặt sân / chơi của hội viên
 METHOD_TEXT = {"cash": "tiền mặt", "transfer": "chuyển khoản"}
 
@@ -28,10 +27,7 @@ async def _member_with_account(session: AsyncSession, ref: str | None) -> int | 
     """Hồ sơ **hội viên** có tài khoản web của ``customer_ref``; khách không tài khoản -> None."""
     if ref is None:
         return None
-    if ref.startswith(PHONE_REF):  # đặt online trước khi có hồ sơ
-        customer_id = await members.member_id_by_phone(session, ref.removeprefix(PHONE_REF))
-    else:
-        customer_id = await members.customer_id_of_ref(session, ref)
+    customer_id = await members.customer_id_of_ref(session, ref)
     if customer_id is None:
         return None
     person = (await members.room_people(session, {customer_id})).get(customer_id)

@@ -14,6 +14,7 @@ from sqlalchemy import delete, select, update
 from app.core import events
 from app.core.db import SessionLocal
 from app.modules.auth.models import User
+from app.modules.booking_engine import api as engine
 from app.modules.booking_engine.models import Booking, OutboxEvent
 from app.modules.member_area import handlers as _member_area  # noqa: F401  (đăng ký handler)
 from app.modules.member_inbox.models import MemberNotification
@@ -23,11 +24,14 @@ from app.modules.members.models import Customer
 from app.modules.play_rooms import handlers as _play_rooms  # noqa: F401
 from app.modules.play_rooms import lifecycle
 from app.modules.play_rooms.models import PlayRoom, PlayRoomMember
-from tests.conftest import API, idem, new_registered, unique_phone
+from tests import test_customer_accounts as accounts
+from tests.conftest import API, age_otp_codes, idem, new_registered, unique_phone
 from tests.helpers_booking import new_court, today
 from tests.helpers_web import checkout, simulate
 
 MA = f"{API}/member-area"
+
+fake_google = accounts.fake_google
 
 
 @pytest.fixture
@@ -167,22 +171,54 @@ async def test_cancelled_block_gets_no_room(anon, admin, sign_up):
     assert [r.booking_code for r in await rooms_of([kept, gone])] == [kept]
 
 
+async def end_play(code: str) -> None:
+    """Buổi chơi vừa hết giờ, hôm nay."""
+    ended = datetime.now(UTC) - timedelta(minutes=1)
+    async with SessionLocal() as s:
+        await s.execute(
+            update(Booking)
+            .where(Booking.code == code)
+            .values(play_date=today(), start_at=ended - timedelta(hours=1), end_at=ended)
+        )
+        await s.commit()
+
+
 async def test_play_that_ended_before_sign_up_gets_no_room(anon, admin, sign_up):
     """Job chạy cả lúc buổi chưa qua mà khách chưa đăng ký: không được để sẵn phòng."""
     phone = unique_phone()
     kept, past = await guest_books(anon, admin, phone, today() + timedelta(days=1), hours=(9, 11))
     await tick()
-    ended = datetime.now(UTC) - timedelta(minutes=1)  # hôm nay, vừa hết giờ
-    async with SessionLocal() as s:
-        await s.execute(
-            update(Booking)
-            .where(Booking.code == past)
-            .values(play_date=today(), start_at=ended - timedelta(hours=1), end_at=ended)
-        )
-        await s.commit()
+    await end_play(past)
     await sign_up(phone)
     await tick()
     assert [r.booking_code for r in await rooms_of([kept, past])] == [kept]
+
+
+async def test_late_event_for_ended_play_makes_no_room(anon, admin, sign_up):
+    """Worker dừng rồi chạy lại: sự kiện tới sau khi buổi đã qua và khách đã đăng ký."""
+    phone = unique_phone()
+    [code] = await guest_books(anon, admin, phone, today() + timedelta(days=1))
+    await end_play(code)
+    await sign_up(phone)
+    await publish("booking.created", code=code)
+    assert await rooms_of([code]) == []
+
+
+async def test_google_account_that_verifies_the_phone_gets_the_room(anon, admin):
+    phone = unique_phone()
+    [code] = await guest_books(anon, admin, phone, today() + timedelta(days=5))
+    async with accounts.google_customer() as client:
+        await tick()
+        assert await rooms_of([code]) == []  # đăng nhập Google chưa đủ, phải xác minh số
+        await age_otp_codes(phone)
+        otp = await accounts.phone_code(client, phone)
+        r = await client.post(f"{API}/auth/phone/verify", json={"phone": phone, "otp": otp})
+        assert r.status_code == 200, r.text
+        await tick()
+        r = await client.get(f"{MA}/rooms/by-booking/{code}")
+        assert r.status_code == 200, r.text
+    [room] = await rooms_of([code])
+    assert room.host_customer_id == await customer_id(phone)
 
 
 async def test_event_and_jobs_together_make_one_room(anon, admin, sign_up):
@@ -222,6 +258,16 @@ async def test_registering_while_payment_is_pending_gets_room_from_the_event(ano
     assert room.host_customer_id == await customer_id(phone)
 
 
+async def notified(phone: str) -> list[str]:
+    owner = await customer_id(phone)
+    async with SessionLocal() as s:
+        return list(
+            await s.scalars(
+                select(MemberNotification.kind).where(MemberNotification.customer_id == owner)
+            )
+        )
+
+
 async def test_cancel_after_sign_up_closes_room_and_tells_owner_once(anon, admin, sign_up):
     phone = unique_phone()
     [code] = await guest_books(anon, admin, phone, today() + timedelta(days=5))
@@ -231,14 +277,28 @@ async def test_cancel_after_sign_up_closes_room_and_tells_owner_once(anon, admin
     await tick()
     [room] = await rooms_of([code])
     assert room.status == "closed"
-    owner = await customer_id(phone)
+    assert await notified(phone) == ["booking.cancelled"]
+
+
+async def test_cancel_while_the_room_is_being_made_is_closed_by_the_job(anon, admin, sign_up):
+    """Job đã đọc booking, Admin hủy (sự kiện hủy chưa thấy phòng), rồi job mới ghi phòng."""
+    phone = unique_phone()
+    [code] = await guest_books(anon, admin, phone, today() + timedelta(days=5))
+    client = await sign_up(phone)
     async with SessionLocal() as s:
-        kinds = list(
-            await s.scalars(
-                select(MemberNotification.kind).where(MemberNotification.customer_id == owner)
-            )
-        )
-    assert kinds == ["booking.cancelled"]
+        sources = await engine.room_sources(s, [code])
+    await cancel(admin, code)
+    async with SessionLocal() as s:
+        assert await lifecycle.ensure_rooms(s, sources) == 1
+        await s.commit()
+    [room] = await rooms_of([code])
+    assert room.status == "open"
+    assert (await client.get(f"{MA}/rooms/by-booking/{code}")).status_code == 404
+
+    await tick()
+    [room] = await rooms_of([code])
+    assert room.status == "closed"
+    assert await notified(phone) == ["booking.cancelled"]
 
 
 async def test_room_goes_to_whoever_holds_the_phone_now(anon, admin, sign_up):

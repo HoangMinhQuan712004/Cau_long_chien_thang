@@ -19,7 +19,7 @@ from app.modules.members.audit_fields import GENDERS
 from app.modules.members.avatar import avatar_url
 from app.modules.members.enrollment import MemberEnsured
 from app.modules.members.models import TIERS, Customer
-from app.modules.members.room_people import RoomPerson
+from app.modules.members.room_people import PHONE_REF, RoomPerson
 from app.modules.members.schemas import CustomerIn, CustomerProfile, Gender, MemberSearchItem, Tier
 from app.modules.members.self_service import SelfProfile, SelfUpdate, not_member
 from app.modules.members.service import PHONE_RE, normalize_phone
@@ -55,6 +55,7 @@ __all__ = [
     "CustomerIn",
     "CustomerProfile",
     "PHONE_RE",
+    "PHONE_REF",
     "find_by_phone",
     "normalize_phone",
     "MemberSearchItem",

@@ -26,14 +26,16 @@ logger = logging.getLogger(__name__)
 async def ensure_rooms(session: AsyncSession, sources: list[engine.RoomSource]) -> int:
     """Tạo phòng (Host = khách của booking, vào Hàng chờ) – đã có thì bỏ qua. Không commit.
 
-    Booking ``phone:…`` chỉ có phòng khi số đó đã là hội viên; chưa thì job mỗi phút xét lại. Điều
-    kiện "Host là hội viên có liên kết" xét lúc đọc / thao tác, không xét ở đây (chốt 31/10).
+    Booking ``phone:…`` chỉ có phòng khi số đó đã là hội viên; chưa thì job mỗi phút xét lại. Buổi
+    ``phone:…`` đã kết thúc thì thôi, kể cả khi sự kiện tới muộn. Điều kiện "Host là hội viên có
+    liên kết" xét lúc đọc / thao tác, không xét ở đây (chốt 31/10).
     """
+    now = datetime.now(UTC)
     hosts = await members.customer_ids_of_refs(session, {s.customer_ref for s in sources})
     created = 0
     for src in sources:
         host = hosts.get(src.customer_ref)
-        if host is None:
+        if host is None or (src.customer_ref.startswith(members.PHONE_REF) and src.end_at <= now):
             continue
         room_id = await session.scalar(
             insert(PlayRoom)
