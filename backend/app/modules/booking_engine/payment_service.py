@@ -32,8 +32,8 @@ METHOD_LABELS = {"cash": "Tiền mặt", "transfer": "Chuyển khoản"}
 
 async def lock_item(
     session: AsyncSession, tenant_id: int, raw_code: str
-) -> tuple[Booking | Ticket, datetime]:
-    """Khóa booking hoặc vé theo mã; trả kèm giờ bắt đầu chơi."""
+) -> tuple[Booking | Ticket, datetime, datetime]:
+    """Khóa booking hoặc vé theo mã; trả kèm giờ bắt đầu, giờ kết thúc."""
     code = normalize_code(raw_code)
     b = await session.scalar(
         select(Booking)
@@ -41,14 +41,14 @@ async def lock_item(
         .with_for_update()
     )
     if b is not None:
-        return b, b.start_at
+        return b, b.start_at, b.end_at
     t = await session.scalar(
         select(Ticket).where(Ticket.tenant_id == tenant_id, Ticket.code == code).with_for_update()
     )
     if t is None:
         raise not_found(f"booking hoặc vé {code}")
     ev = await session.get(EventSession, t.session_id)
-    return t, ev.start_at
+    return t, ev.start_at, ev.end_at
 
 
 def not_cancellable() -> AppError:
@@ -130,7 +130,7 @@ async def collect(
     """Thu tiền mặt: số tiền = ``amount`` (không sửa, thu đủ 1 lần); người thu = người thao tác."""
     cash_only(data)
     ctx = await context(session, tenant_id)
-    item, _ = await lock_item(session, tenant_id, code)
+    item, _, _ = await lock_item(session, tenant_id, code)
     _check_fresh(item, data.version)
     mark_paid(session, ctx, tenant_id, actor, item)
     outbox.order_collected(session, tenant_id, [item], "cash")
@@ -149,7 +149,7 @@ async def mark_uncollectible(
     """
     reason = clean_reason(data.reason)
     ctx = await context(session, tenant_id)
-    item, start_at = await lock_item(session, tenant_id, code)
+    item, start_at, _ = await lock_item(session, tenant_id, code)
     _check_fresh(item, data.version)
     if item.source != "counter":
         raise AppError(

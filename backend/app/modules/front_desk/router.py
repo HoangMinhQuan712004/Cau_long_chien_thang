@@ -437,11 +437,12 @@ async def cancel_item(
     idem: IdempotencyDep,
     session: SessionDep,
 ):
-    """Hủy một booking hoặc vé (chỉ Admin, T-052): đã thu hủy được mọi lúc, kể cả đang chơi và đã
-    qua; chưa thu chỉ trước giờ bắt đầu. Nhả khung / chỗ ngay, không tự hoàn tiền.
+    """Hủy một booking hoặc vé (chỉ Admin, T-052): đã thu hủy được tới trước giờ kết thúc, kể cả
+    đang chơi; chưa thu chỉ trước giờ bắt đầu. Nhả khung / chỗ ngay, không tự hoàn tiền.
 
-    422 E-001 (lý do) · E-PAY-5 (đã bắt đầu mà chưa thu) · E-PAY-7 (đã thu mà chưa xác nhận hoàn) ·
-    409 E-PAY-6 (đã hủy / Không thu được) · E-012 (``version`` cũ) · 404.
+    422 E-001 (lý do) · E-PAY-5 (đang chơi mà chưa thu) · E-PAY-7 (đã thu mà chưa xác nhận hoàn) ·
+    E-PAY-10 (buổi đã kết thúc) · 409 E-PAY-6 (đã hủy / Không thu được) · E-012 (``version`` cũ) ·
+    404.
     """
 
     async def run() -> ItemOut:
