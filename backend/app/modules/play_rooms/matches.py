@@ -3,15 +3,18 @@
 Thao tác ghi không commit (router chạy qua ``Idempotency.run``), khóa dòng phòng, ``version + 1``.
 """
 
+import logging
 import secrets
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import audit_change
+from app.core.errors import AppError
 from app.modules.members import api as members
 from app.modules.play_rooms import errors
 from app.modules.play_rooms.common import (
@@ -20,6 +23,7 @@ from app.modules.play_rooms.common import (
     Me,
     Operator,
     active_match,
+    actor,
     audit_room,
     avatar_url,
     member_rows,
@@ -30,6 +34,8 @@ from app.modules.play_rooms.common import (
 )
 from app.modules.play_rooms.models import PlayMatch, PlayRoom
 from app.modules.play_rooms.schemas import MatchList, MatchRow, Ranking, RankingRow
+
+logger = logging.getLogger(__name__)
 
 PLAYERS = {"2v2": 4, "1v1": 2}
 _rng = secrets.SystemRandom()  # CSPRNG (AC15)
@@ -209,8 +215,31 @@ def _lineup_change(match: PlayMatch) -> dict:
     return audit_change(f"Trận #{match.no}", None, teams)
 
 
+async def _promote_walk_ins(
+    session: AsyncSession, by: Operator, room: PlayRoom, match: PlayMatch
+) -> None:
+    """Khách đặt ở quầy (hồ sơ tạm) có tên trong đội hình thành hội viên: máy đo gửi cú đập theo id,
+    mà số đo chỉ ghi cho hội viên. Không nâng được thì trận vẫn bắt đầu, lần bắt đầu sau thử lại."""
+    if isinstance(by, Manager):
+        who = by.audit_actor
+    else:
+        who = actor(by, await members.room_people(session, {by.customer_id}))
+    try:
+        async with session.begin_nested():
+            await members.promote_players(session, who, {*match.team_a, *match.team_b})
+    except (AppError, DBAPIError) as exc:
+        reason = exc.code if isinstance(exc, AppError) else type(exc).__name__
+        logger.warning(  # không ghi nội dung lỗi DB: có SĐT, họ tên
+            "Play room %s match #%s: walk-in players not upgraded (%s), their shots will be lost",
+            room.id,
+            match.no,
+            reason,
+        )
+
+
 async def start(session: AsyncSession, by: Operator, room_id: int, version: int) -> PlayRoom:
-    """Bắt đầu trận #n (Host): từ 15 phút trước giờ chơi; người được bốc sang Đang chơi."""
+    """Bắt đầu trận #n (Host): từ 15 phút trước giờ chơi; người được bốc sang Đang chơi, hồ sơ tạm
+    trong đội hình thành hội viên."""
     now = datetime.now(UTC)
     room = await operated_room(session, by, room_id, version, now)
     match = await active_match(session, room.id)
@@ -220,6 +249,7 @@ async def start(session: AsyncSession, by: Operator, room_id: int, version: int)
         raise errors.match_in_progress(match.no)
     if now < room.start_at - START_EARLY:
         raise errors.too_early()
+    await _promote_walk_ins(session, by, room, match)
     match.status, match.started_at = "playing", now
     for m in await member_rows(session, room.id):
         if m.customer_id in (*match.team_a, *match.team_b):

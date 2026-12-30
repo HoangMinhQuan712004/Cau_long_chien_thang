@@ -365,7 +365,7 @@ Vào `/admin/hoi-vien` (menu "Hội viên", Admin và nhân viên) để tra, th
 - **Hội viên** có Mã HV (`HV0031`, tự cấp khi lưu, không dùng lại), Hạng và Trạng thái. **Hồ sơ tạm** chỉ có họ tên, giới tính, SĐT; sửa được họ tên và giới tính.
 - **Hạng** là trình độ chơi, 8 bậc: Yếu · Trung bình yếu · Trung bình - · Trung bình · Trung bình + · Khá · Bán chuyên · Chuyên nghiệp. Có thể để **Chưa xếp hạng**.
 - **Không đổi được SĐT** của hồ sơ. Nhập sai SĐT thì phải tạo hồ sơ mới.
-- **SĐT đang là hồ sơ tạm** mà bấm Thêm hội viên: màn báo "Số điện thoại đã có hồ sơ tạm: {Họ tên} (tạo dd/mm/yyyy)" dưới ô SĐT và **không** thêm hội viên (người dùng chốt 31/10; bản đầu có nút "Nâng thành hội viên", T-020 đã gỡ). Hồ sơ tạm chỉ thành hội viên khi chính chủ SĐT xác minh OTP (T-021, bên dưới).
+- **SĐT đang là hồ sơ tạm** mà bấm Thêm hội viên: màn báo "Số điện thoại đã có hồ sơ tạm: {Họ tên} (tạo dd/mm/yyyy)" dưới ô SĐT và **không** thêm hội viên (người dùng chốt 31/10; bản đầu có nút "Nâng thành hội viên", T-020 đã gỡ). Hồ sơ tạm thành hội viên khi chính chủ SĐT xác minh OTP (T-021, bên dưới), hoặc qua phòng chơi: được thêm vào phòng, được quầy mở phòng, hay ra sân khi trận bắt đầu.
 - **Ngừng:** hội viên Ngừng **vẫn đặt được** sân tại quầy (popup Chọn hội viên hiện nhãn "Ngừng"), nhưng **tài khoản web bị khóa**: không đăng nhập, không vào khu hội viên. Bấm lại Hoạt động thì mở.
 - **Tìm** theo Mã HV / tên / SĐT. Lọc theo Loại (Tất cả / Hội viên / Hồ sơ tạm), Trạng thái, Hạng, Vợt. Cột **Số lần đặt** sắp xếp được; mặc định hồ sơ mới nhất trước. Có chọn số dòng mỗi trang.
 - **Số lần đặt** là số booking (quầy và online) của hồ sơ; **chưa tính vé sự kiện**.
@@ -397,6 +397,8 @@ docker compose -p caulong-dev exec api python -m app.scripts.backfill_member_acc
 ```
 
 > Script bỏ qua khách do Host thêm vào phòng chơi (nguồn "Host thêm"): số đó do Host gõ, chưa ai xác nhận.
+>
+> **Cẩn thận:** script **vẫn tạo tài khoản** (mật khẩu ban đầu là SĐT) cho khách Admin / nhân viên thêm vào phòng chơi và khách đặt ở quầy đã ra sân. Những người này cố ý chưa có tài khoản, nhưng mang nguồn "Quầy" như hội viên thêm ở màn Hội viên nên script không phân biệt được.
 >
 > Không có bước nào chạy script này tự động khi deploy. RELEASE quyết định chạy khi lên dev / production.
 
@@ -495,6 +497,8 @@ Quy tắc đã chốt (người dùng, 23/11):
 - **Không có id người đánh thì không ghi nhận gì.** Cú đập `player_id = null` bị bỏ qua (chỉ ghi log). Hiện ShuttleTrack nêu đúng người ở trận **đơn**; ở trận **đôi** nó mới biết cặp nào đánh (`candidates`), nên số đo trận đôi chỉ có khi ShuttleTrack làm xong phần bám người chơi. Trận gửi sang mà không nêu tên ai (`players: []`) thì ShuttleTrack bỏ qua hẳn, không bám và không ghi hình.
 - Tin của trận thử (`test: true`) luôn bị bỏ qua. Máy gửi lại cùng một cú (QoS 1) không tạo số đo thứ hai (`source_ref = "st:<shot_id>"`).
 - Số đo máy đo không sửa, không xóa được ở màn Admin (E-REC-2, như cũ); ngoài 50 đến 500 km/h hoặc người đánh không phải hội viên Hoạt động thì không ghi.
+
+Khách không có tài khoản vẫn ghi được: khách Host hoặc Admin thêm vào phòng đã là hội viên; người đặt sân ở quầy (hồ sơ tạm) có tên trong đội hình thì **lúc bắt đầu trận** thành hội viên trên cùng hồ sơ, cùng id, không tạo tài khoản. Nếu không nâng được (hết mã HV, lỗi DB) thì trận vẫn bắt đầu, API ghi cảnh báo `walk-in players not upgraded` kèm số phòng, cú đập của người đó trong trận này không ghi được, và trận sau thử lại.
 
 Cách chạy: lệnh trận suy từ DB (trận `playing` của phòng còn mở, mỗi sân một trận) và so với lệnh đã phát ở bảng `device_court`; job `sync_device_courts` chạy mỗi 3 giây, chỉ coi là đã phát khi broker xác nhận. Worker giữ **một** kết nối với phiên lưu trên broker, nên cú đập gửi lúc worker tắt được broker giữ lại và giao khi worker lên; tin chỉ được xác nhận sau khi đã ghi DB.
 

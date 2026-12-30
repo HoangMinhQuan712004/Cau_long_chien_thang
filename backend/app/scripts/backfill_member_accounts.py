@@ -9,6 +9,10 @@ khách cùng SĐT ở trạng thái khóa.
 Bỏ qua hội viên do Host thêm vào phòng chơi (nguồn ``room_host``, mục 335): SĐT đó do Host gõ, chưa
 ai xác nhận là số của khách. Mật khẩu ban đầu là chính SĐT nên tạo tài khoản là Host đăng nhập được
 vào số của người khác. Khách tự đăng ký bằng số của mình để có tài khoản.
+
+**Cẩn thận:** script vẫn tạo tài khoản cho khách Admin / nhân viên thêm vào phòng chơi và khách đặt
+ở quầy đã ra sân. Hai nhóm này cố ý chưa có tài khoản (người dùng chốt 30/12) nhưng mang nguồn
+``counter`` như hội viên thêm ở quầy nên không phân biệt được. Chạy là mật khẩu của họ thành SĐT.
 """
 
 import asyncio

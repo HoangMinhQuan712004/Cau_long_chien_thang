@@ -72,6 +72,7 @@ __all__ = [
     "mark_email_verified",
     "member_id_by_phone",
     "not_member",
+    "promote_players",
     "save_avatar",
     "update_self_profile",
     "CustomerIn",
@@ -184,8 +185,8 @@ async def load_avatar(session: AsyncSession, customer_id: int) -> StoredImage | 
 
 
 async def add_guest(session: AsyncSession, actor: AuditActor, data: MemberCreateIn) -> int:
-    """Người quản trị thêm khách mới vào phòng (mục 335): tạo hội viên có tài khoản, hoặc nâng hồ sơ
-    tạm cùng tên. Trả id hồ sơ. 409 E-018 / E-MEM-1 / E-MEM-10. Không commit."""
+    """Người quản trị thêm khách mới vào phòng (mục 335): tạo hội viên **không** có tài khoản, hoặc
+    nâng hồ sơ tạm cùng tên. Trả id hồ sơ. 409 E-018 / E-MEM-1 / E-MEM-10. Không commit."""
     return await manage.add_guest(session, actor, data)
 
 
@@ -193,6 +194,12 @@ async def add_guest_by_host(session: AsyncSession, actor: AuditActor, data: Memb
     """Host thêm khách vãng lai: hội viên **không** có tài khoản, hoặc dùng hồ sơ cùng tên chưa có
     tài khoản. Trả id hồ sơ. 409 E-MEM-11 (dùng lời mời) / E-MEM-12 (nhờ quầy). Không commit."""
     return await manage.add_guest_by_host(session, actor, data)
+
+
+async def promote_players(session: AsyncSession, actor: AuditActor, ids: set[int]) -> None:
+    """Người sắp vào trận còn là hồ sơ tạm (khách đặt ở quầy) thành hội viên cùng id, **không** có
+    tài khoản, để số đo của máy đo ghi được cho họ. 409 E-MEM-4 (hết mã HV). Không commit."""
+    await manage.promote_players(session, actor, ids)
 
 
 async def ensure_booker(
