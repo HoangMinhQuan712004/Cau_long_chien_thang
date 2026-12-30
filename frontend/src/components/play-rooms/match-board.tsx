@@ -48,7 +48,7 @@ export function MatchBoard({ room, lineup, canControl, byDesk = false, stacked =
           Máy tính: hai hàng bỏ khung (lg:contents) thành một hàng Thể thức · trạng thái · Bốc · Bắt đầu */}
       <div className={cn("flex flex-col gap-3 p-4", !stacked && "lg:flex-row lg:items-center lg:gap-4")} hidden={!MATCHES_READY}>
         <div className={cn("flex items-center justify-between gap-3", !stacked && "lg:contents")}>
-          <div className="flex min-w-0 items-center gap-3 lg:order-1">
+          <div className={cn("flex min-w-0 items-center gap-3", !stacked && "lg:order-1")}>
             <span className="text-sm font-semibold text-muted max-sm:sr-only" id="fmt-label">
               Thể thức
             </span>
@@ -74,13 +74,13 @@ export function MatchBoard({ room, lineup, canControl, byDesk = false, stacked =
           </div>
           {canControl ? (
             playing ? (
-              <Button variant="cta" onClick={onFinish} className="h-11 shrink-0 px-4 sm:h-11 sm:px-5 sm:text-sm lg:order-4">
+              <Button variant="cta" onClick={onFinish} className={cn("h-11 shrink-0 px-4 sm:h-11 sm:px-5 sm:text-sm", !stacked && "lg:order-4")}>
                 Kết thúc trận
               </Button>
             ) : (
               <Button
                 variant="cta"
-                className="h-11 shrink-0 px-4 sm:h-11 sm:px-5 sm:text-sm lg:order-4"
+                className={cn("h-11 shrink-0 px-4 sm:h-11 sm:px-5 sm:text-sm", !stacked && "lg:order-4")}
                 onClick={onStart}
                 loading={busy}
                 disabled={!drawn || lineup.hasDraft || beforeStart}
@@ -95,7 +95,7 @@ export function MatchBoard({ room, lineup, canControl, byDesk = false, stacked =
           {canControl && !playing ? (
             <Button
               variant="secondary"
-              className="h-11 shrink-0 sm:h-11 lg:order-3"
+              className={cn("h-11 shrink-0 sm:h-11", !stacked && "lg:order-3")}
               onClick={onDraw}
               loading={busy}
               disabled={waitingAll.length < need}
@@ -104,7 +104,7 @@ export function MatchBoard({ room, lineup, canControl, byDesk = false, stacked =
             </Button>
           ) : null}
           {/* Điện thoại: bỏ câu hướng dẫn dài khi đã có đội hình; vẫn giữ giờ được bắt đầu trận */}
-          <p className={cn("min-w-0 flex-1 text-sm text-muted lg:order-2", drawn && !(canControl && beforeStart) && "max-lg:hidden")} role="status">
+          <p className={cn("min-w-0 flex-1 text-sm text-muted", !stacked && "lg:order-2", drawn && !(canControl && beforeStart) && "max-lg:hidden")} role="status">
             {playing && cur ? (
               <span className="inline-flex items-center gap-2 font-medium text-foreground">
                 <span aria-hidden className="size-2 rounded-full bg-danger" />

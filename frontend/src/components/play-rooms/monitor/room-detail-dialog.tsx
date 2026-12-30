@@ -144,7 +144,8 @@ export function RoomDetailDialog({ target, live, access, onClose, onChanged }: P
     if (r.ok && slot) {
       const added = addedMember(before, r.detail.members);
       if (added !== null) lineup.placeNew(slot, added);
-      setDialog((d) => (d?.kind === "add" ? null : d));
+      // Hộp này có thể đã đóng và hộp khác đang gõ: chỉ đóng đúng hộp đã gửi
+      setDialog((d) => (d?.kind === "add" && d.target === slot ? null : d));
     }
     return r.ok || r.error || r.closed ? r : { ...r, note: `${r.note} Bấm thêm lần nữa.` };
   };

@@ -135,7 +135,8 @@ export function RoomScreen({ id, initialTab = "play" }: { id: number; initialTab
       const added = addedMember(before, res.data.members);
       if (target) {
         if (added !== null) lineup.placeNew(target, added);
-        setDialog((d) => (d?.kind === "add" ? null : d));
+        // Hộp này có thể đã đóng và hộp khác đang gõ: chỉ đóng đúng hộp đã gửi
+        setDialog((d) => (d?.kind === "add" && d.target === target ? null : d));
       }
       return { ok: true };
     }
