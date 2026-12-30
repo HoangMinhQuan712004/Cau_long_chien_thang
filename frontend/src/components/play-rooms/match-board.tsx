@@ -15,7 +15,7 @@ type Props = {
   canControl: boolean;
   /** Người chỉ xem: phòng đang do quầy điều khiển, không phải Host. */
   byDesk?: boolean;
-  /** Khung hẹp dù màn hình rộng (cạnh cột Thành viên của Admin): giữ hai hàng nút như điện thoại. */
+  /** Từ xl sân nằm cạnh cột Thành viên của Admin nên hẹp lại: về hai hàng nút như điện thoại. */
   stacked?: boolean;
   busy: boolean;
   /** Lúc tải gần nhất, để so với giờ cho phép bắt đầu trận (không đọc đồng hồ khi render). */
@@ -43,12 +43,12 @@ export function MatchBoard({ room, lineup, canControl, byDesk = false, stacked =
   const startHint = `Bắt đầu trận được từ ${formatTime(room.can_start_from)} (15 phút trước giờ chơi)`;
 
   return (
-    <section className="overflow-hidden rounded-card bg-surface shadow-card" aria-label="Điều khiển trận">
+    <section className={cn("overflow-hidden rounded-card bg-surface shadow-card", canControl && "select-none")} aria-label="Điều khiển trận">
       {/* Điện thoại: hàng 1 Thể thức … Bắt đầu trận (phải), hàng 2 Bốc · trạng thái.
           Máy tính: hai hàng bỏ khung (lg:contents) thành một hàng Thể thức · trạng thái · Bốc · Bắt đầu */}
-      <div className={cn("flex flex-col gap-3 p-4", !stacked && "lg:flex-row lg:items-center lg:gap-4")} hidden={!MATCHES_READY}>
-        <div className={cn("flex items-center justify-between gap-3", !stacked && "lg:contents")}>
-          <div className={cn("flex min-w-0 items-center gap-3", !stacked && "lg:order-1")}>
+      <div className={cn("flex flex-col gap-3 p-4", stacked ? "lg:max-xl:flex-row lg:max-xl:items-center lg:max-xl:gap-4" : "lg:flex-row lg:items-center lg:gap-4")} hidden={!MATCHES_READY}>
+        <div className={cn("flex items-center justify-between gap-3", stacked ? "lg:max-xl:contents" : "lg:contents")}>
+          <div className={cn("flex min-w-0 items-center gap-3", stacked ? "lg:max-xl:order-1" : "lg:order-1")}>
             <span className="text-sm font-semibold text-muted max-sm:sr-only" id="fmt-label">
               Thể thức
             </span>
@@ -74,13 +74,13 @@ export function MatchBoard({ room, lineup, canControl, byDesk = false, stacked =
           </div>
           {canControl ? (
             playing ? (
-              <Button variant="cta" onClick={onFinish} className={cn("h-11 shrink-0 px-4 sm:h-11 sm:px-5 sm:text-sm", !stacked && "lg:order-4")}>
+              <Button variant="cta" onClick={onFinish} className={cn("h-11 shrink-0 px-4 sm:h-11 sm:px-5 sm:text-sm", stacked ? "lg:max-xl:order-4" : "lg:order-4")}>
                 Kết thúc trận
               </Button>
             ) : (
               <Button
                 variant="cta"
-                className={cn("h-11 shrink-0 px-4 sm:h-11 sm:px-5 sm:text-sm", !stacked && "lg:order-4")}
+                className={cn("h-11 shrink-0 px-4 sm:h-11 sm:px-5 sm:text-sm", stacked ? "lg:max-xl:order-4" : "lg:order-4")}
                 onClick={onStart}
                 loading={busy}
                 disabled={!drawn || lineup.hasDraft || beforeStart}
@@ -91,11 +91,11 @@ export function MatchBoard({ room, lineup, canControl, byDesk = false, stacked =
             )
           ) : null}
         </div>
-        <div className={cn("flex items-center gap-3", !stacked && "lg:contents")}>
+        <div className={cn("flex items-center gap-3", stacked ? "lg:max-xl:contents" : "lg:contents")}>
           {canControl && !playing ? (
             <Button
               variant="secondary"
-              className={cn("h-11 shrink-0 sm:h-11", !stacked && "lg:order-3")}
+              className={cn("h-11 shrink-0 sm:h-11", stacked ? "lg:max-xl:order-3" : "lg:order-3")}
               onClick={onDraw}
               loading={busy}
               disabled={waitingAll.length < need}
@@ -104,7 +104,7 @@ export function MatchBoard({ room, lineup, canControl, byDesk = false, stacked =
             </Button>
           ) : null}
           {/* Điện thoại: bỏ câu hướng dẫn dài khi đã có đội hình; vẫn giữ giờ được bắt đầu trận */}
-          <p className={cn("min-w-0 flex-1 text-sm text-muted", !stacked && "lg:order-2", drawn && !(canControl && beforeStart) && "max-lg:hidden")} role="status">
+          <p className={cn("min-w-0 flex-1 text-sm text-muted", stacked ? "lg:max-xl:order-2" : "lg:order-2", drawn && !(canControl && beforeStart) && "max-lg:hidden")} role="status">
             {playing && cur ? (
               <span className="inline-flex items-center gap-2 font-medium text-foreground">
                 <span aria-hidden className="size-2 rounded-full bg-danger" />

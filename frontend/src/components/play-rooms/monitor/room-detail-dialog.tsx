@@ -237,8 +237,8 @@ export function RoomDetailDialog({ target, live, access, onClose, onChanged }: P
               </div>
             ) : null}
 
-            {/* Có sân: từ lg sân bên trái, Thành viên bên phải, thấy cả hai lúc kéo người */}
-            <div className={canControl ? "grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start" : undefined}>
+            {/* Có sân: từ xl sân bên trái, Thành viên bên phải, thấy cả hai lúc kéo người */}
+            <div className={canControl ? "grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start" : undefined}>
               {canControl && board ? (
                 <MatchBoard
                   room={board}
@@ -264,12 +264,12 @@ export function RoomDetailDialog({ target, live, access, onClose, onChanged }: P
                 {detail.members.length === 0 ? (
                   <p className="mt-2 text-sm text-muted">Phòng chưa có thành viên.</p>
                 ) : (
-                  <ul className={cn("mt-2 grid gap-2 sm:grid-cols-2", canControl && "lg:grid-cols-1")}>
+                  <ul className={cn("mt-2 grid gap-2 sm:grid-cols-2", canControl && "select-none xl:grid-cols-1")}>
                     {detail.members.map((m) => (
                       <li
                         key={m.customer_id}
                         onPointerDown={dragTile(m)}
-                        className={cn("flex min-w-0 items-center gap-3 rounded-lg border border-border px-3 py-2", dragTile(m) && "cursor-grab select-none")}
+                        className={cn("flex min-w-0 items-center gap-3 rounded-lg border border-border px-3 py-2", dragTile(m) && "cursor-grab")}
                       >
                         <Avatar url={m.avatar_url} name={m.nickname || m.full_name} size={36} />
                         <span className="min-w-0 flex-1">

@@ -14,7 +14,7 @@ type Props = {
   subtitle?: React.ReactNode;
   children: React.ReactNode;
   footer?: React.ReactNode;
-  /** narrow 28rem · medium 32rem · wide 42rem · large: 32rem, từ md 56rem (popup thông tin booking bố cục ngang) · xlarge: như large, từ lg 72rem. */
+  /** narrow 28rem · medium 32rem · wide 42rem · large: 32rem, từ md 56rem (popup thông tin booking bố cục ngang) · xlarge: như large, từ xl 72rem. */
   size?: "narrow" | "medium" | "wide" | "large" | "xlarge";
   /** Ghi đè kiểu của chân hộp thoại (ví dụ thanh dưới màu xanh ở popup sự kiện, T-028). */
   footerClassName?: string;
@@ -70,13 +70,13 @@ export function Modal({ open, onClose, title, subtitle, children, footer, size =
         size === "wide" ? "max-w-2xl" : size === "large" ? "max-w-lg md:max-w-4xl" : size === "xlarge" ? `
           max-w-lg
           md:max-w-4xl
-          lg:max-w-6xl
+          xl:max-w-6xl
         ` : size === "medium" ? "max-w-lg" : `max-w-md`,
         sheet && (size === "large" ? "max-w-none sm:max-w-lg md:max-w-4xl" : size === "xlarge" ? `
           max-w-none
           sm:max-w-lg
           md:max-w-4xl
-          lg:max-w-6xl
+          xl:max-w-6xl
         ` : size === "medium" ? "max-w-none sm:max-w-lg" : size === "wide" ? `
           max-w-none
           sm:max-w-2xl

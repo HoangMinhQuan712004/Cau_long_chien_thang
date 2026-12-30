@@ -349,7 +349,7 @@ export function RoomScreen({ id, initialTab = "play" }: { id: number; initialTab
                   </div>
                 ) : null}
               </div>
-              <ul className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <ul className={cn("mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4", isHost && "select-none")}>
                 {room.members.map((m) => (
                   <MemberTile
                     key={m.id}
