@@ -5,7 +5,7 @@ import { Avatar } from "@/components/member-area/avatar";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { type Draft, slotsOf, type SlotRef } from "./lineup";
-import type { BoardMember } from "./types";
+import { type BoardMember, MAX_MEMBERS } from "./types";
 
 // Hộp chọn tay cho điện thoại / bàn phím (T-027 AC3): bấm ô trống → chọn người; bấm ô có người → menu;
 // bấm người ở "Chờ lượt" → chọn ô.
@@ -20,14 +20,18 @@ type Props = {
   onPlace: (id: number, ref: SlotRef) => void;
   onSwitchTeam: (ref: SlotRef) => void;
   onRemove: (ref: SlotRef) => void;
+  /** Thêm người mới thẳng vào ô; không có khi không được thêm người vào phòng. */
+  onAddNew?: (ref: SlotRef) => void;
 };
 
 export const slotName = (r: SlotRef) => `Đội ${r.team.toUpperCase()} · ô ${r.idx + 1}`;
 
-export function SlotDialog({ state, draft, members, onClose, onPlace, onSwitchTeam, onRemove }: Props) {
+export function SlotDialog({ state, draft, members, onClose, onPlace, onSwitchTeam, onRemove, onAddNew }: Props) {
   const byId = new Map(members.map((m) => [m.id, m]));
   const placed = new Set(slotsOf(draft).flatMap((s) => (s.id === null ? [] : [s.id])));
   const free = members.filter((m) => !placed.has(m.id));
+  const full = members.length >= MAX_MEMBERS;
+  const canAddNew = onAddNew !== undefined && !full;
   const slotId = state.kind === "slot" ? (draft[state.ref.team][state.ref.idx] ?? null) : null;
   const current = slotId === null ? null : (byId.get(slotId) ?? null);
   // Ô có người: mở menu trước, "Đổi người" mới sang danh sách chọn
@@ -65,7 +69,7 @@ export function SlotDialog({ state, draft, members, onClose, onPlace, onSwitchTe
     return (
       <Modal sheet open onClose={onClose} title={`${slotName(ref)}: ${current.display_name}`} footer={<Button variant="secondary" onClick={onClose}>Đóng</Button>}>
         <div role="group" aria-label="Thao tác" className="flex flex-col gap-2">
-          <Button variant="secondary" onClick={() => setPicking(true)} disabled={free.length === 0} title={free.length === 0 ? "Không còn ai chờ để đổi." : undefined}>
+          <Button variant="secondary" onClick={() => setPicking(true)} disabled={free.length === 0 && !canAddNew} title={free.length === 0 && !canAddNew ? "Không còn ai chờ để đổi." : undefined}>
             Đổi người
           </Button>
           <Button variant="secondary" onClick={() => onSwitchTeam(ref)}>
@@ -100,6 +104,13 @@ export function SlotDialog({ state, draft, members, onClose, onPlace, onSwitchTe
           ))}
         </ul>
       )}
+      {canAddNew ? (
+        <Button variant="secondary" className="h-11 w-full sm:h-11" onClick={() => onAddNew(ref)}>
+          Thêm người chơi mới
+        </Button>
+      ) : onAddNew ? (
+        <p className="text-sm text-muted">Phòng đã đủ {MAX_MEMBERS} người.</p>
+      ) : null}
     </Modal>
   );
 }

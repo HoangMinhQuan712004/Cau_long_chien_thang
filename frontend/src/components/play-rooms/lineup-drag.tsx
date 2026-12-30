@@ -52,6 +52,9 @@ export function useLineupDrag(onDrop: (source: DragSource, target: DropTarget, i
 
   const begin = useCallback((e: React.PointerEvent, source: DragSource, label: string) => {
     if (e.button !== 0) return;
+    // Nhấn lên chữ đang bôi đen (rê nhầm, Ctrl+A) thì trình duyệt tự kéo chữ và hủy pointer: bỏ vùng bôi đen trước
+    const selection = window.getSelection();
+    if (selection && !selection.isCollapsed) selection.removeAllRanges();
     const touch = e.pointerType === "touch";
     const sx = e.clientX;
     const sy = e.clientY;
@@ -83,15 +86,16 @@ export function useLineupDrag(onDrop: (source: DragSource, target: DropTarget, i
       started = true;
       show(ev.clientX, ev.clientY);
     };
-    // Giữ lâu trên điện thoại mở menu ngữ cảnh / chọn chữ: chặn trong lúc nhấn
-    const blockMenu = (ev: Event) => ev.preventDefault();
+    // Trong lúc nhấn: chặn trình duyệt tự kéo chữ / ảnh, và menu ngữ cảnh khi giữ lâu trên điện thoại
+    const block = (ev: Event) => ev.preventDefault();
     const finish = () => {
       window.clearTimeout(timer);
       touchDrag.current = false;
       document.removeEventListener("pointermove", move);
       document.removeEventListener("pointerup", up);
       document.removeEventListener("pointercancel", cancel);
-      document.removeEventListener("contextmenu", blockMenu);
+      document.removeEventListener("dragstart", block);
+      document.removeEventListener("contextmenu", block);
       setGhost(null);
       setOver("");
     };
@@ -109,7 +113,8 @@ export function useLineupDrag(onDrop: (source: DragSource, target: DropTarget, i
     document.addEventListener("pointermove", move);
     document.addEventListener("pointerup", up);
     document.addEventListener("pointercancel", cancel);
-    if (touch) document.addEventListener("contextmenu", blockMenu);
+    document.addEventListener("dragstart", block);
+    if (touch) document.addEventListener("contextmenu", block);
   }, []);
 
   const ghostEl = ghost ? (

@@ -1864,7 +1864,7 @@ Lỗi chung: 401 · 403 `E-AUTH-2` · 404 `E-NOT-FOUND` · 409 `E-ROOM-1` (đã 
 
 **Đọc phòng đang ẩn:** người **từng ở trong phòng** vẫn đọc được `GET /member-area/rooms/{id}` (`is_hidden = true`), `/matches`, `/ranking` khi Host **chưa có tài khoản** (để Lịch sử chơi không dẫn vào 404); Host Ngừng hoặc tài khoản bị khóa / chưa xác minh vẫn 404 với mọi người (T-017 AC2); người khác, và phòng của booking đã hủy mà chưa có trận, vẫn 404. Danh sách sân không hiện phòng này, và thao tác trên phòng vẫn 404 nên giao diện ẩn mọi nút ghi khi `is_hidden`, kèm dòng "Host chưa có tài khoản, phòng do quầy điều khiển."
 
-**Giao diện** (`/admin/theo-doi-san`, `components/play-rooms/monitor/`): người có `play_rooms.manage` thấy thẻ "Chưa có phòng" kèm nút Mở phòng, và trong chi tiết phòng còn ghi được có Thêm người chơi, sân đấu, menu Chuyển Host / Mời ra. Thiếu `member.manage` thì không mở phòng và không nhập khách mới; thiếu `member.search` thì không tìm hội viên. Người chỉ có `play_rooms.monitor` thấy màn như cũ. Sân đấu (`match-board.tsx`, `use-lineup.tsx`) dùng chung với màn Host. `E-ROOM-6`: tự tải lại, giữ chữ đang gõ, bấm lại.
+**Giao diện** (`/admin/theo-doi-san`, `components/play-rooms/monitor/`): người có `play_rooms.manage` thấy thẻ "Chưa có phòng" kèm nút Mở phòng, và trong chi tiết phòng còn ghi được có Thêm người chơi, sân đấu, menu Chuyển Host / Mời ra. Thiếu `member.manage` thì không mở phòng và không nhập khách mới; thiếu `member.search` thì không tìm hội viên. Người chỉ có `play_rooms.monitor` thấy màn như cũ. Sân đấu (`match-board.tsx`, `use-lineup.tsx`) dùng chung với màn Host: kéo thẻ Thành viên hoặc chip Chờ lượt vào ô; từ `xl` sân và Thành viên nằm cạnh nhau. Bấm một ô rồi **Thêm người chơi mới** thì thêm xong người đó vào luôn ô ấy (nhận ra bằng id mới trong phản hồi); ô vừa có người khác, đổi thể thức hay trận đã bắt đầu thì người mới ở Chờ lượt. `E-ROOM-6`: tự tải lại, giữ chữ đang gõ, bấm lại.
 
 ### 13.11 Host tự thêm khách vãng lai (mục 335, nhánh `feat/room-guests`, chưa vào `dev`)
 
@@ -1878,7 +1878,7 @@ Lỗi chung: 401 · 403 `E-AUTH-2` · 404 `E-NOT-FOUND` · 409 `E-ROOM-1` (đã 
 - `RoomDetail.members[].is_guest`: người chưa có tài khoản. **Chỉ Host thấy**, người khác luôn nhận `false`. Không chuyển Host được cho họ.
 - **Khách đăng ký sau** bằng đúng số: nhận lại hồ sơ, mã HV và lịch sử chơi; Họ tên lấy theo khách tự nhập (chỉ lần đầu), `source` đổi thành `self_register`.
 - **Xếp hạng, kỷ lục, TV** tính cả hội viên Hoạt động chưa có tài khoản nào. Người có tài khoản bị khóa hoặc chưa xác minh vẫn không lên; tắt hiện tên vẫn ẩn danh.
-- **Giao diện** (`/hoi-vien/phong/{id}`): nút thêm người ở khung Thành viên mở hộp có hai lựa chọn, Khách vãng lai và Mời hội viên; dùng chung khung hộp (`add-player-dialog.tsx`) với màn Admin.
+- **Giao diện** (`/hoi-vien/phong/{id}`): nút **Thêm người chơi**, các ô **Chỗ trống** ở khung Thành viên và nút **Thêm người chơi mới** khi bấm một ô trên sân đều mở hộp có hai lựa chọn, Khách vãng lai và Mời hội viên; dùng chung khung hộp (`add-player-dialog.tsx`) với màn Admin.
 - Khách do Host thêm mà thành Host thì quầy **không** tạo tài khoản được, trừ phòng do chính họ đặt sân (13.10).
 - Nhật ký `room.guest_added` (Host, mã HV, SĐT đã che), hiện ở Lịch sử thao tác, nhóm Phòng chơi.
 - **Migration `b6d1f4a82c37`** (nối sau `b81d4f6a0c37` của Xem lại video): nới CHECK `customer.source`; hạ cấp giữ hội viên, đưa nguồn về `counter`.
