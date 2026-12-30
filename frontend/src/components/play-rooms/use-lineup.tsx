@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "@/lib/feedback";
 import type { CourtEditor, EditorPlayer } from "./court";
-import { type Draft, fromMatch, idsOf, isFull, place, remove, sameLineup, type SlotRef, swap, switchTeam } from "./lineup";
+import { type Draft, fromMatch, idsOf, isFull, place, remove, sameLineup, type SlotRef, type SlotTarget, stillOpen, swap, switchTeam, targetOf } from "./lineup";
 import { type DragSource, type DropTarget, useLineupDrag } from "./lineup-drag";
 import { SlotDialog, type SlotDialogState } from "./slot-dialog";
 import type { BoardMember, BoardRoom } from "./types";
@@ -21,6 +21,8 @@ type Options = {
   save: (teamA: number[], teamB: number[]) => Promise<Saved>;
   /** Sân nằm trong hộp thoại (màn Admin). */
   inDialog?: boolean;
+  /** Mở hộp Thêm người chơi cho một ô; undefined khi không được thêm người. */
+  onAddNew?: (target: SlotTarget) => void;
 };
 
 export type Lineup = {
@@ -32,6 +34,8 @@ export type Lineup = {
   /** `onPointerDown` để kéo người chưa xếp vào sân; undefined khi không kéo được. */
   dragMember: (m: BoardMember) => ((e: React.PointerEvent) => void) | undefined;
   pickMember: (m: BoardMember) => void;
+  /** Vừa thêm người `id` cho ô `target`: đặt vào ô khi phòng đã có người đó; ô không còn nhận được thì để ở Chờ lượt. */
+  placeNew: (target: SlotTarget, id: number) => void;
   /** Bỏ bản nháp (sau khi bốc). */
   reset: () => void;
   /** Bóng đang kéo + hộp chọn ô: đặt một lần ở cuối màn. */
@@ -51,9 +55,11 @@ function deriveLineup(room: BoardRoom | null, draft: Draft | null, canControl: b
 }
 
 /** Xếp đội hình (T-027): bản nháp trên máy, đủ người mới gửi. Dùng chung cho màn Host và Theo dõi sân của Admin. */
-export function useLineup({ room, canControl, busy, setBusy, save, inDialog = false }: Options): Lineup {
+export function useLineup({ room, canControl, busy, setBusy, save, inDialog = false, onAddNew }: Options): Lineup {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [slotDlg, setSlotDlg] = useState<SlotDialogState | null>(null);
+  const [arrival, setArrival] = useState<{ target: SlotTarget; id: number } | null>(null);
+  const settled = useRef<typeof arrival>(null);
   const lu = deriveLineup(room, draft, canControl);
 
   /** Sửa đội hình: đủ người thì gửi lên server (tạo / thay trận `drawn`), chưa đủ thì giữ bản nháp. */
@@ -77,6 +83,17 @@ export function useLineup({ room, canControl, busy, setBusy, save, inDialog = fa
     if (r.done) setDraft(null);
     else if (r.error) toast(r.error, undefined, "error");
   }
+
+  // Bản nháp có id chưa ở trong phòng thì bị bỏ (deriveLineup), nên đợi phòng tải xong mới đặt. Mỗi người chỉ xử lý một lần.
+  useEffect(() => {
+    if (!arrival || settled.current === arrival || busy) return;
+    const m = room?.members.find((x) => x.id === arrival.id);
+    if (!lu || !m) return;
+    settled.current = arrival;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- đặt người vào ô đúng lúc phòng vừa tải xong
+    if (lu.editable && stillOpen(lu, arrival.target)) edit((d) => place(d, m.id, arrival.target.ref));
+    else toast(`Đã thêm ${m.display_name}`, "Đang ở Chờ lượt", "info");
+  });
 
   function handleDrop(src: DragSource, target: DropTarget, inCourt: boolean) {
     if (src.kind === "member") {
@@ -110,8 +127,16 @@ export function useLineup({ room, canControl, busy, setBusy, save, inDialog = fa
     editor,
     hasDraft: lu?.hasDraft ?? false,
     placedIds,
-    dragMember: (m) => (editor && !placedIds.has(m.id) ? (e) => drag.begin(e, { kind: "member", id: m.id }, m.display_name) : undefined),
+    dragMember: (m) =>
+      editor && !placedIds.has(m.id)
+        ? (e) => {
+            // Nhấn vào nút nằm trong thẻ (ba chấm, mục menu) là bấm nút, không phải kéo thẻ
+            const button = (e.target as Element).closest("button");
+            if (!button || button === e.currentTarget) drag.begin(e, { kind: "member", id: m.id }, m.display_name);
+          }
+        : undefined,
     pickMember: (m) => setSlotDlg({ kind: "member", id: m.id }),
+    placeNew: (target, id) => setArrival({ target, id }),
     reset: () => setDraft(null),
     overlays: (
       <>
@@ -126,6 +151,14 @@ export function useLineup({ room, canControl, busy, setBusy, save, inDialog = fa
             onPlace={(mid, ref) => closeAnd((d) => place(d, mid, ref))}
             onSwitchTeam={(ref) => closeAnd((d) => switchTeam(d, ref))}
             onRemove={(ref) => closeAnd((d) => remove(d, ref))}
+            onAddNew={
+              onAddNew
+                ? (ref) => {
+                    setSlotDlg(null);
+                    onAddNew(targetOf(lu, ref));
+                  }
+                : undefined
+            }
           />
         ) : null}
       </>

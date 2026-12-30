@@ -13,6 +13,7 @@ import { toast } from "@/lib/feedback";
 import { formatTime } from "@/lib/format";
 import { type AddKit, type AddOutcome, AddPlayerDialog, type Placed } from "../add-player-dialog";
 import { ConfirmDialog } from "../confirm-dialog";
+import { addedMember, type SlotTarget } from "../lineup";
 import { MatchBoard } from "../match-board";
 import { ResultDialog } from "../room-dialogs";
 import { FORMAT_LABEL, MAX_MEMBERS } from "../types";
@@ -45,7 +46,7 @@ type Props = {
   onChanged: () => void;
 };
 
-type Dialog = null | { kind: "add" | "result" | "account" } | { kind: "kick" | "transfer"; m: MonitorMember };
+type Dialog = null | { kind: "add"; target?: SlotTarget } | { kind: "result" | "account" } | { kind: "kick" | "transfer"; m: MonitorMember };
 
 /** Lỗi khi Admin thêm khách mới: số của hội viên thì gợi ý thêm luôn người đó. */
 function placeAdminError(e: ApiError, kit: AddKit, tierText: string | null, addMember: (code: string) => Promise<AddOutcome>): Placed | undefined {
@@ -68,12 +69,15 @@ export function RoomDetailDialog({ target, live, access, onClose, onChanged }: P
   // Mốc giờ lúc tải gần nhất (so với giờ được bắt đầu trận, không đọc đồng hồ khi render)
   const [nowMs, setNowMs] = useState(0);
   const version = useRef(target?.detail?.version ?? 0);
+  // Id người trong phòng ở đúng bản `version`, để biết ai là người vừa được thêm
+  const memberIds = useRef<ReadonlySet<number>>(new Set(target?.detail?.members.map((m) => m.id)));
   const [error, setError] = useState<{ id: number; text: string } | null>(null);
   const seq = useRef(0);
   const id = target?.id;
 
   const show = useCallback((roomId: number, detail: MonitorRoomDetail) => {
     version.current = detail.version;
+    memberIds.current = new Set(detail.members.map((m) => m.id));
     setNowMs(Date.now());
     setData({ id: roomId, detail });
     setError(null);
@@ -132,8 +136,16 @@ export function RoomDetailDialog({ target, live, access, onClose, onChanged }: P
     onChanged();
     return { ok: false, error: null, note: res.error.message, closed: res.error.code === "E-ROOM-1" };
   }
+  /** Thêm người trong hộp. Mở hộp từ một ô trên sân thì thêm xong là đóng hộp và đặt người đó vào ô. */
   const add = async (fn: Parameters<typeof send>[0]): Promise<AddOutcome> => {
+    const before = memberIds.current;
+    const slot = dialog?.kind === "add" ? dialog.target : undefined;
     const r = await send(fn);
+    if (r.ok && slot) {
+      const added = addedMember(before, r.detail.members);
+      if (added !== null) lineup.placeNew(slot, added);
+      setDialog((d) => (d?.kind === "add" ? null : d));
+    }
     return r.ok || r.error || r.closed ? r : { ...r, note: `${r.note} Bấm thêm lần nữa.` };
   };
   const addMember = (code: string) => add((i, v) => roomApi.addMember(i, code, v));
@@ -160,14 +172,26 @@ export function RoomDetailDialog({ target, live, access, onClose, onChanged }: P
     setDialog(null);
     return null;
   }
-  const lineup = useLineup({ room: board, canControl, busy, setBusy, save: (a, b) => save((i, v) => roomApi.setLineup(i, a, b, v)), inDialog: true });
+  const lineup = useLineup({
+    room: board,
+    canControl,
+    busy,
+    setBusy,
+    save: (a, b) => save((i, v) => roomApi.setLineup(i, a, b, v)),
+    inDialog: true,
+    onAddNew: canAdd ? (slot) => setDialog({ kind: "add", target: slot }) : undefined,
+  });
+  const dragTile = (m: MonitorMember) => {
+    const row = board?.members.find((x) => x.id === m.id);
+    return row && lineup.dragMember(row);
+  };
 
   return (
     <>
       <Modal
         open={target !== null}
         onClose={onClose}
-        size="large"
+        size={canControl ? "xlarge" : "large"}
         full={access.manage}
         title={room ? `Phòng ${room.booking_code}` : "Chi tiết phòng"}
         subtitle={room && target ? `${target.courtName} · ${hourRange(room.start_at, room.end_at)}` : undefined}
@@ -212,56 +236,64 @@ export function RoomDetailDialog({ target, live, access, onClose, onChanged }: P
               </div>
             ) : null}
 
-            {canControl && board ? (
-              <MatchBoard
-                room={board}
-                lineup={lineup}
-                canControl
-                busy={busy}
-                nowMs={nowMs}
-                onFormat={(f) => void inline((i, v) => roomApi.setFormat(i, f, v))}
-                onDraw={() => void inline((i, v) => roomApi.draw(i, v)).then(lineup.reset)}
-                onStart={() => void inline((i, v) => roomApi.startMatch(i, v))}
-                onFinish={() => setDialog({ kind: "result" })}
-              />
-            ) : null}
+            {/* Có sân: từ lg sân bên trái, Thành viên bên phải, thấy cả hai lúc kéo người */}
+            <div className={canControl ? "grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start" : undefined}>
+              {canControl && board ? (
+                <MatchBoard
+                  room={board}
+                  lineup={lineup}
+                  canControl
+                  stacked
+                  busy={busy}
+                  nowMs={nowMs}
+                  onFormat={(f) => void inline((i, v) => roomApi.setFormat(i, f, v))}
+                  onDraw={() => void inline((i, v) => roomApi.draw(i, v)).then(lineup.reset)}
+                  onStart={() => void inline((i, v) => roomApi.startMatch(i, v))}
+                  onFinish={() => setDialog({ kind: "result" })}
+                />
+              ) : null}
 
-            <section aria-labelledby="mon-members">
-              <h3 id="mon-members" className="text-sm font-bold">
-                Thành viên{" "}
-                <span className="font-normal text-muted tabular-nums">
-                  ({detail.members.length}/{MAX_MEMBERS})
-                </span>
-              </h3>
-              {detail.members.length === 0 ? (
-                <p className="mt-2 text-sm text-muted">Phòng chưa có thành viên.</p>
-              ) : (
-                <ul className="mt-2 grid gap-2 sm:grid-cols-2">
-                  {detail.members.map((m) => (
-                    <li key={m.customer_id} className="flex min-w-0 items-center gap-3 rounded-lg border border-border px-3 py-2">
-                      <Avatar url={m.avatar_url} name={m.nickname || m.full_name} size={36} />
-                      <span className="min-w-0 flex-1">
-                        <b className="block truncate text-sm">{personName(m)}</b>
-                        <span className="block truncate text-xs text-muted">{personMeta(m) || "Chưa có mã HV"}</span>
-                      </span>
-                      <span className="flex shrink-0 flex-col items-end gap-1">
-                        {m.role === "host" ? <Badge variant="warning">Host</Badge> : null}
-                        <Badge variant={m.queue_state === "playing" ? "success" : "neutral"}>{QUEUE_LABEL[m.queue_state]}</Badge>
-                      </span>
-                      {canControl && m.role !== "host" ? (
-                        <ActionMenu
-                          label={`Tùy chọn cho ${personName(m)}`}
-                          items={[
-                            ...(m.can_be_host ? [{ label: "Chuyển Host", onClick: () => setDialog({ kind: "transfer", m }) }] : []),
-                            { label: "Mời ra", danger: true, onClick: () => setDialog({ kind: "kick", m }) },
-                          ]}
-                        />
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
+              <section aria-labelledby="mon-members" className="min-w-0">
+                <h3 id="mon-members" className="text-sm font-bold">
+                  Thành viên{" "}
+                  <span className="font-normal text-muted tabular-nums">
+                    ({detail.members.length}/{MAX_MEMBERS})
+                  </span>
+                </h3>
+                {detail.members.length === 0 ? (
+                  <p className="mt-2 text-sm text-muted">Phòng chưa có thành viên.</p>
+                ) : (
+                  <ul className={cn("mt-2 grid gap-2 sm:grid-cols-2", canControl && "lg:grid-cols-1")}>
+                    {detail.members.map((m) => (
+                      <li
+                        key={m.customer_id}
+                        onPointerDown={dragTile(m)}
+                        className={cn("flex min-w-0 items-center gap-3 rounded-lg border border-border px-3 py-2", dragTile(m) && "cursor-grab select-none")}
+                      >
+                        <Avatar url={m.avatar_url} name={m.nickname || m.full_name} size={36} />
+                        <span className="min-w-0 flex-1">
+                          <b className="block truncate text-sm">{personName(m)}</b>
+                          <span className="block truncate text-xs text-muted">{personMeta(m) || "Chưa có mã HV"}</span>
+                        </span>
+                        <span className="flex shrink-0 flex-col items-end gap-1">
+                          {m.role === "host" ? <Badge variant="warning">Host</Badge> : null}
+                          <Badge variant={m.queue_state === "playing" ? "success" : "neutral"}>{QUEUE_LABEL[m.queue_state]}</Badge>
+                        </span>
+                        {canControl && m.role !== "host" ? (
+                          <ActionMenu
+                            label={`Tùy chọn cho ${personName(m)}`}
+                            items={[
+                              ...(m.can_be_host ? [{ label: "Chuyển Host", onClick: () => setDialog({ kind: "transfer", m }) }] : []),
+                              { label: "Mời ra", danger: true, onClick: () => setDialog({ kind: "kick", m }) },
+                            ]}
+                          />
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            </div>
 
             <section aria-labelledby="mon-matches">
               <h3 id="mon-matches" className="text-sm font-bold">

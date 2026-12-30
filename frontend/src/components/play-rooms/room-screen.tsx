@@ -18,6 +18,7 @@ import { useLiveRooms } from "@/lib/live-rooms";
 import { type AddOutcome, AddPlayerDialog } from "./add-player-dialog";
 import { ConfirmDialog } from "./confirm-dialog";
 import { JoinRequests } from "./join-requests";
+import { addedMember, type SlotTarget } from "./lineup";
 import { MatchBoard } from "./match-board";
 import { InviteForm, ResultDialog } from "./room-dialogs";
 import { RoomHistory } from "./room-history";
@@ -28,7 +29,7 @@ import { hourRange, joinBlockText, MATCHES_READY, tierRangeText } from "./utils"
 
 // /hoi-vien/phong/[id] (T-017 AC8–AC20): sân vẽ, hàng chờ, nút theo vai, popup xác nhận, Lịch sử trận / Xếp hạng.
 
-type Dialog = null | { kind: "kick" | "transfer"; m: RoomMember } | { kind: "add" } | { kind: "result" } | { kind: "leave" };
+type Dialog = null | { kind: "kick" | "transfer"; m: RoomMember } | { kind: "add"; target?: SlotTarget } | { kind: "result" } | { kind: "leave" };
 
 function Crown({ className }: { className?: string }) {
   return (
@@ -46,6 +47,8 @@ export function RoomScreen({ id, initialTab = "play" }: { id: number; initialTab
   const [dialog, setDialog] = useState<Dialog>(null);
   const [busy, setBusy] = useState(false);
   const versionRef = useRef(0);
+  // Id người trong phòng ở đúng bản `versionRef`, để biết ai là người vừa được thêm
+  const memberIds = useRef<ReadonlySet<number>>(new Set());
   // Kỷ lục mới đánh ở đúng sân của phòng ⇒ màn "Kỷ lục mới" toàn màn hình, video về thì phát video (người dùng 27/11).
   // So theo tên sân: tin trực tiếp và phòng cùng lấy tên từ danh mục sân, tên sân không trùng.
   const [cheer, setCheer] = useState<LiveRecord | null>(null);
@@ -65,6 +68,7 @@ export function RoomScreen({ id, initialTab = "play" }: { id: number; initialTab
     (res: Awaited<ReturnType<typeof roomsApi.getRoom>>) => {
       if (res.ok) {
         versionRef.current = res.data.version;
+        memberIds.current = new Set(res.data.members.map((m) => m.id));
         setNowMs(Date.now());
         setRoom(res.data);
         setProblem("");
@@ -118,12 +122,23 @@ export function RoomScreen({ id, initialTab = "play" }: { id: number; initialTab
     return { done: true, error: null };
   }
 
-  /** Thêm khách trong hộp: phòng vừa đổi thì báo ngay trong hộp và giữ chữ đang gõ, không dùng toast. */
-  async function addGuest(guest: Parameters<typeof roomsApi.addGuest>[1]): Promise<AddOutcome> {
+  /**
+   * Thêm khách trong hộp: phòng vừa đổi thì báo ngay trong hộp và giữ chữ đang gõ, không dùng toast. Mở hộp từ một ô trên
+   * sân (`target`) thì thêm xong là đóng hộp và đặt người đó vào ô.
+   */
+  async function addGuest(guest: Parameters<typeof roomsApi.addGuest>[1], target?: SlotTarget): Promise<AddOutcome> {
+    const before = memberIds.current;
     const res = await roomsApi.addGuest(id, guest, versionRef.current);
     const code = res.ok ? null : res.error.code;
     if (res.ok || code === "E-ROOM-6" || code === "E-ROOM-1") await load();
-    if (res.ok) return { ok: true };
+    if (res.ok) {
+      const added = addedMember(before, res.data.members);
+      if (target) {
+        if (added !== null) lineup.placeNew(target, added);
+        setDialog((d) => (d?.kind === "add" ? null : d));
+      }
+      return { ok: true };
+    }
     if (code === "E-ROOM-6") return { ok: false, error: null, note: `${res.error.message} Bấm thêm lần nữa.` };
     return { ok: false, error: code === "E-ROOM-1" ? null : res.error, note: res.error.message };
   }
@@ -141,6 +156,7 @@ export function RoomScreen({ id, initialTab = "play" }: { id: number; initialTab
   const lineup = useLineup({
     room,
     canControl: room?.my_role === "host" && room.status === "open" && !room.is_hidden,
+    onAddNew: (target) => setDialog({ kind: "add", target }),
     busy,
     setBusy,
     save: (a, b) => write((v) => roomsApi.setLineup(id, a, b, v)),
@@ -310,7 +326,8 @@ export function RoomScreen({ id, initialTab = "play" }: { id: number; initialTab
                   Thành viên · {room.members.length}/{MAX_MEMBERS}
                 </h2>
                 {isHost ? (
-                  <div className="flex flex-wrap items-center gap-2">
+                  // Điện thoại: hàng riêng dưới tiêu đề, nút thêm người chiếm phần còn lại
+                  <div className="flex items-center gap-2 max-sm:w-full">
                     <JoinRequests
                       requests={room.join_requests}
                       full={room.members.length >= MAX_MEMBERS}
@@ -318,16 +335,16 @@ export function RoomScreen({ id, initialTab = "play" }: { id: number; initialTab
                       nowMs={nowMs}
                       onDecide={(q, approve) => void inline((v) => roomsApi.decide(id, q.id, approve, v), approve ? ["Đã duyệt", q.display_name] : undefined)}
                     />
-                    <button
-                      type="button"
-                      aria-label="Thêm người chơi"
-                      title={room.members.length >= MAX_MEMBERS ? `Phòng đã đủ ${MAX_MEMBERS} người.` : "Thêm người chơi"}
+                    <Button
+                      variant="secondary"
+                      title={room.members.length >= MAX_MEMBERS ? `Phòng đã đủ ${MAX_MEMBERS} người.` : undefined}
                       onClick={() => setDialog({ kind: "add" })}
                       disabled={room.members.length >= MAX_MEMBERS}
-                      className="grid size-11 place-items-center rounded-lg border border-primary bg-surface text-primary hover:bg-primary-softer focus-ring disabled:cursor-not-allowed disabled:opacity-50 sm:size-10"
+                      className="h-11 whitespace-nowrap text-primary max-sm:flex-1 sm:h-10"
                     >
-                      <UserPlusIcon size={20} />
-                    </button>
+                      <UserPlusIcon />
+                      Thêm người chơi
+                    </Button>
                   </div>
                 ) : null}
               </div>
@@ -344,10 +361,7 @@ export function RoomScreen({ id, initialTab = "play" }: { id: number; initialTab
                   />
                 ))}
                 {Array.from({ length: Math.max(0, MAX_MEMBERS - room.members.length) }, (_, i) => (
-                  <li key={`empty-${i}`} className="flex min-h-14 items-center gap-2.5 rounded-lg border border-dashed border-border-strong px-3 text-sm text-subtle">
-                    <span aria-hidden className="size-8 rounded-full border border-dashed border-border-strong" />
-                    Chỗ trống
-                  </li>
+                  <EmptySeat key={`empty-${i}`} onAdd={isHost ? () => setDialog({ kind: "add" }) : undefined} />
                 ))}
               </ul>
             </section>
@@ -420,7 +434,7 @@ export function RoomScreen({ id, initialTab = "play" }: { id: number; initialTab
             label: "Khách vãng lai",
             note: "Khách vào phòng ngay và được lưu thành hội viên của sân. Khách đăng ký bằng số này thì nhận lại lịch sử chơi.",
             tierRequired: Boolean(room.tier_range),
-            submit: addGuest,
+            submit: (guest) => addGuest(guest, dialog.target),
             place: (e, kit) => (e.code === "E-MEM-11" ? { offer: { text: "Số này đã có tài khoản hội viên.", label: "Mời hội viên", onPick: kit.showOther } } : undefined),
           }}
           other={{
@@ -461,6 +475,27 @@ export function RoomScreen({ id, initialTab = "play" }: { id: number; initialTab
       ) : null}
       {cheer ? <LiveRecordTakeover key={cheer.record_id} record={cheer} onClose={closeCheer} /> : null}
     </>
+  );
+}
+
+/** Chỗ chưa có người; Host bấm vào để thêm (`onAdd`), người khác chỉ xem. */
+function EmptySeat({ onAdd }: { onAdd?: () => void }) {
+  const seat = "flex min-h-14 w-full items-center gap-2.5 rounded-lg border border-dashed border-border-strong px-3 text-sm";
+  const body = (
+    <>
+      <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full border border-dashed border-border-strong">
+        {onAdd ? "+" : null}
+      </span>
+      Chỗ trống
+    </>
+  );
+  if (!onAdd) return <li className={cn(seat, "text-subtle")}>{body}</li>;
+  return (
+    <li>
+      <button type="button" aria-label="Chỗ trống. Thêm người chơi" aria-haspopup="dialog" onClick={onAdd} className={cn(seat, "text-left text-muted hover:border-primary hover:bg-primary-softer hover:text-primary focus-ring")}>
+        {body}
+      </button>
+    </li>
   );
 }
 

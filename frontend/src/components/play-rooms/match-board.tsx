@@ -15,6 +15,8 @@ type Props = {
   canControl: boolean;
   /** Người chỉ xem: phòng đang do quầy điều khiển, không phải Host. */
   byDesk?: boolean;
+  /** Khung hẹp dù màn hình rộng (cạnh cột Thành viên của Admin): giữ hai hàng nút như điện thoại. */
+  stacked?: boolean;
   busy: boolean;
   /** Lúc tải gần nhất, để so với giờ cho phép bắt đầu trận (không đọc đồng hồ khi render). */
   nowMs: number;
@@ -25,7 +27,7 @@ type Props = {
 };
 
 /** Thể thức, Bốc, Bắt đầu / Kết thúc trận và sân vẽ: dùng chung cho màn Host và Theo dõi sân của Admin. */
-export function MatchBoard({ room, lineup, canControl, byDesk = false, busy, nowMs, onFormat, onDraw, onStart, onFinish }: Props) {
+export function MatchBoard({ room, lineup, canControl, byDesk = false, stacked = false, busy, nowMs, onFormat, onDraw, onStart, onFinish }: Props) {
   const cur = room.current_match;
   const playing = cur?.status === "playing";
   const drawn = cur?.status === "drawn";
@@ -44,8 +46,8 @@ export function MatchBoard({ room, lineup, canControl, byDesk = false, busy, now
     <section className="overflow-hidden rounded-card bg-surface shadow-card" aria-label="Điều khiển trận">
       {/* Điện thoại: hàng 1 Thể thức … Bắt đầu trận (phải), hàng 2 Bốc · trạng thái.
           Máy tính: hai hàng bỏ khung (lg:contents) thành một hàng Thể thức · trạng thái · Bốc · Bắt đầu */}
-      <div className="flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:gap-4" hidden={!MATCHES_READY}>
-        <div className="flex items-center justify-between gap-3 lg:contents">
+      <div className={cn("flex flex-col gap-3 p-4", !stacked && "lg:flex-row lg:items-center lg:gap-4")} hidden={!MATCHES_READY}>
+        <div className={cn("flex items-center justify-between gap-3", !stacked && "lg:contents")}>
           <div className="flex min-w-0 items-center gap-3 lg:order-1">
             <span className="text-sm font-semibold text-muted max-sm:sr-only" id="fmt-label">
               Thể thức
@@ -89,7 +91,7 @@ export function MatchBoard({ room, lineup, canControl, byDesk = false, busy, now
             )
           ) : null}
         </div>
-        <div className="flex items-center gap-3 lg:contents">
+        <div className={cn("flex items-center gap-3", !stacked && "lg:contents")}>
           {canControl && !playing ? (
             <Button
               variant="secondary"

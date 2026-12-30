@@ -12,7 +12,7 @@ export function Avatar({ url, name, size, className }: { url: string | null; nam
     >
       {url ? (
         // eslint-disable-next-line @next/next/no-img-element -- ảnh đã được server cắt vuông / thu nhỏ; URL có ?v= theo etag
-        <img src={url} alt="" width={size} height={size} className="size-full object-cover" />
+        <img src={url} alt="" width={size} height={size} draggable={false} className="size-full object-cover" />
       ) : (
         letter
       )}

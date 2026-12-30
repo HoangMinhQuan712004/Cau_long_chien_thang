@@ -14,8 +14,8 @@ type Props = {
   subtitle?: React.ReactNode;
   children: React.ReactNode;
   footer?: React.ReactNode;
-  /** narrow 28rem · medium 32rem · wide 42rem · large: 32rem, từ md 56rem (popup thông tin booking bố cục ngang). */
-  size?: "narrow" | "medium" | "wide" | "large";
+  /** narrow 28rem · medium 32rem · wide 42rem · large: 32rem, từ md 56rem (popup thông tin booking bố cục ngang) · xlarge: như large, từ lg 72rem. */
+  size?: "narrow" | "medium" | "wide" | "large" | "xlarge";
   /** Ghi đè kiểu của chân hộp thoại (ví dụ thanh dưới màu xanh ở popup sự kiện, T-028). */
   footerClassName?: string;
   /** Điện thoại: trượt từ đáy, bo góc trên 20 px (khu hội viên). Từ sm: hộp giữa màn như thường. */
@@ -67,13 +67,20 @@ export function Modal({ open, onClose, title, subtitle, children, footer, size =
           `,
         // Mỗi lần showModal phần tử đổi từ display:none ⇒ animation chạy lại
         "animate-scale-in backdrop:animate-fade-in backdrop:bg-black/45",
-        size === "wide" ? "max-w-2xl" : size === "large" ? "max-w-lg md:max-w-4xl" : size === "medium" ? `
+        size === "wide" ? "max-w-2xl" : size === "large" ? "max-w-lg md:max-w-4xl" : size === "xlarge" ? `
           max-w-lg
-        ` : `max-w-md`,
-        sheet && (size === "large" ? "max-w-none sm:max-w-lg md:max-w-4xl" : size === "medium" ? `
+          md:max-w-4xl
+          lg:max-w-6xl
+        ` : size === "medium" ? "max-w-lg" : `max-w-md`,
+        sheet && (size === "large" ? "max-w-none sm:max-w-lg md:max-w-4xl" : size === "xlarge" ? `
           max-w-none
           sm:max-w-lg
-        ` : size === "wide" ? "max-w-none sm:max-w-2xl" : `max-w-none sm:max-w-md`),
+          md:max-w-4xl
+          lg:max-w-6xl
+        ` : size === "medium" ? "max-w-none sm:max-w-lg" : size === "wide" ? `
+          max-w-none
+          sm:max-w-2xl
+        ` : `max-w-none sm:max-w-md`),
         full && `
           max-md:m-0 max-md:h-dvh max-md:max-h-none max-md:w-full max-md:max-w-none
           max-md:rounded-none max-md:border-0
