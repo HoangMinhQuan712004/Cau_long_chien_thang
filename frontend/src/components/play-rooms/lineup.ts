@@ -1,4 +1,4 @@
-import type { CurrentMatch, Format } from "./types";
+import type { BoardMember, CurrentMatch, Format } from "./types";
 
 // Đội hình do Host xếp (T-027): bản nháp cục bộ gồm id dòng thành viên phòng theo từng ô. Hàm thuần, không đụng React.
 
@@ -34,6 +34,27 @@ export const idsOf = (d: Draft): number[] => slotsOf(d).flatMap((s) => (s.id ===
 export const isFull = (d: Draft) => slotsOf(d).every((s) => s.id !== null);
 export const isEmpty = (d: Draft) => idsOf(d).length === 0;
 export const sameLineup = (x: Draft, y: Draft) => JSON.stringify([x.a, x.b]) === JSON.stringify([y.a, y.b]);
+
+/** Đội hình đang hiện (`base`: bản nháp hoặc đã lưu) và đội hình đã lưu trên server. */
+export type Shown = { base: Draft; server: Draft };
+/** Ô vừa bấm để thêm người mới, kèm những gì đang thấy lúc bấm. */
+export type SlotTarget = { ref: SlotRef; occupant: number | null; server: Draft };
+
+export const targetOf = (now: Shown, ref: SlotRef): SlotTarget => ({ ref, occupant: read(now.base, ref), server: now.server });
+
+/** Sau khi thêm xong, ô đó còn nhận được không: cùng thể thức, chưa ai khác vào ô, không máy nào vừa lưu đội hình khác. */
+export function stillOpen(now: Shown, t: SlotTarget): boolean {
+  if (now.server.format !== t.server.format) return false;
+  if (!isEmpty(now.server) && !sameLineup(now.server, t.server)) return false;
+  const who = read(now.base, t.ref);
+  return who === null || who === t.occupant;
+}
+
+/** Người vừa được thêm: id có trong phản hồi mà trước khi gửi chưa có (tên có thể trùng). Không chắc là ai thì null. */
+export function addedMember(before: ReadonlySet<number>, after: Pick<BoardMember, "id">[]): number | null {
+  const fresh = after.filter((m) => !before.has(m.id));
+  return fresh.length === 1 ? fresh[0].id : null;
+}
 
 const read = (d: Draft, r: SlotRef) => d[r.team][r.idx] ?? null;
 function write(d: Draft, r: SlotRef, id: number | null): Draft {

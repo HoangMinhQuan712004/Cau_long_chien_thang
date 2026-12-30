@@ -34,7 +34,7 @@ export type RoomsApi = {
   decide(id: number, requestId: number, approve: boolean, version: number): Promise<WriteResult<unknown>>;
   invite(id: number, phone: string, version: number): Promise<WriteResult<unknown>>;
   /** Host thêm khách vãng lai (mục 335). Hết lượt trong ngày thì báo ngay, không tự thử lại. */
-  addGuest(id: number, guest: GuestInput, version: number): Promise<WriteResult<unknown>>;
+  addGuest(id: number, guest: GuestInput, version: number): Promise<WriteResult<RoomDetail>>;
   answerInvite(inviteId: number, accept: boolean): Promise<WriteResult<unknown>>;
   leave(id: number, version: number): Promise<WriteResult<unknown>>;
   kick(id: number, memberId: number, version: number): Promise<WriteResult<unknown>>;
