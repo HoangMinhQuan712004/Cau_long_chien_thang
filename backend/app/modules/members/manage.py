@@ -7,6 +7,7 @@ Sửa hồ sơ tự commit.
 
 from datetime import datetime
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import AuditActor, audit, audit_change, audit_detail
@@ -169,6 +170,7 @@ async def add_guest_by_host(session: AsyncSession, actor: AuditActor, data: Memb
             gender=c.gender or data.gender,
             tier=data.tier,
             source=enrollment.ROOM_HOST,
+            account=False,
         )
     return c.id
 
@@ -196,6 +198,31 @@ async def ensure_booker(
     return c.id
 
 
+async def promote_players(session: AsyncSession, actor: AuditActor, ids: set[int]) -> None:
+    """Hồ sơ tạm trong ``ids`` (khách đặt ở quầy sắp vào trận) thành hội viên nguồn quầy, cùng id;
+    hội viên thì không đổi gì. Không commit.
+
+    **Không tạo tài khoản**: mật khẩu ban đầu là SĐT, phải do nhân viên bấm tạo. Khóa hết các SĐT
+    (theo thứ tự) rồi mới khóa mã HV, nếu không thì chờ chéo với người đang đăng ký bằng số thứ hai.
+    """
+    phones = list(
+        await session.scalars(
+            select(Customer.phone)
+            .where(Customer.id.in_(sorted(ids)), Customer.kind == "temp")
+            .order_by(Customer.phone)
+        )
+    )
+    if not phones:
+        return
+    for phone in phones:
+        await auth.lock_phone(session, phone)
+    await enrollment.lock_codes(session)
+    for phone in phones:
+        c = await enrollment.lock_by_phone(session, phone)
+        if c is not None and c.kind == "temp":  # khách có thể vừa tự đăng ký xong
+            await _promote(session, actor, c, account=False)
+
+
 async def _claim_phone(session: AsyncSession, phone: str) -> Customer | None:
     """Hồ sơ đang giữ SĐT, đã khóa. Khóa SĐT -> mã HV -> dòng hồ sơ, cùng thứ tự với đăng ký
     (``ensure_member_for_phone``)."""
@@ -211,13 +238,15 @@ async def _promote(
     gender: str | None = None,
     tier: str | None = None,
     source: str = enrollment.COUNTER,
+    account: bool = True,
 ) -> None:
-    """Hồ sơ tạm -> hội viên trên cùng dòng, có tài khoản (trừ người Host thêm), ghi nhật ký."""
+    """Hồ sơ tạm -> hội viên trên cùng dòng, có tài khoản (trừ khi ``account`` False), ghi nhật
+    ký."""
     before = snapshot(c)
     enrollment.promote_temp(c, await next_code(session), source)
     c.gender, c.tier = gender or c.gender, tier
     await session.flush()
-    if source != enrollment.ROOM_HOST:
+    if account:
         await auth.create_member_account(session, c.phone, c.full_name)
     audit(session, actor, "member.promote", "customer", c.member_code, member_detail(c, before))
 

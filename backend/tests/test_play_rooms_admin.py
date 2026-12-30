@@ -733,6 +733,7 @@ async def test_whole_session_of_a_walk_in_booking(staff, admin, phones):
         "room.admin.drawn",
         "room.admin.format_set",
         "room.admin.lineup_set",
+        "member.promote",  # Khách Quầy đang là hồ sơ tạm: vào trận thì thành hội viên
         "room.admin.started",
         "room.admin.match_saved",
     ]

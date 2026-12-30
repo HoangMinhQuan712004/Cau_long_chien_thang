@@ -1161,7 +1161,7 @@ Mật khẩu và SĐT đã có của Admin **không bao giờ bị ghi đè** b�
 |---|---|
 | Hồ sơ khách (`customer`) | Một bảng, hai loại (`kind`): `member` (hội viên, có Mã HV) và `temp` (hồ sơ tạm). SĐT duy nhất trong cả bảng |
 | Mã HV | `HV` + 4 số (`HV0031`), tuần tự, không dùng lại. Quá `HV9999` → 409 `E-MEM-4` |
-| Hồ sơ tạm | Họ tên, giới tính, SĐT. Sửa được **họ tên và giới tính**; SĐT và các ô khác không. SĐT đã có hồ sơ tạm thì quầy **không thêm hội viên được** (409 `E-MEM-1`, T-020); hồ sơ tạm chỉ thành hội viên khi chính chủ SĐT xác minh OTP (T-021, mục 12.11) |
+| Hồ sơ tạm | Họ tên, giới tính, SĐT. Sửa được **họ tên và giới tính**; SĐT và các ô khác không. SĐT đã có hồ sơ tạm thì quầy **không thêm hội viên được** (409 `E-MEM-1`, T-020); hồ sơ tạm thành hội viên khi chính chủ SĐT xác minh OTP (T-021, mục 12.11) hoặc qua phòng chơi (13.10, 13.11) |
 | Hạng (= Trình độ) | 8 bậc, thấp → cao: `Yếu · Trung bình yếu · Trung bình - · Trung bình · Trung bình + · Khá · Bán chuyên · Chuyên nghiệp`. Có thể **chưa xếp hạng** (`null`) |
 | Trạng thái | `Hoạt động` / `Ngừng`. Ngừng **khóa tài khoản web** cùng SĐT (xem 12.5). Hội viên Ngừng **vẫn đặt được** tại quầy, đăng ký vé và đặt online, chỉ có nhãn Ngừng ở popup Chọn hội viên (T-020) |
 | Nguồn (`source`, T-021) | `counter` = quầy / Admin tạo; `self_register` = hội viên tự thành nhờ xác minh OTP (giao diện ghi "Tự đăng ký online"). Hồ sơ tạm luôn `counter`. Hồ sơ tạm được nâng lên hội viên thì nguồn đổi thành `self_register` |
@@ -1451,7 +1451,7 @@ Tiền tố `/api/v1/member-area`. Chung cho mọi endpoint:
 | PUT | `/rooms/{id}/format` `{format: "2v2"\|"1v1", version}` | Chỉ Host. Đã bốc → xóa kết quả bốc. Đang chơi → `E-ROOM-11` |
 | POST | `/rooms/{id}/draw` `{version}` | Bốc ngẫu nhiên hoặc bốc lại (trận `drawn`, giữ nguyên số `#n`). `E-ROOM-8` nếu Hàng chờ chưa đủ 4 (2v2) hoặc 2 (1v1); `E-ROOM-11` nếu đang chơi |
 | PUT | `/rooms/{id}/lineup` `{team_a[], team_b[], version}` **(T-027, đã vào `dev`)** | Chỉ Host tự xếp đội hình thay cho Bốc. Cần `Idempotency-Key`. `team_a` / `team_b` là `members[].id` (cùng loại id dùng để mời ra), mỗi đội đúng 2 người (2v2) hoặc 1 người (1v1). Lưu thành trận `drawn` như kết quả Bốc: `current_match.status = "drawn"`, `team_a` / `team_b` là `[{member_id, display_name, avatar_url}]`. Xem bên dưới |
-| POST | `/rooms/{id}/start` `{version}` | Trận `drawn` → `playing`, người được bốc sang "Đang chơi". `E-ROOM-10` nếu sớm hơn `can_start_from`; `E-ROOM-8` nếu chưa bốc |
+| POST | `/rooms/{id}/start` `{version}` | Trận `drawn` → `playing`, người được bốc sang "Đang chơi"; hồ sơ tạm trong đội hình thành hội viên (13.10). `E-ROOM-10` nếu sớm hơn `can_start_from`; `E-ROOM-8` nếu chưa bốc |
 | POST | `/rooms/{id}/matches/{no}/result` `{score_a, score_b, version}` | Lưu **một lần**, không sửa: 0–99, không hòa, sai → 422 `E-ROOM-9`. Gửi lại **cùng** `Idempotency-Key` → đúng kết quả cũ; **khác** key → 409 `E-ROOM-6`. Người chơi về **cuối** Hàng chờ. Ghi nhật ký `room.match_saved` |
 | GET | `/rooms/{id}/matches?format=` | `MatchList = {total, count_2v2, count_1v1, items}`; số đếm tính mọi thể thức, `items` lọc theo `format`, mới nhất trên cùng. Mỗi item: `{no, format, started_at, ended_at, team_a[], team_b[] (tên lúc bốc), score_a, score_b, winner: a\|b}`. Chỉ trận đã lưu (không có trận bỏ dở) |
 | GET | `/rooms/{id}/ranking?format=` | `items[] = {rank, display_name, avatar_url, wins, losses, played, win_rate (0–1), is_me}`. Xếp theo số trận thắng, bằng nhau thì tỉ lệ thắng; đồng hạng khi bằng cả hai (kiểu 1, 1, 3) |
@@ -1853,6 +1853,14 @@ Lỗi chung: 401 · 403 `E-AUTH-2` · 404 `E-NOT-FOUND` · 409 `E-ROOM-1` (đã 
 - **Báo tin** `room.added`, `room.kicked`, `room.host_assigned`, câu chữ nói là sân làm. Chỉ gửi khi người nhận có tài khoản và phòng đang hiện với hội viên (KV-17), để link không ra 404. Sau commit phát tin live như lệnh của Host.
 - **Nhật ký** `room.admin.member_added`, `.kicked`, `.host_transferred`, `.format_set`, `.drawn`, `.lineup_set`, `.started`, `.match_saved`: người làm là Admin / nhân viên, hiện ở Lịch sử thao tác, nhóm **Phòng chơi**. Khách mới có thêm dòng `member.create` hoặc `member.promote`; SĐT trong các dòng này đã che.
 - Không migration.
+
+**Hồ sơ tạm ra sân (nhánh `fix/camera-counter-guests`, chưa vào `dev`):** bắt đầu trận (Admin ở đây, Host ở 13.5) thì người trong đội hình còn là hồ sơ tạm (khách đặt ở quầy) thành hội viên trên cùng dòng: cùng id, có mã HV, `source = counter`, giữ Họ tên. Máy đo gửi cú đập theo id này, mà số đo chỉ ghi cho hội viên.
+
+- **Không tạo tài khoản**: `host_needs_account` vẫn `true`, quầy vẫn bấm Tạo tài khoản cho Host; khách tự đăng ký bằng đúng số thì nhận lại hồ sơ, lịch sử, số đo.
+- Cùng transaction với bắt đầu trận: lệnh bị từ chối (`E-ROOM-6` / `8` / `10`…) thì không nâng ai. Nâng không được (hết mã HV `E-MEM-4`, lỗi DB) thì **trận vẫn bắt đầu**, hồ sơ giữ nguyên, ghi log cảnh báo, trận sau thử lại.
+- Khóa phòng → mọi SĐT (theo thứ tự) → mã HV → dòng hồ sơ, như đăng ký và thêm khách.
+- Nhật ký `member.promote`, người làm là người bấm Bắt đầu. Hội viên (kể cả Ngừng) không đổi gì.
+- Từ đó SĐT này là của hội viên: đặt quầy bằng Hồ sơ tạm cùng số nhận 409 `E-018`.
 
 **Đọc phòng đang ẩn:** người **từng ở trong phòng** vẫn đọc được `GET /member-area/rooms/{id}` (`is_hidden = true`), `/matches`, `/ranking` khi Host **chưa có tài khoản** (để Lịch sử chơi không dẫn vào 404); Host Ngừng hoặc tài khoản bị khóa / chưa xác minh vẫn 404 với mọi người (T-017 AC2); người khác, và phòng của booking đã hủy mà chưa có trận, vẫn 404. Danh sách sân không hiện phòng này, và thao tác trên phòng vẫn 404 nên giao diện ẩn mọi nút ghi khi `is_hidden`, kèm dòng "Host chưa có tài khoản, phòng do quầy điều khiển."
 
