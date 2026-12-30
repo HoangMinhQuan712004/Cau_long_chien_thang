@@ -91,6 +91,9 @@ export function BookingDialog({ selection, initialBlocks, calendar, nowMs, onClo
     const q = quoteOf(bl);
     return typeof q === "object" ? n + q.total_amount : n;
   }, 0);
+  const isTaken = (bl: Block) => conflicts.some((c) => c.resource_code === bl.resource_code && c.start_hour >= bl.start_hour && c.start_hour < bl.end_hour);
+  // Băng đỏ E-003 bảo bỏ khối đánh dấu đỏ: không còn khối đỏ nào (giờ trùng đã qua nên bị cắt, hoặc đã bỏ khối) thì thôi hiện
+  const conflictGone = conflicts.length > 0 && !blocks.some(isTaken);
   const canSubmit = (customer.mode === "temp" || customer.picked !== null) && allQuoted && blocks.length > 0;
 
   async function submit() {
@@ -157,7 +160,7 @@ export function BookingDialog({ selection, initialBlocks, calendar, nowMs, onClo
         </>
       }
     >
-      {banner ? <ErrorBanner>{banner}</ErrorBanner> : null}
+      {banner && !conflictGone ? <ErrorBanner>{banner}</ErrorBanner> : null}
       {past.length ? (
         <InfoBanner>
           {pastNotice(past, blocks.length ? "Kiểm tra lại giờ và tiền rồi bấm Đặt sân." : "Không còn khung nào để đặt. Đóng hộp này rồi chọn giờ khác trên lịch.")}
@@ -168,7 +171,7 @@ export function BookingDialog({ selection, initialBlocks, calendar, nowMs, onClo
         <ul className="divide-y divide-border">
           {blocks.map((bl) => {
             const q = quoteOf(bl);
-            const bad = conflicts.some((c) => c.resource_code === bl.resource_code && c.start_hour >= bl.start_hour && c.start_hour < bl.end_hour);
+            const bad = isTaken(bl);
             return (
               <li key={blockKey(bl)} className={`flex items-center gap-3 py-2 ${bad ? "text-danger" : ""}`}>
                 <span className="min-w-0 flex-1">
