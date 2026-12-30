@@ -64,9 +64,10 @@ async def _insert_member(
     *,
     hide_phone: bool = False,
     source: str = enrollment.COUNTER,
+    account: bool = True,
 ) -> tuple[Customer, datetime | None]:
-    """Hồ sơ hội viên mới + tài khoản đăng nhập (trừ người Host thêm) + nhật ký. Trả (hồ sơ, hạn đổi
-    mật khẩu ban đầu – None khi không tạo tài khoản / SĐT đã có tài khoản)."""
+    """Hồ sơ hội viên mới + tài khoản đăng nhập (trừ khi ``account`` False) + nhật ký. Trả (hồ sơ,
+    hạn đổi mật khẩu ban đầu – None khi không tạo tài khoản / SĐT đã có tài khoản)."""
     full_name, phone = clean_name(data.full_name), clean_phone(data.phone)
     await ensure_phone_free(session, phone)
     code = await _new_code(session)
@@ -82,10 +83,10 @@ async def _insert_member(
         is_active=True,
         source=source,
     )
-    # Hội viên = khách có tài khoản đăng nhập (T-015), cùng transaction. Gọi TRƯỚC ``add``: câu
+    # Màn Hội viên: có tài khoản đăng nhập ngay (T-015), cùng transaction. Gọi TRƯỚC ``add``: câu
     # SELECT bên trong autoflush hồ sơ -> trùng SĐT nổ ngoài ``commit_or_conflict`` (500)
     expires_at = None
-    if source != enrollment.ROOM_HOST:
+    if account:
         expires_at = await auth.create_member_account(session, phone, full_name)
     session.add(c)
     detail = member_detail(c, hide_phone=hide_phone)
@@ -113,10 +114,12 @@ async def create_member(
 
 
 async def add_guest(session: AsyncSession, actor: AuditActor, data: MemberCreateIn) -> int:
-    """Khách mới người quản trị nhập vào phòng chơi (mục 335) -> id hồ sơ hội viên, có tài khoản
-    ngay. Không commit.
+    """Khách mới người quản trị nhập vào phòng chơi (mục 335) -> id hồ sơ hội viên. Không commit.
 
-    - SĐT mới: như ``create_member``.
+    **Không tạo tài khoản** (người dùng chốt 30/12, thay KV-10): khách tự đăng ký bằng số của mình
+    thì nhận lại đúng hồ sơ này.
+
+    - SĐT mới: hội viên mới, nguồn quầy.
     - Hồ sơ tạm cùng tên (bỏ dấu, hoa thường, khoảng trắng): nâng trên cùng dòng, giữ lịch sử đặt
       sân và Họ tên của hồ sơ. Khác tên -> E-MEM-1.
     - Đã là hội viên -> E-018 kèm ``member_code``; đang Ngừng -> E-MEM-10.
@@ -124,7 +127,7 @@ async def add_guest(session: AsyncSession, actor: AuditActor, data: MemberCreate
     full_name, phone = clean_name(data.full_name), clean_phone(data.phone)
     c = await _claim_phone(session, phone)
     if c is None:
-        c, _ = await _insert_member(session, actor, data, hide_phone=True)
+        c, _ = await _insert_member(session, actor, data, hide_phone=True, account=False)
         return c.id
     if c.kind == "member":
         if not c.is_active:
@@ -132,7 +135,7 @@ async def add_guest(session: AsyncSession, actor: AuditActor, data: MemberCreate
         raise member_taken(c)
     if name_key(c.full_name) != name_key(full_name):
         raise await temp_phone_taken(session, c)
-    await _promote(session, actor, c, gender=data.gender, tier=data.tier)
+    await _promote(session, actor, c, gender=data.gender, tier=data.tier, account=False)
     return c.id
 
 
@@ -155,7 +158,12 @@ async def add_guest_by_host(session: AsyncSession, actor: AuditActor, data: Memb
     if c is None:
         try:
             c, _ = await _insert_member(
-                session, actor, data, hide_phone=True, source=enrollment.ROOM_HOST
+                session,
+                actor,
+                data,
+                hide_phone=True,
+                source=enrollment.ROOM_HOST,
+                account=False,
             )
         except AppError:  # quầy vừa lưu cùng SĐT: E-018 / E-MEM-1 có tên, mã HV
             raise ask_desk() from None
@@ -181,8 +189,8 @@ async def ensure_booker(
     """Người đặt online thành hội viên có tài khoản để làm Host (KV-15) -> id hồ sơ. Không commit.
 
     Như ``add_guest`` nhưng SĐT đã gắn với booking nên không so tên: hồ sơ tạm cùng số thì nâng, giữ
-    Họ tên của hồ sơ; hội viên chưa có tài khoản nào (Host khác thêm – KV-20) thì tạo tài khoản; đã
-    có tài khoản thì không đổi gì. Hội viên Ngừng -> E-MEM-10."""
+    Họ tên của hồ sơ; hội viên chưa có tài khoản nào (thêm từ phòng chơi – KV-20) thì tạo tài khoản;
+    đã có tài khoản thì không đổi gì. Hội viên Ngừng -> E-MEM-10."""
     c = await _claim_phone(session, phone)
     if c is None:
         data = MemberCreateIn(full_name=full_name, phone=phone)

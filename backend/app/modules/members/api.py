@@ -185,8 +185,8 @@ async def load_avatar(session: AsyncSession, customer_id: int) -> StoredImage | 
 
 
 async def add_guest(session: AsyncSession, actor: AuditActor, data: MemberCreateIn) -> int:
-    """Người quản trị thêm khách mới vào phòng (mục 335): tạo hội viên có tài khoản, hoặc nâng hồ sơ
-    tạm cùng tên. Trả id hồ sơ. 409 E-018 / E-MEM-1 / E-MEM-10. Không commit."""
+    """Người quản trị thêm khách mới vào phòng (mục 335): tạo hội viên **không** có tài khoản, hoặc
+    nâng hồ sơ tạm cùng tên. Trả id hồ sơ. 409 E-018 / E-MEM-1 / E-MEM-10. Không commit."""
     return await manage.add_guest(session, actor, data)
 
 

@@ -398,6 +398,8 @@ docker compose -p caulong-dev exec api python -m app.scripts.backfill_member_acc
 
 > Script bỏ qua khách do Host thêm vào phòng chơi (nguồn "Host thêm"): số đó do Host gõ, chưa ai xác nhận.
 >
+> **Cẩn thận:** script **vẫn tạo tài khoản** (mật khẩu ban đầu là SĐT) cho khách Admin / nhân viên thêm vào phòng chơi và khách đặt ở quầy đã ra sân. Những người này cố ý chưa có tài khoản, nhưng mang nguồn "Quầy" như hội viên thêm ở màn Hội viên nên script không phân biệt được.
+>
 > Không có bước nào chạy script này tự động khi deploy. RELEASE quyết định chạy khi lên dev / production.
 
 ### Khu hội viên trên web (T-016)

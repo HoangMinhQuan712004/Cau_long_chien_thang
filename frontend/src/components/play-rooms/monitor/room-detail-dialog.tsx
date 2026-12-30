@@ -388,7 +388,7 @@ export function RoomDetailDialog({ target, live, access, onClose, onChanged }: P
             access.createMember
               ? {
                   label: "Khách mới",
-                  note: "Khách thành hội viên, đăng nhập bằng số điện thoại; mật khẩu ban đầu cũng là số đó.",
+                  note: "Khách vào phòng ngay và có mã người chơi, chưa có tài khoản đăng nhập. Khách đăng ký bằng số này thì nhận lại lịch sử chơi.",
                   submit: (g) => add((i, v) => roomApi.addGuest(i, g, v)),
                   place: (e, kit) => placeAdminError(e, kit, tierText, addMember),
                 }

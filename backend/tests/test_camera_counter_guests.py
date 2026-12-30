@@ -18,7 +18,7 @@ from app.modules.play_rooms.models import PlayRoom, PlayRoomMember
 from tests import test_device_link as dl
 from tests import test_play_rooms as base
 from tests import test_play_rooms_admin as adm
-from tests.conftest import API, _client, idem, last_audit_id, new_registered, sign_in
+from tests.conftest import API, idem, last_audit_id, new_registered, sign_in
 from tests.test_play_rooms import code_of
 from tests.test_play_rooms_admin import (
     act,
@@ -124,15 +124,58 @@ async def test_smash_of_every_guest_is_kept(
     assert (await dl.saved(ref)).customer_id == ids[who]
     assert who in await names_on_board(host.client)
 
-    if who == BY_ADMIN:  # đã có tài khoản ngay khi được thêm nên không đăng ký lại được
-        async with _client() as c:
-            assert (await sign_in(c, phone[who], phone[who])).status_code == 200
-    else:
-        async with new_registered(phone[who], who):
-            assert await user_of(phone[who]) is not None
+    assert await user_of(phone[who]) is None
+    async with new_registered(phone[who], who):
+        assert await user_of(phone[who]) is not None
     assert (await customer_of(phone[who])).id == ids[who]
     assert (await dl.saved(ref)).customer_id == ids[who]
     assert who in await names_on_board(host.client)
+
+
+async def test_guest_typed_by_the_admin_registers_under_another_name(
+    staff, admin, people, phones, no_match_left_playing
+):
+    """Cùng hồ sơ, mã HV, lịch sử, số đo. Hồ sơ giữ Họ tên quầy ghi (khác khách Host thêm – KV-19),
+    kể cả khi khách gõ tên khác; khách tự sửa được ở Hồ sơ của tôi."""
+    phone = phones()
+    room = await walk_in_room(staff, admin, phones(), no_match_left_playing)
+    await done(admin, room.id, "/guests", {"full_name": BY_ADMIN, "phone": phone})
+    await line_up(admin, room.id, [BY_ADMIN], [WALK_IN])
+    await done(admin, room.id, "/start")
+    before = await customer_of(phone)
+    ref = dl.shot_ref()
+    now = datetime.now(UTC).isoformat()
+    shot = dl.raw(shot_id=ref, player_id=str(before.id), impact_utc=now, speed_kmh=495.0)
+    assert await dl.take(room.resource_code, shot) == "recorded"
+    await done(admin, room.id, "/matches/1/result", {"score_a": 21, "score_b": 9})
+
+    async with new_registered(phone, "Tên Khách Tự Gõ") as client:
+        after = await customer_of(phone)
+        assert (after.id, after.member_code) == (before.id, before.member_code)
+        assert (after.full_name, after.source) == (BY_ADMIN, "counter")
+        assert (await dl.saved(ref)).customer_id == before.id
+        [item] = (await client.get(f"{base.MA}/play-history")).json()["items"]
+        assert (item["room_id"], item["wins"]) == (room.id, 1)
+        assert BY_ADMIN in await names_on_board(client)
+
+
+async def test_guest_without_account_never_hides_the_room(staff, admin, people, phones):
+    """Phòng ẩn hay hiện chỉ theo Host. Khách này không làm Host được tới khi có tài khoản."""
+    host, viewer = await people(HOST), await people("Người Xem")
+    room = (await base.room_for(staff, admin, host.code))["room"]
+    phone = phones()
+    d = await done(admin, room.id, "/guests", {"full_name": BY_ADMIN, "phone": phone})
+    guest = row_of(d, BY_ADMIN)
+    assert guest["can_be_host"] is False  # web chỉ hiện "Chuyển Host" khi true
+    r = await act(admin, room.id, f"/members/{guest['id']}/transfer-host")
+    assert r.status_code == 409 and code_of(r) == "E-ROOM-16"
+    for client in (host.client, viewer.client):
+        assert (await base.detail(client, room.id))["is_hidden"] is False
+        rooms = (await client.get(base.ROOMS)).json()
+        assert str(room.id) in json.dumps(rooms)
+
+    async with new_registered(phone, BY_ADMIN):
+        assert row_of(await view(admin, room.id), BY_ADMIN)["can_be_host"] is True
 
 
 # ------------------------------------------------------------------ hồ sơ tạm thành hội viên

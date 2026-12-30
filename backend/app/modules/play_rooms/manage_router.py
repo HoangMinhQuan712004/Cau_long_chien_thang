@@ -110,9 +110,9 @@ async def add_guest(
     idem: IdempotencyDep,
     session: SessionDep,
 ):
-    """Thêm khách mới: tạo hội viên có tài khoản (mật khẩu ban đầu = SĐT, bắt đổi) và vào phòng
-    ngay. Tạo tài khoản nên cần thêm quyền ``member.manage``. Hồ sơ tạm cùng SĐT, cùng tên thì nâng
-    thành hội viên. Không vào được phòng thì không tạo gì.
+    """Thêm khách mới: tạo hội viên (có mã HV, **chưa có tài khoản**) và vào phòng ngay. Tạo hồ sơ
+    hội viên nên cần thêm quyền ``member.manage``. Hồ sơ tạm cùng SĐT, cùng tên thì nâng thành hội
+    viên. Khách tự đăng ký bằng số này thì nhận lại hồ sơ. Không vào được phòng thì không tạo gì.
 
     422 E-001/E-002 · 409 E-018 (đã là hội viên: ``member_code``, ``full_name`` để gợi ý thêm người
     này) / E-MEM-1 (hồ sơ tạm khác tên) / E-MEM-10 (Ngừng) / E-ROOM-1/2/4/6/13."""

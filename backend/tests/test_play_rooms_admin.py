@@ -1,7 +1,7 @@
 """Mục 335: người quản trị thêm người chơi và điều khiển phòng thay Host (``play_rooms.manage``).
 
 Cùng luật và mã lỗi với Host, thao tác được cả khi Host là hồ sơ tạm (khách đặt ở quầy). Khách mới
-có tài khoản ngay như Thêm hội viên; hồ sơ và chỗ trong phòng cùng một transaction.
+thành hội viên **chưa có tài khoản**; hồ sơ và chỗ trong phòng cùng một transaction.
 """
 
 import ast
@@ -26,7 +26,7 @@ from app.modules.play_rooms import live
 from app.modules.play_rooms.common import rooms_entered
 from app.modules.play_rooms.models import PlayRoom, PlayRoomMember, PlayRoomRequest
 from tests import test_play_rooms as base
-from tests.conftest import API, _client, idem, last_audit_id, sign_in, unique_phone
+from tests.conftest import API, idem, last_audit_id, new_registered, sign_in, unique_phone
 from tests.helpers_booking import temp
 from tests.test_front_desk_booking import cancel_paid
 from tests.test_play_rooms import MA, code_of, notifications, room_for
@@ -364,7 +364,7 @@ async def test_added_member_still_sees_the_room_after_leaving(staff, admin, peop
 # ------------------------------------------------------------------ thêm khách mới
 
 
-async def test_new_guest_becomes_member_with_account(staff, admin, phones):
+async def test_new_guest_becomes_member_without_account(staff, admin, phones, anon):
     room = await counter_room(staff, admin, phones())
     phone, mark, key = phones(), await last_audit_id(), idem()
     body = {
@@ -377,7 +377,7 @@ async def test_new_guest_becomes_member_with_account(staff, admin, phones):
     r = await send(admin, room.id, "/guests", body, headers=key)
     assert r.status_code == 200, r.text
     added = row_of(r.json(), "Lê Văn Mới")
-    assert added["can_be_host"] is True and phone not in r.text
+    assert added["can_be_host"] is False and phone not in r.text
     again = await send(admin, room.id, "/guests", body, headers=key)
     assert again.status_code == 200 and again.json() == r.json()
 
@@ -389,7 +389,8 @@ async def test_new_guest_becomes_member_with_account(staff, admin, phones):
         "Khá",
         "counter",
     )
-    assert (await user_of(phone)).must_change_password is True
+    assert await user_of(phone) is None
+    assert (await sign_in(anon, phone, phone)).status_code == 401
     logs = await logs_since(mark)
     assert [x.action for x in logs] == ["member.create", "room.admin.member_added"]
     assert {x.actor_type for x in logs} == {"admin"}
@@ -411,7 +412,9 @@ async def test_guest_phone_of_a_member_suggests_that_member(staff, admin, people
     assert len((await view(admin, room.id))["members"]) == 1
 
 
-async def test_guest_with_temp_profile_is_upgraded_only_when_name_matches(staff, admin, phones):
+async def test_guest_with_temp_profile_is_upgraded_only_when_name_matches(
+    staff, admin, phones, anon
+):
     """Cùng dòng hồ sơ, giữ lịch sử đặt sân; màn Hội viên vẫn không nâng (T-020 AC1)."""
     room = await counter_room(staff, admin, phones())
     phone = phones()
@@ -434,12 +437,15 @@ async def test_guest_with_temp_profile_is_upgraded_only_when_name_matches(staff,
     assert (after.gender, after.tier, after.source) == ("female", "Yếu", "counter")
     assert after.version == before.version + 1
     assert row_of(d, "Đặng Thị Hoa")["member_code"] == after.member_code
-    assert (await user_of(phone)).must_change_password is True
+    assert await user_of(phone) is None
+    assert (await sign_in(anon, phone, phone)).status_code == 401
     logs = await logs_since(mark)
     assert [x.action for x in logs] == ["member.promote", "room.admin.member_added"]
     assert phone not in json.dumps([x.detail for x in logs])
-    # Phòng khách này đặt ở quầy giờ có Host đủ điều kiện
-    assert row_of(await view(admin, other.id), "Đặng Thị Hoa")["can_be_host"] is True
+    # Phòng khách này đặt ở quầy: vẫn chờ quầy bấm Tạo tài khoản cho Host
+    his = await view(admin, other.id)
+    assert row_of(his, "Đặng Thị Hoa")["can_be_host"] is False
+    assert his["host_needs_account"] is True
 
 
 async def test_refused_guest_leaves_no_profile_or_account(staff, admin, phones):
@@ -688,8 +694,8 @@ async def test_host_leaving_a_walk_in_keeps_the_room_for_the_admin(staff, admin,
 
 
 async def test_whole_session_of_a_walk_in_booking(staff, admin, phones):
-    """Đặt quầy cho khách tạm -> thêm 3 khách -> xếp đội -> bắt đầu -> lưu tỉ số -> khách mới đăng
-    nhập bằng mật khẩu ban đầu, bị bắt đổi, thấy lịch sử chơi."""
+    """Đặt quầy cho khách tạm -> thêm 3 khách -> xếp đội -> bắt đầu -> lưu tỉ số -> khách mới tự
+    đăng ký bằng số của mình, thấy lịch sử chơi."""
     room = await counter_room(staff, admin, phones())
     names = ["Khách Một", "Khách Hai", "Khách Ba"]
     numbers = [phones() for _ in names]
@@ -742,13 +748,7 @@ async def test_whole_session_of_a_walk_in_booking(staff, admin, phones):
     assert r.status_code == 200, r.text
     assert room.booking_code in r.text  # hiện trong Lịch sử thao tác
 
-    async with _client() as c:
-        r = await sign_in(c, numbers[0], numbers[0])
-        assert r.status_code == 200 and r.json()["account"]["must_change_password"] is True
-        r = await c.get(f"{MA}/play-history")
-        assert r.status_code == 403 and code_of(r) == "E-AUTH-25"
-        r = await c.post(f"{API}/auth/password/change", json={"new_password": "MatKhauMoi1"})
-        assert r.status_code == 200, r.text
+    async with new_registered(numbers[0], names[0]) as c:
         r = await c.get(f"{MA}/play-history")
         assert r.status_code == 200, r.text
         [item] = r.json()["items"]

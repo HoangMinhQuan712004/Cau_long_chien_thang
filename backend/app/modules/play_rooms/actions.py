@@ -498,8 +498,8 @@ async def add_member(
 async def add_guest(
     session: AsyncSession, by: Manager, room_id: int, guest: members.MemberCreateIn, version: int
 ) -> PlayRoom:
-    """Thêm khách mới: tạo hội viên có tài khoản (hoặc nâng hồ sơ tạm) rồi vào phòng, cùng một
-    transaction: không vào được phòng thì không còn hồ sơ hay tài khoản nào."""
+    """Thêm khách mới: tạo hội viên chưa có tài khoản (hoặc nâng hồ sơ tạm) rồi vào phòng, cùng một
+    transaction: không vào được phòng thì không còn hồ sơ nào."""
     now = datetime.now(UTC)
     room = await _room_for_newcomer(session, by, room_id, version, now)
     await _ensure_space(session, room)  # phòng đầy thì khỏi tạo hồ sơ
